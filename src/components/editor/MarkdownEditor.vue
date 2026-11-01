@@ -1,5 +1,5 @@
 <template>
-    <div class="typst-editor">
+    <div class="markdown-editor">
         <editor-content :editor="editor" class="tiptap-editor" />
     </div>
 </template>
@@ -36,7 +36,7 @@ const emitUnsavedChangesUpdate = (hasChanges: boolean) => {
 
 // Editor - 配置编辑器，正确使用@tiptap/markdown
 const editor = useEditor({
-    content: 'default content',
+    content: '',
     contentType: 'markdown',
     extensions: [
         StarterKit,
@@ -45,12 +45,7 @@ const editor = useEditor({
           nested: true,
         }),
         CodeBlock,
-        Markdown.configure({
-            html: false, // 不使用HTML输入
-            transformPastedText: true, // 自动转换粘贴的文本为Markdown
-            transformCopiedText: false, // 复制时不转换
-            breaks: true, // 支持换行符
-        })
+        Markdown,
     ],
     onUpdate: () => {
         updateStatistics()
@@ -242,7 +237,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.typst-editor {
+.markdown-editor {
     background: #ffffff;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     overflow: hidden;

@@ -39,6 +39,6 @@ jobs:
           args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
           tagName: v__VERSION__.${{ github.run_number }} # the action automatically replaces \_\_VERSION\_\_ with the app version
           releaseName: "Development Build v__VERSION__.${{ github.run_number }}"
-          releaseBody: "This is a development release from the master branch (Commit ${{ github.sha }})."
+          releaseBody: "This is a development release from the release branch (Commit ${{ github.sha }})."
           releaseDraft: false
           prerelease: true

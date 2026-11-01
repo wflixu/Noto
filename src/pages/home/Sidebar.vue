@@ -112,8 +112,8 @@ const items = computed(() => {
     }
   ];
 
-  // 只有文件才显示删除选项，且不能删除 main.typ
-  if (!node.isDirectory && node.label !== 'main.typ') {
+  // 只有文件才显示删除选项
+  if (!node.isDirectory) {
     baseItems.push({
       label: '删除',
       icon: 'pi pi-trash',
@@ -247,10 +247,9 @@ const initFiles = async () => {
 const getFileIcon = (fileName: string): string => {
   const ext = fileName.split('.').pop()?.toLowerCase();
   switch (ext) {
-    case 'typ':
-      return 'pi pi-file';
-    case 'bib':
-      return 'pi pi-book';
+    case 'md':
+    case 'markdown':
+      return 'pi pi-file-edit';
     case 'yml':
     case 'yaml':
       return 'pi pi-cog';
@@ -275,7 +274,7 @@ const handleRename = async (node: TreeNode) => {
       title: "重命名文件",
       filters: [{
         name: '文件',
-        extensions: ['typ', 'bib', 'yml', 'yaml', 'md']
+        extensions: ['md', 'markdown']
       }],
       defaultPath: node.key as string
     });
@@ -326,7 +325,7 @@ const onCreateFile = async () => {
     title: "新建文件",
     filters: [{
       name: 'untitled',
-      extensions: ['typ', 'bib', 'yml', 'yaml', 'md']
+      extensions: ['md', 'markdown']
     }],
     defaultPath: systemStore.editingProject?.path
 

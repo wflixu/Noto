@@ -4,9 +4,5 @@
 
 #[tokio::main]
 async fn main() {
-    typster_lib::run()
+    noto_lib::run()
 }
-
-
-
-

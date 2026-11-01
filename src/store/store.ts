@@ -1,7 +1,6 @@
 import { createPinia, defineStore } from "pinia";
 import { reactive, ref, } from "vue";
 import { IProject } from "../pages/project/interface";
-import { IMode } from "../pages/typst/interface";
 import { IEditingInfo, SidebarType } from "../shared/interface";
 import { set } from "radash";
 
@@ -12,13 +11,16 @@ const EDITING_PROJECT = "EDITING_PROJECT";
 
 
 const useSystemStoreHook = defineStore("system", () => {
-  const editingFilePath = ref(window.localStorage.getItem(EDITING_FILE) ?? "");
+  const storedEditingFile = window.localStorage.getItem(EDITING_FILE) ?? "";
+  const initialEditingFilePath = storedEditingFile.endsWith(".typ") ? "" : storedEditingFile;
+  if (storedEditingFile && !initialEditingFilePath) {
+    window.localStorage.removeItem(EDITING_FILE);
+  }
+  const editingFilePath = ref(initialEditingFilePath);
   const setEditingFilePath = (val: string) => {
     editingFilePath.value = val;
     window.localStorage.setItem(EDITING_FILE, val);
   };
-
-  const dirs = reactive([]);
 
   const projects = reactive<IProject[]>(
     JSON.parse(window.localStorage.getItem(PROJECTS_KEY) ?? "[]")
@@ -41,16 +43,7 @@ const useSystemStoreHook = defineStore("system", () => {
   const selectProject = (pr: IProject | null) => {
     editingProject.value = pr;
     window.localStorage.setItem(EDITING_PROJECT, JSON.stringify(pr));
-    if (pr) {
-      setEditingFilePath(pr.path + '/main.typ');
-    } else {
-      setEditingFilePath('');
-    }
-  };
-
-  const mode = ref<IMode>("all");
-  const setMode = (m: IMode) => {
-    mode.value = m;
+    setEditingFilePath('');
   };
 
   const showSidebar = ref(true);
@@ -85,8 +78,6 @@ const useSystemStoreHook = defineStore("system", () => {
   return {
     loading,
     setLoading,
-    mode,
-    setMode,
 
     showSidebar,
     toggleShowSidebar,
@@ -98,7 +89,6 @@ const useSystemStoreHook = defineStore("system", () => {
     deleteProject,
     editingFilePath,
     setEditingFilePath,
-    dirs,
     editingInfo,
     setEditingInfo,
 

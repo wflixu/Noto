@@ -32,7 +32,7 @@ Noto 是一款基于 **Tauri 2.0 + Vue 3 + Rust** 的桌面笔记应用。它以
 
 ## 当前状态
 
-⚠️ **方向调整中**：仓库中的代码仍主要来自 Typster（Typst 编辑器）阶段，正在逐步替换为 Noto 的笔记应用架构。本 README 描述的是目标形态，不代表当前已全部实现；Typst 相关能力会在重构中逐步移除。
+✅ **Typst 已移除**：当前仓库是一个可运行的 Markdown 骨架，保留了项目管理、文件树、Tiptap/ProseMirror 编辑器、自动保存和状态栏。Typst 编译、预览、PDF 和字体资源已删除。Noto 的笔记能力（双链、标签、日历、图谱等）仍在规划中。
 
 ## 技术栈
 
@@ -76,21 +76,25 @@ pnpm pack         # 等同于 pnpm tauri build
 
 ## 项目结构
 
-> 当前目录结构仍保留 Typster 阶段的形态，重构会逐步调整。
-
 ```text
 Noto/
-├── src/                  # 前端源码（Vue 3）
-├── src-tauri/            # Rust 后端与 Tauri 配置
-├── public/               # 静态资源
-├── spec/                 # 产品文档
-├── CLAUDE.md             # 项目开发说明
+├── src/
+│   ├── components/editor/        # Markdown 编辑器（Tiptap）
+│   ├── pages/home/               # 主界面、文件树、标题栏、状态栏
+│   ├── pages/project/            # Vault 管理
+│   ├── store/store.ts            # Pinia 状态
+│   └── shared/                   # 共享类型与工具
+├── src-tauri/
+│   └── src/cmds/fs.rs            # 文件系统 IPC 命令
+├── public/                       # 静态资源
+├── spec/prd.md                   # 产品需求文档
+├── CLAUDE.md                     # 项目开发说明
 └── README.md
 ```
 
 ## 路线图
 
-- [ ] 收敛现有代码，移除 Typst 相关模块
+- [x] 收敛现有代码，移除 Typst 相关模块
 - [ ] Markdown 笔记核心：文件树、编辑、预览、搜索
 - [ ] 双向链接、标签与反向链接
 - [ ] 主题与个性化配置

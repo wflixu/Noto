@@ -1,13 +1,4 @@
 use std::io;
-use typst::diag::FileError;
-use std::process::ExitCode;
-use std::cell::Cell;
-use tauri::plugin::{Plugin, PluginApi};
-
-thread_local! {
-    /// The CLI's exit code.
-    static EXIT: Cell<ExitCode> = const { Cell::new(ExitCode::SUCCESS) };
-}
 
 #[derive(thiserror::Error, Debug)]
 pub enum AppError {
@@ -17,8 +8,6 @@ pub enum AppError {
     UnknownWorld,
     #[error("io error occurred")]
     IO(#[from] io::Error),
-    #[error("typst file error occurred")]
-    TypstFile(#[from] FileError),
     #[error("the provided path does not belong to the world")]
     UnrelatedPath,
 }
@@ -32,11 +21,4 @@ impl serde::Serialize for AppError {
         // 将错误序列化为字符串
         serializer.serialize_str(&self.to_string())
     }
-}
-
-
-
-/// Ensure a failure exit code.
-pub fn set_failed() {
-    EXIT.with(|cell| cell.set(ExitCode::FAILURE));
 }

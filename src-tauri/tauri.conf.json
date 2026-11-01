@@ -1,8 +1,8 @@
 {
-  "productName": "typster",
-  "version": "0.12.1",
-  "mainBinaryName": "typster",
-  "identifier": "cn.wflixu.typster",
+  "productName": "Noto",
+  "version": "0.1.0",
+  "mainBinaryName": "noto",
+  "identifier": "cn.wflixu.noto",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
@@ -59,7 +59,7 @@
       {
         "fullscreen": false,
         "resizable": true,
-        "title": "typster",
+        "title": "Noto",
         "center": true,
         "hiddenTitle": true,
         "titleBarStyle": "Overlay",

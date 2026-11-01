@@ -7,7 +7,7 @@
             <TitleBar />
         </div>
         <div class="editor">
-            <TypstEditor />
+            <MarkdownEditor />
         </div>
         <div class="status">
             <StatusBar />
@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import TypstEditor from '../typst/TypstEditor.vue'
+import MarkdownEditor from '../../components/editor/MarkdownEditor.vue'
 import Sidebar from './Sidebar.vue';
 import TitleBar from './TitleBar.vue'
 import StatusBar from './StatusBar.vue';

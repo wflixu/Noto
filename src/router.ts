@@ -1,4 +1,4 @@
-import { RouteRecordRaw, createRouter, createWebHashHistory } from "vue-router";
+import { createRouter, createWebHashHistory } from "vue-router";
 import Home from "./pages/home/Home.vue";
 import Project from "./pages/project/Project.vue";
 // const AsyncHome =
