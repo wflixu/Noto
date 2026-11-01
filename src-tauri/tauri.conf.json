@@ -1,0 +1,78 @@
+{
+  "productName": "typster",
+  "version": "0.12.1",
+  "mainBinaryName": "typster",
+  "identifier": "cn.wflixu.typster",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420"
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "targets": [
+      "dmg",
+      "msi"
+    ],
+
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    },
+    "macOS": {
+      "dmg": {
+        "appPosition": {
+          "x": 180,
+          "y": 170
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 170
+        },
+        "windowSize": {
+          "height": 400,
+          "width": 660
+        }
+      },
+      "files": {},
+      "hardenedRuntime": true,
+       "signingIdentity": "6B979C438205BE9EEB54B5068A18AD32486B6572",
+      "minimumSystemVersion": "14.0.0"
+    }
+  },
+  
+
+  "plugins": {},
+  "app": {
+    "macOSPrivateApi": true,
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "fullscreen": false,
+        "resizable": true,
+        "title": "typster",
+        "center": true,
+        "hiddenTitle": true,
+        "titleBarStyle": "Overlay",
+        "theme": "Light",
+        "width": 1200,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 400,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  }
+}
