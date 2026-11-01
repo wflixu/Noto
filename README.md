@@ -1,226 +1,117 @@
-![typster](./app-icon.png)
+![Noto](./public/imgs/noto-icon.png)
 
-# Typster
+# Noto
 
-> 🚀 **现代化的 Typst 可视化编辑器** - 提供 Typora 风格的所见即所得编辑体验
+> 一个专注、可定制的本地笔记应用：保留 Obsidian 中真正好用的部分，去掉臃肿。
 
-Typster 是一款基于 Tauri 2.0 + Vue 3 + TypeScript 构建的现代化桌面应用，专注于为 Typst 标记语言提供直观、高效的编辑体验。
+Noto 是一款基于 **Tauri 2.0 + Vue 3 + Rust** 的桌面笔记应用。它以 Markdown 作为原生格式，所有笔记都保存在你选择的本地文件夹里，不绑定账号，也不依赖云服务。
 
-## 🎯 项目概述
-
-**核心目标**: 通过"混合编辑模式"，将 Typst 的强大功能与 简单的编辑体验相结合
-
-**核心对标**: Typora (Markdown 编辑器) + Typst (现代化排版系统)
-
-**当前状态**: 🔄 开发中 - Phase 1 基础架构完成，正在进行 Phase 2 数学公式渲染系统
+项目最初是 Typst 可视化编辑器 **Typster**。在使用过程中，方向逐渐转向更日常的笔记场景：与其做一个大而全的编辑器，不如做一个像 Obsidian 那样、但更轻、更顺手的定制版笔记工具。因此 Noto 会保留高频且顺手的能力，并把低频、臃肿的部分挡在门外。
 
 ---
 
-## ✨ 核心特性
+## 设计原则
 
-### 🎨 **Typora 风格界面**
-- 所见即所得 (WYSIWYG) 编辑体验
-- 简洁现代的 macOS 原生界面
-- 实时预览和无缝编辑切换
-- 自适应编辑器布局
+- **本地优先**：笔记就是文件夹里的 Markdown 文件，随时可以用任何编辑器打开。
+- **专注写作**：编辑、预览、搜索、链接是核心，不为“大而全”牺牲启动速度和界面简洁。
+- **按需定制**：保留真正改善工作流的能力，而不是堆砌配置项。
+- **轻量**：基于 Tauri，安装包和内存占用都远小于 Electron 应用。
 
-### 🔥 **混合编辑模式**
-- **点击编辑**: 点击已渲染内容切换到源码编辑
-- **模糊渲染**: 失去焦点时自动渲染为预览
-- **智能切换**: 根据内容类型自动选择最适合的编辑模式
+## 计划中的能力
 
-### 🧮 **数学公式系统**
-- **LaTeX 语法支持**: 完整的 LaTeX 数学公式语法
-- **实时渲染**: KaTeX 高性能数学公式渲染
-- **点击编辑**: 点击公式即可编辑 LaTeX 源码
-- **专业排版**: 与 Typst 数学引擎完美兼容
+> 以下是方向性清单，具体范围会在开发过程中持续收敛。
 
-### 📝 **完整 Markdown 支持**
-- 标准 Markdown 和 GFM 语法
-- 表格、列表、代码块可视化编辑
-- 语法高亮和智能补全
-- 大型文档性能优化
+- Markdown 所见即所得编辑，兼顾源码模式
+- 双向链接与反向链接
+- 标签、全文搜索与快速跳转
+- 本地附件、图片与文件树管理
+- 主题、快捷键与布局定制
+- 可选的功能模块，而不是庞大的第三方插件市场
 
-### ⚡ **高性能架构**
-- **毫秒级响应**: 输入延迟 < 16ms
-- **增量渲染**: 只重算修改的部分
-- **内存优化**: 支持大型文档编辑
-- **跨平台**: 基于 Tauri 2.0 的原生性能
+**明确不做**：账号体系、强制云同步、社交/协作、复杂的插件运行时。数据始终属于用户自己的文件夹。
 
----
+## 当前状态
 
-## 🛠️ 技术栈
+⚠️ **方向调整中**：仓库中的代码仍主要来自 Typster（Typst 编辑器）阶段，正在逐步替换为 Noto 的笔记应用架构。本 README 描述的是目标形态，不代表当前已全部实现；Typst 相关能力会在重构中逐步移除。
 
-### 前端技术
-- **Vue 3** - 响应式框架
-- **TypeScript** - 类型安全
-- **Tiptap** - 现代化富文本编辑器 (基于 ProseMirror)
-- **PrimeVue** - UI 组件库
-- **KaTeX** - 数学公式渲染
+## 技术栈
 
-### 后端技术
-- **Rust** - 高性能后端语言
-- **Tauri 2.0** - 跨平台应用框架
-- **Typst 0.14.0** - 现代化排版系统
+| 层 | 技术 |
+|---|---|
+| 桌面框架 | Tauri 2.0 |
+| 后端 | Rust |
+| 前端 | Vue 3 + TypeScript |
+| 编辑器 | Tiptap / ProseMirror |
+| 状态管理 | Pinia |
+| 构建 | Vite + pnpm |
 
-### 开发工具
-- **Vite** - 快速构建工具
-- **pnpm** - 包管理器
-- **ESLint + Prettier** - 代码质量保证
-
----
-
-## 📋 开发路线图
-
-### 🎯 **第一阶段: 完美 Markdown 编辑器** (2-3周)
-- ✅ **Phase 1**: 基础 WYSIWYG 编辑器
-- 🔄 **Phase 2**: 数学公式渲染系统 (进行中)
-- ⏳ **Phase 3**: Markdown 高级语法支持
-- ⏳ **Phase 4**: 编辑器性能优化
-
-### 🚀 **第二阶段: Typst 编辑器扩展** (3-4周)
-- ⏳ **Phase 5**: Typst 集成和文档管理
-- ⏳ **Phase 6**: Typst 语法和功能扩展
-- ⏳ **Phase 7**: 统一编辑器体验
-
-### 📅 **详细规划**
-查看 [`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) 了解完整的开发计划和进度。
-
----
-
-## 🎮 快速开始
+## 快速开始
 
 ### 环境要求
-- **Node.js** >= 18.0.0
-- **pnpm** >= 8.0.0
-- **Rust** >= 1.70.0
-- **macOS** (支持 Apple Silicon 和 Intel)
 
-### 安装依赖
+- Node.js >= 18
+- pnpm >= 8
+- Rust >= 1.70
+- macOS / Windows / Linux（当前主要在 macOS 上开发）
+
+### 安装与开发
+
 ```bash
-# 安装前端依赖
-pnpm install
-
-# 安装 Rust 依赖 (首次运行时自动)
-pnpm tauri build
+pnpm install      # 安装前端依赖
+pnpm start        # 启动完整开发环境（前端 + Tauri）
 ```
 
-### 开发模式
+也可以分步启动：
+
 ```bash
-# 启动完整开发环境 (前端 + Tauri)
-pnpm start
-
-# 或者分步启动
-pnpm dev      # 启动前端开发服务器
-pnpm tauri dev # 启动 Tauri 应用
+pnpm dev          # 仅前端开发服务器
+pnpm tauri dev    # 仅 Tauri 应用
 ```
 
-### 构建应用
+### 构建
+
 ```bash
-# 构建生产版本
-pnpm pack
-
-# 或者
-pnpm tauri build
+pnpm pack         # 等同于 pnpm tauri build
 ```
 
----
+## 项目结构
 
-## 🖥️ 应用截图
+> 当前目录结构仍保留 Typster 阶段的形态，重构会逐步调整。
 
-### 主界面
-![主界面](./public/imgs/screen_projects.png)
-
-### 编辑体验
-![编辑界面](./public/imgs/screen_editing.png)
-
-### 预览功能
-![预览界面](./public/imgs/screen_preview.png)
-
----
-
-## 📁 项目结构
-
-```
-typster/
-├── src/                          # 前端源码
-│   ├── pages/typst/              # Typst 编辑器页面
-│   │   └── TypstEditor.vue       # 主编辑器组件
-│   ├── components/               # 可复用组件
-│   │   ├── tiptap-editor/        # Tiptap 编辑器
-│   │   ├── math-editor/          # 数学公式编辑器
-│   │   └── ...                   # 其他组件
-│   ├── store/                    # 状态管理 (Pinia)
-│   └── shared/                   # 共享工具和类型
-├── src-tauri/                    # Rust 后端
-│   ├── src/                      # Rust 源码
-│   │   ├── cmds/                 # IPC 命令处理
-│   │   ├── typst_service/        # Typst 服务集成
-│   │   └── config/               # 配置管理
-│   └── Cargo.toml                # Rust 依赖
-├── spec/                         # 产品文档
-│   └── prd.md                    # 产品需求文档
-├── public/                       # 静态资源
-└── DEVELOPMENT_PLAN.md           # 开发计划
+```text
+Noto/
+├── src/                  # 前端源码（Vue 3）
+├── src-tauri/            # Rust 后端与 Tauri 配置
+├── public/               # 静态资源
+├── spec/                 # 产品文档
+├── CLAUDE.md             # 项目开发说明
+└── README.md
 ```
 
----
+## 路线图
 
-## 🤝 贡献指南
+- [ ] 收敛现有代码，移除 Typst 相关模块
+- [ ] Markdown 笔记核心：文件树、编辑、预览、搜索
+- [ ] 双向链接、标签与反向链接
+- [ ] 主题与个性化配置
+- [ ] 打包与首次发布
 
-我们欢迎各种形式的贡献！
+## 参与贡献
 
-### 开发贡献
-1. Fork 项目
-2. 创建功能分支 (`git checkout -b feature/amazing-feature`)
-3. 提交更改 (`git commit -m 'Add some amazing feature'`)
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 创建 Pull Request
+欢迎提交 Issue 或 PR。开始之前请先阅读 `CLAUDE.md`，并确保改动聚焦、可验证。
 
-### 问题报告
-- 使用 [Issues](https://github.com/wflixu/typster/issues) 报告 Bug
-- 提出功能建议
-- 分享使用体验
+- 仓库：<https://github.com/wflixu/Noto>
+- 问题反馈：<https://github.com/wflixu/Noto/issues>
 
-### 开发规范
-- 遵循 TypeScript 严格模式
-- 使用 Prettier 格式化代码
-- 为新功能添加测试
-- 更新相关文档
+## 许可证
 
----
+MIT License，详见 [LICENSE](./LICENSE)。
 
-## 📄 许可证
+## 致谢
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
+- 项目起源于 [Typster](https://github.com/wflixu/typster)（Typst 可视化编辑器）。
+- 产品方向受 [Obsidian](https://obsidian.md) 启发；Noto 与 Obsidian 官方无关联。
 
 ---
 
-## 🔗 相关链接
-
-### 🌟 类似项目
-- [typst-preview](https://github.com/Enter-tainer/typst-preview) - Typst 实时预览
-- [Cubxity/typster](https://github.com/Cubxity/typster) - 另一个 Typst 编辑器
-
-### 📚 生态系统
-- [Typst](https://github.com/typst/typst) - 官方 Typst 编译器
-- [typstyle](https://github.com/Enter-tainer/typstyle) - Typst 代码格式化
-- [typst-lsp](https://github.com/nvarner/typst-lsp) - Typst 语言服务器
-
-### 📖 文档
-- [Typst 文档](https://typst.app/docs/)
-- [Tauri 文档](https://tauri.app/v1/guides/)
-- [Tiptap 文档](https://tiptap.dev/)
-
----
-
-## 📞 联系我们
-
-- **GitHub**: [wflixu/typster](https://github.com/wflixu/typster)
-- **Issues**: [问题反馈](https://github.com/wflixu/typster/issues)
-- **讨论**: [GitHub Discussions](https://github.com/wflixu/typster/discussions)
-
----
-
-*最后更新: 2025-12-05*
-*当前版本: v0.1.0 (开发中)*
+*最后更新：2026-11-01*
