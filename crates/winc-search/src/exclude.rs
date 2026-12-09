@@ -21,6 +21,11 @@ pub const DEFAULT_EXCLUDE: &[&str] = &[
     "__pycache__",
     ".mypy_cache",
     ".pytest_cache",
+    // 笔记库：Obsidian 的配置目录和回收站不应该出现在文件树、快速打开和搜索里。
+    ".obsidian",
+    ".trash",
+    // 本应用在库里留下的运行配置（`.winc/run.json`）。
+    ".winc",
 ];
 
 /// 一个根目录的规则：写法和编译好的匹配器。默认为 [`DEFAULT_EXCLUDE`]。

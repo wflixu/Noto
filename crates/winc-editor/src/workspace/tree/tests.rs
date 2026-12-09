@@ -1122,3 +1122,39 @@ fn details_are_read_in_the_background_and_follow_changes() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_note_vault_hides_obsidian_state_at_the_root() {
+    let root = crate::test_util::scratch("ws-notes-hidden");
+    fs::create_dir_all(root.join(".obsidian")).unwrap();
+    fs::write(root.join(".obsidian/app.json"), "{}").unwrap();
+    fs::create_dir_all(root.join(".trash")).unwrap();
+    fs::write(root.join(".trash/old.md"), "").unwrap();
+    fs::write(root.join("note.md"), "").unwrap();
+
+    let names = |dir: &std::path::Path| -> Vec<String> {
+        list_dir_with(dir, Listing::default())
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect()
+    };
+
+    assert_eq!(names(&root), ["note.md"]);
+    // 子目录里同名的目录也照样不列出。
+    fs::create_dir_all(root.join("sub/.obsidian")).unwrap();
+    assert!(names(&root.join("sub")).is_empty());
+}
+
+#[test]
+fn workspace_rows_hide_obsidian_state() {
+    let root = crate::test_util::scratch("ws-notes-rows");
+    fs::create_dir_all(root.join(".obsidian")).unwrap();
+    fs::write(root.join(".obsidian/app.json"), "{}").unwrap();
+    fs::write(root.join("a.md"), "").unwrap();
+    fs::write(root.join("b.md"), "").unwrap();
+
+    let ws = Workspace::open(&root).unwrap();
+    let names: Vec<&str> = ws.rows().iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["a.md", "b.md"]);
+}
