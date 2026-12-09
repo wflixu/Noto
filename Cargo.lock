@@ -3487,6 +3487,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "winc-notes"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+ "winc-search",
+]
+
+[[package]]
 name = "winc-preview"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,242 @@
+//! 笔记库的链接索引：扫描 `.md` 里的 `[[双向链接]]`，按笔记反查有哪些笔记引用了它。
+//!
+//! 这是笔记业务的第一块数据层，和编辑器、渲染都无关：只读磁盘上的 Markdown 文本，
+//! 不解析完整的 Markdown，也不需要库处于打开状态。链接的写法按 Obsidian：
+//!
+//! - `[[笔记]]`、`[[笔记|别名]]`、`[[笔记#标题]]`、`[[笔记#^块]]`
+//! - `![[笔记]]` 是嵌入，也算一次引用（`Backlink::embed` 为真）
+//! - 目标按文件名匹配，不区分大小写，可以带相对路径（`[[sub/笔记]]`）
+//!
+//! 扫描时沿用文件树/搜索的排除规则（[`winc_search::excluded`]），所以 `.obsidian/`、
+//! `.trash/` 里的内容不会被当成笔记。
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// 一条链接出现的位置：哪篇笔记的哪一行引用了谁。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Backlink {
+    /// 引用方笔记的绝对路径。
+    pub path: PathBuf,
+    /// 引用方笔记相对库根的路径，`/` 分隔。
+    pub rel: String,
+    /// 链接从第几行开始（从 0 起）。
+    pub line: usize,
+    /// 那一行的原文，去掉首尾空白，最长 [`MAX_SNIPPET`] 个字符。
+    pub text: String,
+    /// `[[` 和 `]]` 之间的原文，不含显示用的别名。
+    pub raw: String,
+    /// 目标笔记名（已去掉别名、标题和 `.md`）。
+    pub target: String,
+    /// 是否写成嵌入 `![[…]]`。
+    pub embed: bool,
+}
+
+/// 摘要最多保留的字符数。
+pub const MAX_SNIPPET: usize = 200;
+
+/// 一个库的链接索引。
+#[derive(Debug, Default)]
+pub struct LinkIndex {
+    links: Vec<Backlink>,
+    /// 归一化的目标名 → `links` 中的下标。
+    by_target: HashMap<String, Vec<usize>>,
+}
+
+impl LinkIndex {
+    /// 扫描库根 `root` 下的全部 `.md`，建立索引。读不了的文件按没有链接处理。
+    pub fn build(root: &Path) -> Self {
+        let mut files = Vec::new();
+        collect_markdown(root, root, &mut files);
+        files.sort();
+
+        let mut links = Vec::new();
+        for path in files {
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            scan_text(&path, &rel, &text, &mut links);
+        }
+
+        let mut by_target: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, link) in links.iter().enumerate() {
+            by_target.entry(link.target.clone()).or_default().push(index);
+        }
+        Self { links, by_target }
+    }
+
+    /// 全部链接出现，按路径与行号排序。
+    pub fn occurrences(&self) -> &[Backlink] {
+        &self.links
+    }
+
+    /// 引用了 `note` 的所有位置，按引用方路径和行号排序；不含笔记引用自己。
+    pub fn backlinks(&self, note: &Path) -> Vec<&Backlink> {
+        let Some((stem, rel)) = note_keys(note) else {
+            return Vec::new();
+        };
+        let mut found: Vec<&Backlink> = self
+            .links
+            .iter()
+            .filter(|link| link.path != note && matches_note(&link.target, &stem, &rel))
+            .collect();
+        found.sort_by(|a, b| (&a.rel, a.line).cmp(&(&b.rel, b.line)));
+        found
+    }
+
+    /// 引用了 `note` 的笔记篇数（同一篇笔记里的多次引用只算一篇）。
+    pub fn backlink_notes(&self, note: &Path) -> usize {
+        let mut seen: Vec<&str> = Vec::new();
+        for link in self.backlinks(note) {
+            if !seen.contains(&link.rel.as_str()) {
+                seen.push(&link.rel);
+            }
+        }
+        seen.len()
+    }
+
+    /// 目标为 `target`（已归一化或原文均可）的所有出现。
+    pub fn occurrences_of(&self, target: &str) -> Vec<&Backlink> {
+        let key = normalize_target(target);
+        self.by_target
+            .get(&key)
+            .map(|indices| indices.iter().map(|&i| &self.links[i]).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// 递归收集 `current` 下的 Markdown 文件，跳过被排除的条目和隐藏目录。
+fn collect_markdown(root: &Path, current: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(current) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_dir = entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false);
+        if winc_search::excluded(&path, is_dir) {
+            continue;
+        }
+        if is_dir {
+            collect_markdown(root, &path, out);
+        } else if is_markdown(&path) {
+            out.push(path);
+        }
+    }
+}
+
+/// 按扩展名判断是不是 Markdown 笔记。
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
+        })
+}
+
+/// 扫描一份文本里的全部 `[[…]]`，追加到 `out`。
+fn scan_text(path: &Path, rel: &str, text: &str, out: &mut Vec<Backlink>) {
+    for (line_index, line) in text.lines().enumerate() {
+        for (raw, embed) in links_in_line(line) {
+            let Some(target) = link_target(&raw) else {
+                continue;
+            };
+            out.push(Backlink {
+                path: path.to_path_buf(),
+                rel: rel.to_owned(),
+                line: line_index,
+                text: snippet(line),
+                raw,
+                target,
+                embed,
+            });
+        }
+    }
+}
+
+/// 返回一行里的全部 `[[…]]`：括号之间的原文，以及它前面紧挨着 `!`（嵌入）。
+fn links_in_line(line: &str) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut rest = line;
+    let mut offset = 0;
+    while let Some(start) = rest.find("[[") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("]]") else {
+            break;
+        };
+        let raw = after[..end].trim().to_owned();
+        if !raw.is_empty() {
+            let before = &line[..offset + start];
+            let embed = before.ends_with('!');
+            found.push((raw, embed));
+        }
+        let consumed = start + 2 + end + 2;
+        offset += consumed;
+        rest = &rest[consumed..];
+    }
+    found
+}
+
+/// `[[…]]` 里的原文 → 目标笔记名：去掉别名、标题和 `.md`，统一分隔符。
+fn link_target(raw: &str) -> Option<String> {
+    let without_alias = raw.split('|').next().unwrap_or_default();
+    let without_heading = without_alias
+        .split('#')
+        .next()
+        .unwrap_or_default()
+        .trim();
+    if without_heading.is_empty() {
+        return None;
+    }
+    Some(normalize_target(without_heading))
+}
+
+/// 目标名归一化：反斜杠转 `/`、去掉 `./` 和 `.md`、转小写。
+fn normalize_target(target: &str) -> String {
+    let mut text = target.trim().replace('\\', "/");
+    while let Some(rest) = text.strip_prefix("./") {
+        text = rest.to_owned();
+    }
+    if text.len() > 3 && text[text.len() - 3..].eq_ignore_ascii_case(".md") {
+        text.truncate(text.len() - 3);
+    }
+    text.to_lowercase()
+}
+
+/// 一篇笔记的（文件名, 相对路径）用于匹配链接目标，均已归一化。
+fn note_keys(note: &Path) -> Option<(String, String)> {
+    let stem = note.file_stem()?.to_str()?.to_lowercase();
+    let mut parts: Vec<&str> = Vec::new();
+    for component in note.components() {
+        if let std::path::Component::Normal(name) = component {
+            parts.push(name.to_str()?);
+        }
+    }
+    let mut rel = parts.join("/");
+    if let Some(stripped) = rel.strip_suffix(".md").or_else(|| rel.strip_suffix(".MD")) {
+        rel = stripped.to_owned();
+    }
+    Some((stem, rel.to_lowercase()))
+}
+
+/// 目标 `target` 是否指向（文件名, 相对路径）为 `stem`/`rel` 的笔记。
+fn matches_note(target: &str, stem: &str, rel: &str) -> bool {
+    target == stem || target == rel || rel.ends_with(&format!("/{target}"))
+}
+
+/// 一行原文的摘要：去掉首尾空白，按字符截断。
+fn snippet(line: &str) -> String {
+    let trimmed = line.trim();
+    match trimmed.char_indices().nth(MAX_SNIPPET) {
+        Some((at, _)) => trimmed[..at].to_owned(),
+        None => trimmed.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests;
