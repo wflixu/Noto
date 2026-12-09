@@ -20,7 +20,7 @@ tauri-build = { version = "2.0.3", features = [] }
 
 [dependencies]
 thiserror = "1.0"
-tauri = { version = "2.9.3", features = [ "macos-private-api", "devtools", ] }
+tauri = { version = "2.9.3", features = ["protocol-asset", "macos-private-api", "devtools", ] }
 tauri-plugin-fs = "2.4.4"
 tauri-plugin-dialog = "2.4.2"
 

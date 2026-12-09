@@ -334,11 +334,59 @@ getTheme(el?: HTMLElement): string
 
 - `TToolbar` / `TToolbarButton` / `TToolbarDivider`
 - `TCheckbox`（任务列表、设置）
-- `TCombobox` / `TSearchBox`（快速打开、全文搜索）
+- `TCombobox`（快速打开、标签选择；设计结论见下）
 - `TTag`（标签）
 - `TSlider`（编辑器宽度、缩放）
 - `TColorPicker`（标签颜色、主题色）
 - `TPopover` / `TTooltip`：已有，补充定位、键盘、ARIA 文档。
+
+### `TCombobox` 设计结论
+
+- **单选**。V1 的所有场景都是单值：快速打开是打开一个文件、标签是插入一个标签、命令面板是执行一条命令。不做 `multiple`；将来出现批量场景（批量移动、批量打标签）再新增 `TMultiCombobox`，不要把单值的 `modelValue: string` 改成数组——那是破坏性变更。
+- **自由输入默认关闭**。`allowCustom` 默认 `false`；标签选择器开启，回车把原始输入作为新值提交并 emit `create`，由 App 登记/落盘。快速打开保持关闭，避免误建文件；以后要 Obsidian 的“回车即创建”，开这个开关并配 `customLabel` 即可。
+- **过滤规则：包含匹配（大小写不敏感），前缀匹配优先排序**。不提供 `filterMode` 开关。理由：文件名的可识别部分常在中后段（`2026-11-11-meeting.md` 输入 `meeting`），纯前缀会漏；纯包含又会把前缀命中的最佳候选淹没，所以用排序补偿。模糊子序列匹配暂不做。
+- **不需要 `TSearchBox`**。TCombobox 覆盖快速打开和标签选择；全文搜索是“侧栏面板 + 结果列表”，用 `TInput` 即可，结果由 App 渲染，不需要下拉壳。等有 3 处以上“搜索图标 + 清除 + 防抖”的输入，再抽 `TSearchInput`。
+- `TSelect` 保持“只能选、不能输入”的表单控件定位，不与 TCombobox 合并；合并会让两边都变复杂。
+
+**API**
+
+```ts
+interface ComboboxOption {
+  label: string
+  value: string
+  description?: string
+  disabled?: boolean
+  [key: string]: unknown // 业务字段透传到 #option
+}
+
+interface ComboboxProps {
+  modelValue: string | null
+  options: ComboboxOption[]
+  placeholder?: string
+  disabled?: boolean
+  size?: 'small' | 'medium' | 'large'
+  allowCustom?: boolean                   // 默认 false
+  customLabel?: (query: string) => string // 默认 `创建「${query}」`
+  emptyText?: string                      // 默认 "无匹配项"
+  filterable?: boolean                    // 默认 true；false 时由 App 异步过滤
+  debounce?: number                       // 默认 0，仅作用于 search 事件
+  loading?: boolean                       // 远程搜索时显示加载行
+  maxHeight?: number
+}
+```
+
+**Emits**：`update:modelValue`、`select(option)`、`create(query)`、`search(query)`
+
+**Slots**：`#option="{ option, query }"`、`#empty="{ query }"`、`#footer`
+
+**要求**
+
+- 键盘：↑/↓/Home/End 移动，Enter 选中，Escape 关闭并还原，Tab 关闭。
+- 中文输入法：`compositionstart` / `compositionend` 期间不触发过滤和 `search`，避免拼音阶段列表闪烁。
+- 输入即打开下拉；无输入时展示全部 options，超出 `maxHeight` 滚动。
+- 选中项自动滚进可视区；使用 `role="combobox" / "listbox" / "option"` 与 `aria-activedescendant`。
+- 输入框复用 `TInput` 的视觉与尺寸，不另起一套样式。
+- `filterable=false` 时不得对 App 传入的 `options` 二次过滤。
 
 ---
 

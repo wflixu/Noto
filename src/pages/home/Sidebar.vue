@@ -34,15 +34,30 @@
         </template>
         <span></span>
       </div>
-      <ContextMenu ref="menuRef" :model="items" />
-      <Tree class="dir" v-model:selectionKeys="selectedKeys" selectionMode="single" :value="treeData"
-        @nodeSelect="onSelect">
-        <template #default="{ node }">
-          <div @contextmenu="onRightClick($event, node)">
-            <span>{{ node.label }}</span>
-          </div>
-        </template>
-      </Tree>
+      <div v-if="isToc" class="toc">
+        <div v-if="outline.length === 0" class="toc-empty">当前笔记没有标题</div>
+        <ul v-else>
+          <li v-for="item in visibleOutline" :key="item.id" class="toc-item"
+            :style="{ paddingLeft: `${8 + (item.level - 1) * 14}px` }" @click="onOutlineClick(item)">
+            <span class="toc-caret" :class="{ invisible: !hasChildren(item) }"
+              @click.stop="hasChildren(item) && toggleCollapse(item.id)">
+              {{ isCollapsed(item.id) ? '▸' : '▾' }}
+            </span>
+            <span class="toc-text" :title="item.text">{{ item.text }}</span>
+          </li>
+        </ul>
+      </div>
+      <template v-else>
+        <ContextMenu ref="menuRef" :model="items" />
+        <Tree class="dir" v-model:selectionKeys="selectedKeys" v-model:expandedKeys="expandedKeys"
+          selectionMode="single" :value="treeData" @nodeSelect="onSelect">
+          <template #default="{ node }">
+            <div @contextmenu="onRightClick($event, node)">
+              <span>{{ node.label }}</span>
+            </div>
+          </template>
+        </Tree>
+      </template>
     </div>
     <div class="footer">
       <Button icon="pi pi-plus" aria-label="Save" size="small" @click="onCreateFile" />
@@ -53,8 +68,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue';
-import { readDir, writeTextFile, remove, rename } from '@tauri-apps/plugin-fs';
+import { ref, reactive, onMounted, computed, watch } from 'vue';
+import { readDir, writeTextFile, remove, rename, exists } from '@tauri-apps/plugin-fs';
 import { save } from '@tauri-apps/plugin-dialog';
 import { join } from '@tauri-apps/api/path';
 import type { DirEntry } from '@tauri-apps/plugin-fs';
@@ -63,6 +78,8 @@ import Button from 'primevue/button';
 import ContextMenu from 'primevue/contextmenu';
 import MoveBar from '../../components/MoveBar.vue';
 import { useSystemStoreHook } from '../../store/store';
+import { flushPendingChanges, revealPosition } from '../../components/editor/editor-session';
+import type { IOutlineItem } from '../../shared/interface';
 
 // 定义文件系统条目的类型，用于处理 Tauri fs API 返回的数据
 type FileSystemEntry = {
@@ -71,6 +88,9 @@ type FileSystemEntry = {
   isDirectory: boolean;
   children?: FileSystemEntry[];
 }
+
+// Vault 根目录下对用户隐藏的应用目录
+const HIDDEN_ROOT_DIRS = new Set(['assets', '.noto']);
 
 
 // 使用全局状态
@@ -91,6 +111,55 @@ const systemStore = useSystemStoreHook();
 const expandedKeys = ref<string[]>([]);
 const selectedKeys = ref<string[]>([]);
 const treeData: any[] = reactive([]);
+
+// ---- 大纲（TOC）----
+const outline = computed(() => systemStore.outline);
+const collapsed = ref<Set<string>>(new Set());
+
+const isCollapsed = (id: string) => collapsed.value.has(id);
+
+const hasChildren = (item: IOutlineItem) => {
+  const list = systemStore.outline;
+  const index = list.findIndex(i => i.id === item.id);
+  return index >= 0 && !!list[index + 1] && list[index + 1].level > item.level;
+};
+
+// 折叠某个标题后，隐藏它下面层级更深的标题，直到遇到同级或更高级标题
+const visibleOutline = computed(() => {
+  const result: IOutlineItem[] = [];
+  let hideLevel = Infinity;
+  for (const item of systemStore.outline) {
+    if (item.level > hideLevel) continue;
+    hideLevel = Infinity;
+    result.push(item);
+    if (collapsed.value.has(item.id) && hasChildren(item)) {
+      hideLevel = item.level;
+    }
+  }
+  return result;
+});
+
+const toggleCollapse = (id: string) => {
+  const next = new Set(collapsed.value);
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+  }
+  collapsed.value = next;
+};
+
+const onOutlineClick = (item: IOutlineItem) => {
+  revealPosition(item.pos);
+};
+
+// 切换笔记时重置折叠状态，并让文件树选中项与真实打开的文件保持一致
+watch(() => systemStore.editingFilePath, (path) => {
+  selectedKeys.value = path ? [path] : [];
+  if (collapsed.value.size > 0) {
+    collapsed.value = new Set();
+  }
+});
 
 const projects = computed(() => {
   return systemStore.projects;
@@ -182,6 +251,15 @@ const initFiles = async () => {
               continue;
             }
 
+            // PRD 3.1.4 / 3.9.4：约定目录只在 Vault 根目录隐藏
+            if (
+              parent.key === projectPath &&
+              fileEntry.isDirectory &&
+              HIDDEN_ROOT_DIRS.has(fileEntry.name)
+            ) {
+              continue;
+            }
+
             const fullPath = await join(parent.key as string, fileEntry.name);
 
             const node: DataNode = {
@@ -270,6 +348,12 @@ const handleRename = async (node: TreeNode) => {
   if (!node?.key) return;
 
   try {
+    // 重命名当前文件前，先把未保存内容写回它自己
+    if (systemStore.editingFilePath === node.key) {
+      const saved = await flushPendingChanges();
+      if (!saved) return;
+    }
+
     const filePath = await save({
       title: "重命名文件",
       filters: [{
@@ -280,6 +364,11 @@ const handleRename = async (node: TreeNode) => {
     });
 
     if (filePath && filePath !== node.key) {
+      if (await exists(filePath)) {
+        const overwrite = confirm(`"${filePath}" 已存在，是否覆盖？`);
+        if (!overwrite) return;
+      }
+
       await rename(node.key as string, filePath);
 
       // 如果重命名的文件是当前编辑的文件，更新编辑路径
@@ -303,6 +392,12 @@ const handleDelete = async (node: TreeNode) => {
   if (!confirmDelete) return;
 
   try {
+    // 删除当前文件前先落盘，避免自动保存把已删除的文件又写回来
+    if (systemStore.editingFilePath === node.key) {
+      const saved = await flushPendingChanges();
+      if (!saved) return;
+    }
+
     await remove(node.key as string);
 
     // 如果删除的是当前编辑的文件，清空编辑器
@@ -316,10 +411,15 @@ const handleDelete = async (node: TreeNode) => {
   }
 };
 
-const onSelect = (node: TreeNode) => {
-  console.info(node)
-  systemStore.setEditingFilePath(node.key as string)
+const onSelect = (event: { node?: TreeNode } | TreeNode) => {
+  // PrimeVue 4 的 nodeSelect 事件是 { originalEvent, node }，
+  // 兼容直接传 node 的旧写法。
+  const node = (event as { node?: TreeNode })?.node ?? (event as TreeNode);
+  if (!node?.key) return;
+  if ((node as { isDirectory?: boolean }).isDirectory) return;
+  systemStore.setEditingFilePath(node.key as string);
 }
+
 const onCreateFile = async () => {
   const filePath = await save({
     title: "新建文件",
@@ -330,19 +430,32 @@ const onCreateFile = async () => {
     defaultPath: systemStore.editingProject?.path
 
   });
-  console.warn(filePath)
-  if (filePath) {
-    await writeTextFile(filePath, ' ');
+  if (!filePath) return;
+
+  try {
+    // 用户可能在对话框里选了已有文件，不能清空它
+    if (!(await exists(filePath))) {
+      await writeTextFile(filePath, '');
+    }
+    systemStore.setEditingFilePath(filePath);
     await initFiles();
+  } catch (error) {
+    console.error('新建文件失败:', error);
   }
 }
 
-const onSelectProject = ({ key }: any) => {
-  let selectedProject = systemStore.projects.find(item => item.path == key)
-  if (selectedProject) {
-    systemStore.selectProject(selectedProject)
-    window.location.reload();
-  }
+const onSelectProject = async (event: { value?: string }) => {
+  // PrimeVue 4 的 Select change 事件是 { originalEvent, value }
+  const path = event?.value;
+  const selectedProject = systemStore.projects.find(item => item.path === path);
+  if (!selectedProject) return;
+  if (selectedProject.path === systemStore.editingProject?.path) return;
+
+  const saved = await flushPendingChanges();
+  if (!saved) return;
+
+  systemStore.selectProject(selectedProject)
+  window.location.reload();
 }
 
 onMounted(() => {
@@ -383,6 +496,59 @@ onMounted(() => {
     height: calc(100% - 40px);
     padding: 8px 0;
     overflow-y: auto;
+  }
+
+  .toc {
+    height: calc(100% - 40px);
+    padding: 8px 0;
+    overflow-y: auto;
+
+    .toc-empty {
+      padding: 12px 16px;
+      color: #999;
+      font-size: 12px;
+    }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0 8px;
+    }
+
+    .toc-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #2c3e50;
+      overflow: hidden;
+
+      &:hover {
+        background: #e9ecef;
+      }
+    }
+
+    .toc-caret {
+      width: 12px;
+      flex-shrink: 0;
+      color: #888;
+      font-size: 10px;
+      line-height: 1;
+      user-select: none;
+
+      &.invisible {
+        visibility: hidden;
+      }
+    }
+
+    .toc-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   .footer {

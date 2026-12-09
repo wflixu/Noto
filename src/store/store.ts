@@ -1,7 +1,7 @@
 import { createPinia, defineStore } from "pinia";
 import { reactive, ref, } from "vue";
 import { IProject } from "../pages/project/interface";
-import { IEditingInfo, SidebarType } from "../shared/interface";
+import { IEditingInfo, IOutlineItem, SidebarType } from "../shared/interface";
 import { set } from "radash";
 
 const pinia = createPinia();
@@ -74,6 +74,12 @@ const useSystemStoreHook = defineStore("system", () => {
     sidebarType.value = type;
   }
 
+  // 当前笔记大纲：编辑器负责在文档变化时重建，侧边栏只负责展示
+  const outline = ref<IOutlineItem[]>([]);
+  const setOutline = (items: IOutlineItem[]) => {
+    outline.value = items;
+  }
+
 
   return {
     loading,
@@ -94,6 +100,9 @@ const useSystemStoreHook = defineStore("system", () => {
 
     sidebarType,
     setSidebarType,
+
+    outline,
+    setOutline,
   };
 });
 

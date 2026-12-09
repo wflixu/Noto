@@ -28,6 +28,21 @@ export async function showSaveChanges(
 }
 
 /**
+ * 切换文件前询问是否保存。
+ * 只负责返回用户的选择，真正的保存由调用方决定（保证写到旧文件）。
+ */
+export async function confirmSaveChanges(filePath: string): Promise<boolean> {
+    const fileName = filePath.split('/').pop() || 'file';
+    return ask(
+        `文件 "${fileName}" 有未保存的更改，是否要保存？`,
+        {
+            title: '保存更改',
+            kind: 'warning',
+        }
+    );
+}
+
+/**
  * 显示文件操作错误对话框
  * @param operation 操作名称
  * @param error 错误信息
