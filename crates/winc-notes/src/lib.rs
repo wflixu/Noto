@@ -339,3 +339,116 @@ pub fn ensure_daily_note(root: &Path, folder: &str, date: (i32, u32, u32)) -> st
     Ok(path)
 }
 
+
+/// 打开记录：笔记相对路径 → 最后一次打开的时间（Unix 秒）。
+///
+/// 存在 `<vault>/.winc/opened.json`。文件读写失败一律当作“没有记录”，不影响笔记本身。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct OpenLog {
+    opened: std::collections::BTreeMap<String, u64>,
+}
+
+impl OpenLog {
+    /// 打开记录在库里的位置。
+    pub fn path(root: &Path) -> PathBuf {
+        root.join(".winc").join("opened.json")
+    }
+
+    /// 读库里的打开记录；文件不存在或损坏时返回空记录。
+    pub fn load(root: &Path) -> Self {
+        let Ok(text) = fs::read_to_string(Self::path(root)) else {
+            return Self::default();
+        };
+        let opened: std::collections::BTreeMap<String, u64> =
+            serde_json::from_str(&text).unwrap_or_default();
+        Self { opened }
+    }
+
+    /// 把记录写回库里，目录不存在时创建。
+    pub fn save(&self, root: &Path) -> std::io::Result<()> {
+        let path = Self::path(root);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string_pretty(&self.opened)?;
+        fs::write(path, text)
+    }
+
+    /// 记下 `rel`（相对库根、`/` 分隔）在 `now` 这一刻被打开。
+    pub fn touch(&mut self, rel: &str, now: u64) {
+        self.opened.insert(rel.to_owned(), now);
+    }
+
+    /// 返回 `rel` 最后一次被打开的时间；没有记录时 `None`。
+    pub fn last_opened(&self, rel: &str) -> Option<u64> {
+        self.opened.get(rel).copied()
+    }
+
+    /// 记录里有几篇笔记。
+    pub fn len(&self) -> usize {
+        self.opened.len()
+    }
+
+    /// 是否没有任何记录。
+    pub fn is_empty(&self) -> bool {
+        self.opened.is_empty()
+    }
+}
+
+/// 和 [`pick_note`] 相同，但优先看“最后一次打开”而不是“最后修改”：
+/// 有打开记录的按记录算，没有记录的按修改时间算（从没打开过的最容易被抽到）。
+pub fn pick_note_with_log(
+    root: &Path,
+    current: Option<&Path>,
+    seed: u64,
+    log: &OpenLog,
+) -> Option<PathBuf> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+
+    let mut candidates: Vec<(PathBuf, u64)> = Vec::new();
+    let mut total = 0u64;
+    for path in note_files(root) {
+        if current.is_some_and(|open| open == path) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() == 0 {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let last = log.last_opened(&rel).unwrap_or_else(|| modified_secs(&meta));
+        let days = if now > last { (now - last) / 86_400 } else { 0 };
+        let weight = 1 + days.min(3650);
+        total += weight;
+        candidates.push((path, weight));
+    }
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut pick = splitmix64(seed) % total;
+    for (path, weight) in candidates {
+        if pick < weight {
+            return Some(path);
+        }
+        pick -= weight;
+    }
+    None
+}
+
+/// 文件最后修改时间（Unix 秒），读不到时按“很久以前”算。
+fn modified_secs(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|age| age.as_secs())
+        .unwrap_or(0)
+}

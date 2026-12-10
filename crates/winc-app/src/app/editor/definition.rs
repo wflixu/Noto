@@ -1101,7 +1101,8 @@ impl App {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos() as u64)
             .unwrap_or(0);
-        match winc_notes::pick_note(&root, current.as_deref(), seed) {
+        let log = winc_notes::OpenLog::load(&root);
+        match winc_notes::pick_note_with_log(&root, current.as_deref(), seed, &log) {
             Some(path) => self.open_path(&path),
             None => self.flash("漫游：库里没有可打开的笔记"),
         }

@@ -181,3 +181,48 @@ fn today_is_a_plausible_date() {
     assert!((1..=12).contains(&month));
     assert!((1..=31).contains(&day));
 }
+
+#[test]
+fn open_log_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut log = OpenLog::load(root);
+    assert!(log.is_empty());
+    log.touch("a.md", 1_000);
+    log.touch("sub/b.md", 2_000);
+    assert_eq!(log.last_opened("a.md"), Some(1_000));
+    log.save(root).unwrap();
+
+    let loaded = OpenLog::load(root);
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded.last_opened("sub/b.md"), Some(2_000));
+    assert_eq!(loaded.last_opened("missing.md"), None);
+}
+
+#[test]
+fn a_note_opened_just_now_loses_to_one_never_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "recent.md", "# recent\n");
+    write(root, "old.md", "# old\n");
+    // old.md 一年没动过，且从没被打开；recent.md 刚刚打开。
+    let file = fs::File::options().write(true).open(root.join("old.md")).unwrap();
+    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(365 * 86_400))
+        .unwrap();
+    drop(file);
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut log = OpenLog::load(root);
+    log.touch("recent.md", now);
+
+    let mut old_hits = 0;
+    for seed in 0..400 {
+        if pick_note_with_log(root, None, seed, &log).unwrap().file_name().unwrap() == "old.md" {
+            old_hits += 1;
+        }
+    }
+    assert!(old_hits > 300, "老笔记被抽中 {old_hits} 次");
+}

@@ -162,6 +162,23 @@ impl App {
         self.open_file(path, false, false);
     }
 
+    /// 记下这篇笔记被打开过，供「漫游」按“多久没打开”加权（存在 `<vault>/.winc/opened.json`）。
+    fn record_note_open(&self, path: &Path) {
+        let Some(root) = self.editor.root() else {
+            return;
+        };
+        let Ok(rel) = path.strip_prefix(root) else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let mut log = winc_notes::OpenLog::load(root);
+        log.touch(&rel.to_string_lossy().replace('\\', "/"), now);
+        let _ = log.save(root);
+    }
+
     /// 打开命令行给出的文件或目录 `path`，同 [`Self::open_path`]；文件不存在时打开对应该路径的
     /// 新文件，保存时才写入磁盘（见 [`winc_editor::Editor::open_tab_or_new`]）。
     pub(in crate::app) fn open_path_or_new(&mut self, path: &Path) {
@@ -294,6 +311,7 @@ impl App {
     /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]），
     /// `new` 为真时文件不存在则打开新文件（见 [`Self::open_path_or_new`]）。
     fn open_file(&mut self, path: &Path, preview: bool, new: bool) {
+        self.record_note_open(path);
         if self.is_folder(path) {
             self.open_folder(path);
             return;
