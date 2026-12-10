@@ -91,3 +91,65 @@ fn occurrences_carry_the_line_and_snippet() {
     assert_eq!(found[0].raw, "b|别名");
     assert_eq!(found[0].target, "b");
 }
+
+#[test]
+fn a_chinese_note_name_is_normalized_without_slicing_mid_character() {
+    // 回归：以前按字节切 `.md` 后缀，中文名会在字符中间 panic。
+    assert_eq!(normalize_target("Obsidian 兼容"), "obsidian 兼容");
+    assert_eq!(normalize_target("Obsidian 兼容.md"), "obsidian 兼容");
+    assert_eq!(normalize_target("双向链接.MD"), "双向链接");
+    assert_eq!(normalize_target("./目录/笔记.md"), "目录/笔记");
+}
+
+#[test]
+fn roaming_never_returns_the_current_or_empty_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "a.md", "# A\n");
+    write(root, "b.md", "# B\n");
+    write(root, "c.md", "# C\n");
+    write(root, "empty.md", "");
+
+    let current = root.join("a.md");
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 0..200 {
+        let picked = pick_note(root, Some(&current), seed).unwrap();
+        assert_ne!(picked, current);
+        assert_ne!(picked.file_name().unwrap(), "empty.md");
+        seen.insert(picked);
+    }
+    // 200 次抽样应当覆盖到另外两篇。
+    assert_eq!(seen.len(), 2);
+}
+
+#[test]
+fn roaming_returns_none_when_only_the_current_note_exists() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "a.md", "# A\n");
+    assert!(pick_note(root, Some(&root.join("a.md")), 7).is_none());
+}
+
+#[test]
+fn older_notes_are_picked_more_often() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "old.md", "# old\n");
+    write(root, "new.md", "# new\n");
+    // 把 old.md 的修改时间改到 100 天前，权重远大于新笔记。
+    let old = fs::File::options()
+        .write(true)
+        .open(root.join("old.md"))
+        .unwrap();
+    old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(100 * 86_400))
+        .unwrap();
+    drop(old);
+
+    let mut old_hits = 0;
+    for seed in 0..400 {
+        if pick_note(root, None, seed).unwrap().file_name().unwrap() == "old.md" {
+            old_hits += 1;
+        }
+    }
+    assert!(old_hits > 300, "old.md 被抽中 {old_hits} 次，权重没有生效");
+}

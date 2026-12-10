@@ -191,6 +191,8 @@ impl Action {
             | NextBookmark
             | PreviousBookmark
             | ListBookmarks
+            | Backlinks
+            | RoamNote
             | ClearBookmarks
             | Format
             | FormatSelection

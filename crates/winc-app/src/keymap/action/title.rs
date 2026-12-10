@@ -206,6 +206,8 @@ impl Action {
             NextBookmark => t!("cmd-next-bookmark"),
             PreviousBookmark => t!("cmd-previous-bookmark"),
             ListBookmarks => t!("cmd-list-bookmarks"),
+            Backlinks => "反链",
+            RoamNote => "漫游",
             ClearBookmarks => t!("cmd-clear-bookmarks"),
             Format => t!("cmd-format"),
             FormatSelection => t!("cmd-format-selection"),

@@ -202,8 +202,11 @@ fn normalize_target(target: &str) -> String {
     while let Some(rest) = text.strip_prefix("./") {
         text = rest.to_owned();
     }
-    if text.len() > 3 && text[text.len() - 3..].eq_ignore_ascii_case(".md") {
-        text.truncate(text.len() - 3);
+    // `get` 而不是直接切片：`.md` 的起点可能落在多字节字符中间（中文笔记名）。
+    if let Some(end) = text.len().checked_sub(3)
+        && text.get(end..).is_some_and(|tail| tail.eq_ignore_ascii_case(".md"))
+    {
+        text.truncate(end);
     }
     text.to_lowercase()
 }
@@ -240,3 +243,65 @@ fn snippet(line: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// 库里的全部 Markdown 笔记（绝对路径，按路径排序）。
+pub fn note_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect_markdown(root, root, &mut files);
+    files.sort();
+    files
+}
+
+/// 从库里挑一篇笔记做“漫游”，返回它的路径。
+///
+/// 排除当前笔记和空文件；按最后修改时间加权——越久没动过越容易被抽到，这正是
+/// “翻旧账”想要的分布。`seed` 决定抽中哪一篇，同一个 seed 结果相同，便于测试。
+pub fn pick_note(root: &Path, current: Option<&Path>, seed: u64) -> Option<PathBuf> {
+    let mut candidates: Vec<(PathBuf, u64)> = Vec::new();
+    let mut total = 0u64;
+    for path in note_files(root) {
+        if current.is_some_and(|now| now == path) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() == 0 {
+            continue;
+        }
+        // 权重 = 1 + 距今天数，最多按 10 年算，避免极老的笔记独占。
+        let weight = 1 + age_days(&meta).min(3650);
+        total += weight;
+        candidates.push((path, weight));
+    }
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut pick = splitmix64(seed) % total;
+    for (path, weight) in candidates {
+        if pick < weight {
+            return Some(path);
+        }
+        pick -= weight;
+    }
+    None
+}
+
+/// 文件最后一次修改距今多少天（读不到时间时按 0 算）。
+fn age_days(meta: &fs::Metadata) -> u64 {
+    let Ok(modified) = meta.modified() else {
+        return 0;
+    };
+    let Ok(age) = std::time::SystemTime::now().duration_since(modified) else {
+        return 0;
+    };
+    age.as_secs() / 86_400
+}
+
+/// splitmix64：给定种子得到一个分布均匀的数。
+fn splitmix64(seed: u64) -> u64 {
+    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}

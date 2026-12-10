@@ -1050,3 +1050,60 @@ fn name_in_preview(
     let from = preview[..start].chars().count();
     Some(from..from + name.chars().count())
 }
+
+impl App {
+    /// 列出引用了当前笔记的其他笔记（反链），显示在光标下方的浮窗里，点击可跳转。
+    ///
+    /// 索引按需现建：几千篇的库大约一两百毫秒，先保持简单，真实库上量出卡顿再改成后台缓存。
+    pub(in crate::app) fn show_backlinks(&mut self) {
+        let Some(doc) = self.editor.active() else {
+            self.flash("反链：没有打开的文档");
+            return;
+        };
+        let Some(path) = doc.path.clone() else {
+            self.flash("反链：当前文档没有路径");
+            return;
+        };
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.flash("反链：没有打开的文件夹");
+            return;
+        };
+        let index = winc_notes::LinkIndex::build(&root);
+        let items: Vec<Place> = index
+            .backlinks(&path)
+            .into_iter()
+            .map(|link| Place {
+                path: link.path.clone(),
+                relative: link.rel.clone(),
+                line: link.line,
+                col: None,
+                protocol_range: None,
+                preview: link.text.clone(),
+                marks: Vec::new(),
+            })
+            .collect();
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        self.show_places(PlacesKind::Usages, name, items);
+    }
+
+    /// 从库里随机挑一篇笔记打开（“漫游”）：越久没改过的越容易被抽到。
+    pub(in crate::app) fn roam_note(&mut self) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.flash("漫游：没有打开的文件夹");
+            return;
+        };
+        let current = self.editor.active().and_then(|doc| doc.path.clone());
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos() as u64)
+            .unwrap_or(0);
+        match winc_notes::pick_note(&root, current.as_deref(), seed) {
+            Some(path) => self.open_path(&path),
+            None => self.flash("漫游：库里没有可打开的笔记"),
+        }
+    }
+}

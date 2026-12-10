@@ -412,6 +412,8 @@ impl App {
             NextBookmark => self.cycle_bookmark(true),
             PreviousBookmark => self.cycle_bookmark(false),
             ListBookmarks => self.list_bookmarks(),
+            Backlinks => self.show_backlinks(),
+            RoamNote => self.roam_note(),
             ClearBookmarks => self.clear_bookmarks(),
             Format => self.format_active(),
             FormatSelection => {

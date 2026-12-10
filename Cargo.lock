@@ -3395,6 +3395,7 @@ dependencies = [
  "winc-emoji",
  "winc-i18n",
  "winc-lsp",
+ "winc-notes",
  "winc-preview",
  "winc-pty",
  "winc-search",

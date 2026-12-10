@@ -198,6 +198,8 @@ impl Action {
             NextBookmark => "Next Bookmark",
             PreviousBookmark => "Previous Bookmark",
             ListBookmarks => "List Bookmarks",
+            Backlinks => "Show Backlinks",
+            RoamNote => "Roam Notes",
             ClearBookmarks => "Clear Bookmarks",
             Format => "Format Document",
             FormatSelection => "Format Selection",

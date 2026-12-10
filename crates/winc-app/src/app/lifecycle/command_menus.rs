@@ -11,7 +11,7 @@ use crate::keymap::{self, Action, Context, Lookup, Module, Stroke};
 use crate::macos::{CommandItem, CommandMenu, CommandMenuKind};
 
 /// 各命令菜单和其中的命令，`None` 是分隔线；关掉的模块的命令不列出。
-const MENUS: [(CommandMenuKind, &[Option<Action>]); 5] = {
+const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
     use Action::*;
     [
         (
@@ -88,6 +88,10 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 5] = {
                 Some(ZoomOut),
                 Some(ResetZoom),
             ],
+        ),
+        (
+            CommandMenuKind::Plain,
+            &[Some(Backlinks), Some(RoamNote)],
         ),
         (
             CommandMenuKind::Help,
@@ -186,6 +190,7 @@ impl App {
             t!("menu-edit"),
             t!("menu-find"),
             t!("menu-view"),
+            "笔记",
             t!("menu-help"),
         ];
         (MENUS.iter().zip(titles).enumerate())

@@ -260,6 +260,8 @@ pub enum Action {
     NextBookmark,
     PreviousBookmark,
     ListBookmarks,
+    Backlinks,
+    RoamNote,
     ClearBookmarks,
     Format,
     FormatSelection,
