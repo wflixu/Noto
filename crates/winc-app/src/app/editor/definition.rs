@@ -1106,4 +1106,17 @@ impl App {
             None => self.flash("漫游：库里没有可打开的笔记"),
         }
     }
+
+    /// 打开今天的每日笔记：没有就新建（`<vault>/Daily/YYYY-MM-DD.md`）。
+    pub(in crate::app) fn open_today_note(&mut self) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.flash("今日笔记：没有打开的文件夹");
+            return;
+        };
+        let date = winc_notes::today_local();
+        match winc_notes::ensure_daily_note(&root, "Daily", date) {
+            Ok(path) => self.open_path(&path),
+            Err(error) => self.flash(format!("今日笔记：创建失败 {error}")),
+        }
+    }
 }

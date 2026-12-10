@@ -262,6 +262,7 @@ pub enum Action {
     ListBookmarks,
     Backlinks,
     RoamNote,
+    TodayNote,
     ClearBookmarks,
     Format,
     FormatSelection,

@@ -208,6 +208,7 @@ impl Action {
             ListBookmarks => t!("cmd-list-bookmarks"),
             Backlinks => "反链",
             RoamNote => "漫游",
+            TodayNote => "今日笔记",
             ClearBookmarks => t!("cmd-clear-bookmarks"),
             Format => t!("cmd-format"),
             FormatSelection => t!("cmd-format-selection"),

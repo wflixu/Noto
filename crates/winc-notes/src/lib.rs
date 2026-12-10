@@ -305,3 +305,37 @@ fn splitmix64(seed: u64) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
 }
+
+/// 今天的日期（本机时区）：(年, 月, 日)。
+pub fn today_local() -> (i32, u32, u32) {
+    use chrono::Datelike;
+    let today = chrono::Local::now().date_naive();
+    (today.year(), today.month(), today.day())
+}
+
+/// 每日笔记的相对路径：`<folder>/YYYY-MM-DD.md`，`folder` 为空时放在库根。
+pub fn daily_relative_path(folder: &str, (year, month, day): (i32, u32, u32)) -> String {
+    let name = format!("{year:04}-{month:02}-{day:02}.md");
+    let folder = folder.trim_matches('/');
+    if folder.is_empty() {
+        name
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// 确保今天的每日笔记存在：不存在时创建目录和文件，写入标题行；返回它的绝对路径。
+pub fn ensure_daily_note(root: &Path, folder: &str, date: (i32, u32, u32)) -> std::io::Result<PathBuf> {
+    let rel = daily_relative_path(folder, date);
+    let path = root.join(&rel);
+    if path.exists() {
+        return Ok(path);
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let (year, month, day) = date;
+    fs::write(&path, format!("# {year:04}-{month:02}-{day:02}\n\n"))?;
+    Ok(path)
+}
+

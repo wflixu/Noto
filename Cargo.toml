@@ -12,6 +12,7 @@ repository = "https://github.com/DEEIX-AI/Winc"
 homepage = "https://winc.si"
 
 [workspace.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 winc-config = { path = "crates/winc-config" }
 winc-core = { path = "crates/winc-core" }
 winc-emoji = { path = "crates/winc-emoji" }

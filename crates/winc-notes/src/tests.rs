@@ -153,3 +153,31 @@ fn older_notes_are_picked_more_often() {
     }
     assert!(old_hits > 300, "old.md 被抽中 {old_hits} 次，权重没有生效");
 }
+
+#[test]
+fn daily_note_path_and_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    assert_eq!(daily_relative_path("Daily", (2026, 12, 10)), "Daily/2026-12-10.md");
+    assert_eq!(daily_relative_path("/Daily/", (2026, 1, 5)), "Daily/2026-01-05.md");
+    assert_eq!(daily_relative_path("", (2026, 12, 10)), "2026-12-10.md");
+
+    let path = ensure_daily_note(root, "Daily", (2026, 12, 10)).unwrap();
+    assert_eq!(path, root.join("Daily/2026-12-10.md"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# 2026-12-10\n\n");
+
+    // 已经存在时不覆盖用户写的内容。
+    fs::write(&path, "# 已有内容\n").unwrap();
+    let again = ensure_daily_note(root, "Daily", (2026, 12, 10)).unwrap();
+    assert_eq!(again, path);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# 已有内容\n");
+}
+
+#[test]
+fn today_is_a_plausible_date() {
+    let (year, month, day) = today_local();
+    assert!((2020..=2100).contains(&year));
+    assert!((1..=12).contains(&month));
+    assert!((1..=31).contains(&day));
+}

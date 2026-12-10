@@ -250,6 +250,7 @@ pub(super) const COMMON: &[PresetRow] = &[
     row(MarkdownParagraph, Markdown, &["cmd+0"], &["ctrl+0"]),
     row(Backlinks, Markdown, &["ctrl+cmd+l"], &["ctrl+alt+l"]),
     row(RoamNote, Global, &["ctrl+cmd+r"], &["ctrl+alt+r"]),
+    row(TodayNote, Global, &["ctrl+cmd+d"], &["ctrl+alt+d"]),
     row(MarkdownTable, Markdown, &["alt+cmd+t"], &["ctrl+t"]),
     row(
         MarkdownCodeBlock,
