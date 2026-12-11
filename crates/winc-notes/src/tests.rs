@@ -226,3 +226,31 @@ fn a_note_opened_just_now_loses_to_one_never_opened() {
     }
     assert!(old_hits > 300, "老笔记被抽中 {old_hits} 次");
 }
+
+#[test]
+fn tags_are_counted_and_sorted() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "a.md", "# 标题\n\n这是一段 #写作 和 #设计/配色 的说明\n");
+    write(root, "b.md", "#写作 又来一次，还有个 #测试\n");
+    write(root, ".obsidian/x.md", "#不该出现\n");
+
+    let tags = tags(root);
+    assert_eq!(
+        tags,
+        vec![
+            ("写作".to_string(), 2),
+            ("测试".to_string(), 1),
+            ("设计/配色".to_string(), 1)
+        ]
+    );
+}
+
+#[test]
+fn heading_marks_and_urls_are_not_tags() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "a.md", "# 一级标题\n## 二级标题\n见 https://x.com/a#frag\n#真标签\n");
+    let tags = tags(root);
+    assert_eq!(tags, vec![("真标签".to_string(), 1)]);
+}

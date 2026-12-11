@@ -226,6 +226,7 @@ pub const ACTIONS: &[Action] = {
         Backlinks,
         RoamNote,
         TodayNote,
+        ShowTags,
         ClearBookmarks,
         RenameFile,
         DeleteFile,

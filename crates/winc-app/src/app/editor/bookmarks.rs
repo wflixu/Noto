@@ -125,6 +125,7 @@ impl App {
                     col: None,
                     protocol_range: None,
                     preview: doc.bookmark_preview(line),
+                    tag: None,
                     marks: Vec::new(),
                 })),
             }
@@ -155,6 +156,7 @@ impl App {
                 preview: doc
                     .map(|doc| doc.bookmark_preview(line))
                     .unwrap_or_default(),
+                tag: None,
                 marks: Vec::new(),
             }
         }));

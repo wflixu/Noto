@@ -209,6 +209,7 @@ impl Action {
             Backlinks => "反链",
             RoamNote => "漫游",
             TodayNote => "今日笔记",
+            ShowTags => "标签",
             ClearBookmarks => t!("cmd-clear-bookmarks"),
             Format => t!("cmd-format"),
             FormatSelection => t!("cmd-format-selection"),

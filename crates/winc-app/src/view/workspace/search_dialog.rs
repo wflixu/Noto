@@ -635,6 +635,7 @@ fn draw_context(
             protocol_range: None,
             preview: text.replace('\t', "    "),
             marks,
+            tag: None,
         };
         let row_code = Rect::new(code.x, row.y, code.w, row.h);
         let mut tabs = text
@@ -717,6 +718,7 @@ mod tests {
             col: Some(col),
             protocol_range: None,
             preview: "…ue, for example \"Fixes #123\". -->".into(),
+            tag: None,
             marks: std::iter::once(25..28).collect(),
         };
         let marks = line_marks(text, &place, Some(3));

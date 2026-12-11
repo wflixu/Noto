@@ -201,6 +201,7 @@ impl Action {
             Backlinks => "Show Backlinks",
             RoamNote => "Roam Notes",
             TodayNote => "Today's Note",
+            ShowTags => "Tags",
             ClearBookmarks => "Clear Bookmarks",
             Format => "Format Document",
             FormatSelection => "Format Selection",

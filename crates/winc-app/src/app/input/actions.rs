@@ -415,6 +415,7 @@ impl App {
             Backlinks => self.show_backlinks(),
             RoamNote => self.roam_note(),
             TodayNote => self.open_today_note(),
+            ShowTags => self.show_tags(),
             ClearBookmarks => self.clear_bookmarks(),
             Format => self.format_active(),
             FormatSelection => {

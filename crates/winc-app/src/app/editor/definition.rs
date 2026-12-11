@@ -40,6 +40,8 @@ pub struct Place {
     ///
     /// 同一行有几处用法时合并成一项，这里记下合并后的范围。
     pub marks: Vec<std::ops::Range<usize>>,
+    /// 这一行是标签而不是文件位置时，标签名（不带 `#`）；点击后按标签搜索。
+    pub tag: Option<String>,
 }
 
 /// 卡片中列出的内容种类。
@@ -55,6 +57,8 @@ pub enum PlacesKind {
     Bookmarks,
     /// 在文件中查找的各处匹配。
     Search,
+    /// 全库的标签及出现次数。
+    Tags,
 }
 
 impl PlacesKind {
@@ -66,6 +70,7 @@ impl PlacesKind {
             PlacesKind::Usages => t!("editor-places-usages"),
             PlacesKind::Bookmarks => t!("editor-places-bookmarks"),
             PlacesKind::Search => t!("workspace-search-dock-tab"),
+            PlacesKind::Tags => "标签",
         }
     }
 
@@ -77,6 +82,7 @@ impl PlacesKind {
             PlacesKind::Usages => t!("editor-places-usages-count", count = n),
             PlacesKind::Bookmarks => t!("editor-places-bookmarks-count", count = n),
             PlacesKind::Search => t!("editor-places-search-count", count = n),
+            PlacesKind::Tags => format!("{n} 个标签"),
         }
     }
 }
@@ -618,6 +624,7 @@ impl App {
                         col: usages.map(|_| m.cols.start),
                         protocol_range: None,
                         preview: m.preview.clone(),
+                        tag: None,
                         marks: name_in_preview(&m.preview, m.highlight.clone(), &name)
                             .into_iter()
                             .collect(),
@@ -874,6 +881,10 @@ impl App {
         // 列表已经取走，关闭面板时不保留淡出的影子：选中一项后就跳转过去，视图已经换了位置，
         // 影子没有意义。
         self.close_picker();
+        if let Some(tag) = place.tag.clone() {
+            self.open_search_dialog_with(Some(format!("#{tag}")));
+            return;
+        }
         if places.kind == PlacesKind::Bookmarks {
             self.open_bookmark(first, &place.path, place.line);
         } else {
@@ -1031,6 +1042,7 @@ pub(in crate::app) fn local_place(
         col: Some(col),
         protocol_range: None,
         preview,
+        tag: None,
         marks: vec![mark],
     }
 }
@@ -1079,6 +1091,7 @@ impl App {
                 col: None,
                 protocol_range: None,
                 preview: link.text.clone(),
+                tag: None,
                 marks: Vec::new(),
             })
             .collect();
@@ -1106,6 +1119,33 @@ impl App {
             Some(path) => self.open_path(&path),
             None => self.flash("漫游：库里没有可打开的笔记"),
         }
+    }
+
+    /// 列出全库的标签：点击（或回车）按该标签搜索笔记。
+    pub(in crate::app) fn show_tags(&mut self) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.flash("标签：没有打开的文件夹");
+            return;
+        };
+        let tags = winc_notes::tags(&root);
+        if tags.is_empty() {
+            self.flash("标签：库里还没有 #标签");
+            return;
+        }
+        let items: Vec<Place> = tags
+            .into_iter()
+            .map(|(tag, count)| Place {
+                path: PathBuf::new(),
+                relative: format!("#{tag}"),
+                line: count,
+                col: None,
+                protocol_range: None,
+                preview: format!("出现在 {count} 处"),
+                marks: Vec::new(),
+                tag: Some(tag),
+            })
+            .collect();
+        self.show_places(PlacesKind::Tags, "标签".to_owned(), items);
     }
 
     /// 打开今天的每日笔记：没有就新建（`<vault>/Daily/YYYY-MM-DD.md`）。

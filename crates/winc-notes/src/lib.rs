@@ -452,3 +452,53 @@ fn modified_secs(meta: &fs::Metadata) -> u64 {
         .map(|age| age.as_secs())
         .unwrap_or(0)
 }
+
+/// 库里出现的标签及次数，按次数从多到少、同次数按字母排序。
+///
+/// 只认 `#标签`：`#` 后紧跟字母、数字、汉字、`_`、`-`、`/`，且前面不是词字符（避免 URL 片段、
+/// 代码里的 `#`）。标题的 `# ` 后面是空格，不会被当成标签。代码块里的 `#` 不做特殊处理——
+/// 宁可多算，也不漏掉正文里的标签。
+pub fn tags(root: &Path) -> Vec<(String, usize)> {
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for path in note_files(root) {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for line in text.lines() {
+            for tag in tags_in_line(line) {
+                *counts.entry(tag).or_default() += 1;
+            }
+        }
+    }
+    let mut tags: Vec<(String, usize)> = counts.into_iter().collect();
+    tags.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    tags
+}
+
+/// 一行里的全部标签（不含 `#`）。
+fn tags_in_line(line: &str) -> Vec<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut found = Vec::new();
+    for (index, &ch) in chars.iter().enumerate() {
+        if ch != '#' {
+            continue;
+        }
+        // 前面紧挨着词字符时不算标签（`foo#bar`、网址片段）。
+        if index > 0 && is_tag_char(chars[index - 1]) {
+            continue;
+        }
+        let mut end = index + 1;
+        while end < chars.len() && is_tag_char(chars[end]) {
+            end += 1;
+        }
+        if end > index + 1 {
+            found.push(chars[index + 1..end].iter().collect());
+        }
+    }
+    found
+}
+
+/// 标签里允许出现的字符：字母、数字、汉字（或任何非 ASCII 文字）、`_`、`-`、`/`。
+fn is_tag_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/') || !ch.is_ascii()
+}

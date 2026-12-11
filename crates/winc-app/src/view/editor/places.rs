@@ -268,6 +268,7 @@ pub(in crate::view) fn draw_title(
         }
         PlacesKind::Bookmarks => (t!("editor-places-bookmarks"), ""),
         PlacesKind::Search => (places.name.as_str(), ""),
+        PlacesKind::Tags => (places.name.as_str(), "（点标签按它搜索）"),
     };
     let title = ellipsize(frame, title, app.fonts.ui, (clip.right() - x) * 0.5);
     x = ui_text(frame, app, x, bar, &title, p.text, clip);

@@ -472,6 +472,7 @@ impl App {
                     col: Some(m.cols.start),
                     protocol_range: None,
                     preview: m.preview.clone(),
+                    tag: None,
                     marks: std::iter::once(start..start + len).collect(),
                 });
                 d.lens.push(m.cols.len());

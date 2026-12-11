@@ -310,6 +310,7 @@ impl App {
             col: None,
             protocol_range: Some((encoding, range)),
             preview: name.to_owned(),
+            tag: None,
             marks: Vec::new(),
         })
     }
