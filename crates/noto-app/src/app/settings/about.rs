@@ -140,8 +140,9 @@ impl App {
         self.settings.selected = Setting::Updates;
         match self.update_action() {
             UpdateAction::None | UpdateAction::Busy | UpdateAction::Downloading => {}
+            // 自用构建不发布更新通道，检查更新只剩一句说明。
             #[cfg(target_os = "macos")]
-            _ => crate::macos::check_for_updates(true),
+            _ => self.flash("当前版本不检查更新"),
             #[cfg(not(target_os = "macos"))]
             UpdateAction::Check => crate::updates::check(),
             #[cfg(not(target_os = "macos"))]

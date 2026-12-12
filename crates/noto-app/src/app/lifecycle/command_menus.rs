@@ -95,7 +95,7 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
         ),
         (
             CommandMenuKind::Help,
-            &[Some(KeyboardShortcuts), Some(ReleaseNotes)],
+            &[Some(KeyboardShortcuts)],
         ),
     ]
 };
