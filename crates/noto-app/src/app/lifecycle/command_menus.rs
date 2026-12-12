@@ -91,7 +91,15 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
         ),
         (
             CommandMenuKind::Plain,
-            &[Some(TodayNote), Some(ShowTags), Some(Backlinks), Some(RoamNote)],
+            &[
+                Some(YesterdayNote),
+                Some(TodayNote),
+                Some(TomorrowNote),
+                Some(ShowTags),
+                Some(Backlinks),
+                Some(RoamNote),
+                Some(ShowGraph),
+            ],
         ),
         (
             CommandMenuKind::Help,

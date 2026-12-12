@@ -1150,14 +1150,41 @@ impl App {
 
     /// 打开今天的每日笔记：没有就新建（`<vault>/Daily/YYYY-MM-DD.md`）。
     pub(in crate::app) fn open_today_note(&mut self) {
+        self.open_daily_offset(0);
+    }
+
+    /// 关系图谱：把整个库的双向链接生成 Mermaid 图，用预览的图表渲染器打开（可缩放、平移）。
+    pub(in crate::app) fn show_graph(&mut self) {
+        use std::hash::{Hash, Hasher};
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
-            self.flash("今日笔记：没有打开的文件夹");
+            self.flash("关系图谱：没有打开的文件夹");
             return;
         };
-        let date = noto_notes::today_local();
+        let source = noto_notes::mermaid_graph(&root, 120);
+        if source.is_empty() {
+            self.flash("关系图谱：库里还没有互相引用的笔记");
+            return;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        root.hash(&mut hasher);
+        let path = std::env::temp_dir().join(format!("noto-graph-{:x}.mmd", hasher.finish()));
+        if let Err(error) = std::fs::write(&path, source) {
+            self.flash(format!("关系图谱：写入失败 {error}"));
+            return;
+        }
+        self.open_path(&path);
+    }
+
+    /// 打开今天前后第 `days` 天的每日笔记（-1 是前一天，1 是后一天）。
+    pub(in crate::app) fn open_daily_offset(&mut self, days: i64) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.flash("每日笔记：没有打开的文件夹");
+            return;
+        };
+        let date = noto_notes::shift_date(noto_notes::today_local(), days);
         match noto_notes::ensure_daily_note(&root, "Daily", date) {
             Ok(path) => self.open_path(&path),
-            Err(error) => self.flash(format!("今日笔记：创建失败 {error}")),
+            Err(error) => self.flash(format!("每日笔记：创建失败 {error}")),
         }
     }
 }

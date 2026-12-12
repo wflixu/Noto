@@ -266,3 +266,29 @@ fn embedded_note_is_found_by_name_with_title_and_excerpt() {
     assert_eq!(note_title(&text, &path), "目标笔记");
     assert_eq!(note_excerpt(&text, 2, 50), "第一行正文\n第二行正文");
 }
+
+#[test]
+fn dates_shift_across_month_and_year_boundaries() {
+    assert_eq!(shift_date((2026, 12, 31), 1), (2027, 1, 1));
+    assert_eq!(shift_date((2026, 1, 1), -1), (2025, 12, 31));
+    assert_eq!(shift_date((2024, 3, 1), -1), (2024, 2, 29));
+    assert_eq!(shift_date((2026, 12, 12), 0), (2026, 12, 12));
+}
+
+#[test]
+fn mermaid_graph_lists_edges_between_existing_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "甲.md", "# 甲\n\n见 [[乙]] 和 [[丙|别名]]\n");
+    write(root, "乙.md", "# 乙\n\n回到 [[甲]]\n");
+    write(root, "孤岛.md", "# 孤岛\n\n没人引用\n");
+
+    let graph = mermaid_graph(root, 50);
+    assert!(graph.starts_with("graph LR"));
+    assert!(graph.contains("[\"甲\"]"), "{graph}");
+    assert!(graph.contains("[\"乙\"]"), "{graph}");
+    // 没有连线的笔记不画。
+    assert!(!graph.contains("孤岛"), "{graph}");
+    // 三条边，甲乙互链只记一次。
+    assert_eq!(graph.matches("-->").count(), 2, "{graph}");
+}

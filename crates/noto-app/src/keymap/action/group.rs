@@ -194,6 +194,9 @@ impl Action {
             | Backlinks
             | RoamNote
             | TodayNote
+            | YesterdayNote
+            | TomorrowNote
+            | ShowGraph
             | ShowTags
             | ClearBookmarks
             | Format

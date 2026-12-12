@@ -560,3 +560,75 @@ pub fn note_excerpt(text: &str, lines: usize, width: usize) -> String {
     }
     out.join("\n")
 }
+
+/// 日期加减天数，返回新的 (年, 月, 日)；日期非法时原样返回。
+pub fn shift_date(date: (i32, u32, u32), days: i64) -> (i32, u32, u32) {
+    use chrono::Datelike;
+    let Some(base) = chrono::NaiveDate::from_ymd_opt(date.0, date.1, date.2) else {
+        return date;
+    };
+    match base.checked_add_signed(chrono::Duration::days(days)) {
+        Some(next) => (next.year(), next.month(), next.day()),
+        None => date,
+    }
+}
+
+/// 由库里的双向链接生成 Mermaid 的流程图源码（`graph LR`），供预览的图表渲染器画出来。
+///
+/// 只保留有连线的笔记（孤立笔记不画），节点数超过 `max_nodes` 时按连线多少取前几个。
+/// 标签是笔记标题，用双引号括起；标题里的双引号换成单引号。
+pub fn mermaid_graph(root: &Path, max_nodes: usize) -> String {
+    let index = LinkIndex::build(root);
+
+    // 相对路径 → 标题，作为节点。
+    let title_of = |path: &Path| -> String {
+        let text = fs::read_to_string(path).unwrap_or_default();
+        note_title(&text, path)
+    };
+
+    // 边：引用方 → 被引用方；只保留库内真实存在的笔记。
+    let mut edges: Vec<(String, String)> = Vec::new();
+    for link in index.occurrences() {
+        let Some(target) = find_note(root, &link.target) else {
+            continue;
+        };
+        let from = link.path.strip_prefix(root).unwrap_or(&link.path);
+        let to = target.strip_prefix(root).unwrap_or(&target);
+        let (from, to) = (from.to_string_lossy().into_owned(), to.to_string_lossy().into_owned());
+        if from == to || edges.contains(&(from.clone(), to.clone())) {
+            continue;
+        }
+        edges.push((from, to));
+    }
+
+    // 按连线数排序，取前 `max_nodes` 篇。
+    let mut degree: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (from, to) in &edges {
+        *degree.entry(from.clone()).or_default() += 1;
+        *degree.entry(to.clone()).or_default() += 1;
+    }
+    let mut kept: Vec<String> = degree.keys().cloned().collect();
+    kept.sort_by(|a, b| degree[b].cmp(&degree[a]).then_with(|| a.cmp(b)));
+    kept.truncate(max_nodes);
+    if kept.is_empty() {
+        return String::new();
+    }
+
+    // 相对路径 → 稳定的节点 id。
+    let mut ids: std::collections::BTreeMap<&str, String> = std::collections::BTreeMap::new();
+    for (i, path) in kept.iter().enumerate() {
+        ids.insert(path.as_str(), format!("n{i}"));
+    }
+
+    let mut out = String::from("graph LR\n");
+    for path in &kept {
+        let title = title_of(&root.join(path)).replace('"', "'");
+        out.push_str(&format!("  {}[\"{}\"]\n", ids[path.as_str()], title));
+    }
+    for (from, to) in &edges {
+        if let (Some(a), Some(b)) = (ids.get(from.as_str()), ids.get(to.as_str())) {
+            out.push_str(&format!("  {a} --> {b}\n"));
+        }
+    }
+    out
+}
