@@ -10,6 +10,8 @@ pub enum Hover {
     Outline(OutlineTarget),
     /// 编辑区右侧的缩略图。
     Minimap,
+    /// 文件树工具栏左侧的功能按钮（今日笔记、漫游）。
+    SidebarAction(crate::keymap::Action),
     /// 应用绘制的标题栏上的窗口按钮。
     WindowControl(WindowControl),
     /// 可以拖动改变窗口大小的边缘，参数是方向。
@@ -195,6 +197,7 @@ impl Hover {
                 )
                 | Hover::Commit(CommitTarget::Generate)
                 | Hover::SidebarButton
+                | Hover::SidebarAction(_)
                 | Hover::Tab(..)
                 | Hover::TabList
                 | Hover::Preview(_)

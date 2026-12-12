@@ -20,6 +20,15 @@ impl App {
         if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
             return Some(Hover::ViewTab(view));
         }
+        // 文件树工具栏左侧的两个功能按钮：借用侧栏按钮的悬停种类，点击才会进入侧栏处理。
+        if let Some((_, action)) = self
+            .hits
+            .sidebar_actions
+            .iter()
+            .find(|(rect, _)| rect.contains(x, y))
+        {
+            return Some(Hover::SidebarAction(*action));
+        }
         // 第二行的项目和分支，三个视图都一样。
         if self.hits.project.contains(x, y) {
             return Some(Hover::ProjectName);
@@ -356,11 +365,17 @@ impl App {
 
         // 视图之后的动作按钮：今日笔记、漫游。
         if let Some((_, action)) = self
-            .sidebar_action_buttons()
-            .into_iter()
+            .hits
+            .sidebar_actions
+            .iter()
             .find(|(rect, _)| rect.contains(x, y))
         {
-            self.run_action(action);
+            // 直接调用处理函数，不走命令分发：这两个按钮在任何焦点下都应当可用。
+            match action {
+                crate::keymap::Action::TodayNote => self.open_today_note(),
+                crate::keymap::Action::RoamNote => self.roam_note(),
+                _ => {}
+            }
             return true;
         }
         // 点击切换按钮：已在该页时也把焦点交给它（文件树或搜索输入框）。

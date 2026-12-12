@@ -242,7 +242,7 @@ pub fn view_tabs_with_actions(
     let actions_w = if actions == 0 {
         0.0
     } else {
-        (SEGMENT_W + SEGMENT_SPACING) * actions as f32
+        (SEGMENT_W + SEGMENT_SPACING) * actions as f32 + SEGMENT_SPACING * 3.0
     };
     let track_w = widths.sum::<f32>() + actions_w + 4.0;
     let left = (sidebar.right() - 8.0 - track_w).max(toggle.right() + SEGMENT_GAP) + 2.0;
@@ -259,8 +259,9 @@ pub fn view_tabs_with_actions(
         })
         .collect();
     let buttons = (0..actions)
-        .map(|_| {
-            x += SEGMENT_SPACING;
+        .enumerate()
+        .map(|(index, _)| {
+            x += if index == 0 { SEGMENT_SPACING * 3.0 } else { SEGMENT_SPACING };
             let rect = Rect::new(x, y, SEGMENT_W, SEGMENT_H);
             x += rect.w;
             rect

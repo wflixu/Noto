@@ -120,6 +120,8 @@ pub struct Hits {
     pub(crate) crumbs: Vec<(Rect, usize)>,
     /// 文件树工具栏各按钮的位置，绘制时填入，点击时使用。
     pub(crate) tree_tools: Vec<(Rect, TreeTool)>,
+    /// 文件树工具栏左侧的两个功能按钮（今日笔记、漫游）。
+    pub(crate) sidebar_actions: Vec<(Rect, crate::keymap::Action)>,
     /// 工具栏收起后「⋯」按钮的位置；所有按钮都放得下时为 `None`。
     pub(crate) tree_more: Option<Rect>,
     /// 鼠标所在的文件树行的位置，文件详情的悬停提示对着它；不在文件树的行上时为 `None`。
@@ -255,6 +257,7 @@ impl Hits {
             status,
             crumbs,
             tree_tools,
+            sidebar_actions: _,
             tree_more,
             tree_hovered,
             name_tip,

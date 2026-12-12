@@ -88,16 +88,70 @@ fn draw_project_header(app: &mut App, frame: &mut Frame<'_>) {
         (Vec::new(), None)
     };
     app.step_tool_fold();
-    let right = app
+
+    // 工具栏左侧两个功能按钮：今日笔记、漫游。放在「新建文件」的左边，与视图切换分开。
+    app.hits.sidebar_actions.clear();
+    let tools_left = app
         .hits
         .tree_tools
+        .iter()
+        .min_by(|a, b| a.0.x.total_cmp(&b.0.x))
+        .map(|(button, _)| button.x)
+        .or(app.hits.tree_more.map(|more| more.x));
+    if let Some(tools_left) = tools_left {
+        let gap = BUTTON_GAP;
+        let span = 2.0 * BUTTON_SMALL + gap;
+        let left = tools_left - gap - span;
+        // 放不下时不画：项目名要保住最小宽度。
+        if left > bar.left + TREE_NAME_MIN + 8.0 {
+            let y = header.y + (header.h - BUTTON_SMALL) / 2.0;
+            app.hits.sidebar_actions = [
+                crate::keymap::Action::TodayNote,
+                crate::keymap::Action::RoamNote,
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(index, action)| {
+                let x = left + index as f32 * (BUTTON_SMALL + gap);
+                (Rect::new(x, y, BUTTON_SMALL, BUTTON_SMALL), action)
+            })
+            .collect();
+        }
+    }
+
+    let right = app
+        .hits
+        .sidebar_actions
         .first()
         .map(|(button, _)| button.x)
-        .or(app.hits.tree_more.map(|more| more.x))
+        .or(tools_left)
         .map_or(header.right() - 8.0, |x| x - 4.0);
 
     draw_context_bar(app, frame, &bar, right);
     draw_tree_tools(app, frame);
+
+    // 两个功能按钮：悬停时同工具栏按钮一样有底色。
+    let hovered_action = match app.pointer.hover {
+        Hover::SidebarAction(action) => Some(action),
+        _ => None,
+    };
+    for (index, (rect, action)) in app.hits.sidebar_actions.iter().enumerate() {
+        let hovered = hovered_action == Some(*action);
+        if hovered {
+            frame.rect_clipped(*rect, 6.0, app.palette.hover, app.layout.sidebar);
+        }
+        let color = if hovered {
+            app.palette.text
+        } else {
+            app.palette.text_muted
+        };
+        let (cx, cy) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        if index == 0 {
+            icons::calendar(frame, (cx, cy), 1.0, color, app.layout.sidebar);
+        } else {
+            icons::shuffle(frame, (cx, cy), 1.0, color, app.layout.sidebar);
+        }
+    }
 }
 
 /// 文件树中目录有 Git 改动时，右端圆点的直径（逻辑像素）。
