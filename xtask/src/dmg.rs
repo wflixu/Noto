@@ -1,4 +1,4 @@
-//! 打包（`cargo xtask dmg`）：macOS 的 winc.app 和安装用的 dmg，含应用图标、dmg 窗口的背景和布局。
+//! 打包（`cargo xtask dmg`）：macOS 的 noto.app 和安装用的 dmg，含应用图标、dmg 窗口的背景和布局。
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -18,13 +18,13 @@ const BUNDLE_ID: &str = "com.deeix.winc";
 
 /// 应用的显示名：菜单栏、访达、程序坞、「打开方式」和更新窗口里写的名字，也是 dmg 的卷名。
 ///
-/// 应用包（`winc.app`）、可执行文件和命令行命令仍是小写的 `winc`；访达按 `CFBundleDisplayName`
+/// 应用包（`noto.app`）、可执行文件和命令行命令仍是小写的 `winc`；访达按 `CFBundleDisplayName`
 /// 显示应用的名字，不显示包名。
 const APP_NAME: &str = "Winc";
 
-/// 构建 release，组成临时签名（ad-hoc）的 `target/release/bundle/winc.app`，返回路径和版本号。
+/// 构建 release，组成临时签名（ad-hoc）的 `target/release/bundle/noto.app`，返回路径和版本号。
 ///
-/// 应用包里有主程序、终端的辅助进程 `winc-pty`、`Sparkle.framework` 和图标。`target` 是 Rust 的
+/// 应用包里有主程序、终端的辅助进程 `noto-pty`、`Sparkle.framework` 和图标。`target` 是 Rust 的
 /// 目标（`aarch64-apple-darwin` 或 `x86_64-apple-darwin`，在 Apple 芯片上交叉编译 Intel 版），
 /// 为 `None` 时构建本机架构。两种架构各出一个安装包、各有自己的 appcast（`SUFeedURL` 由
 /// `sparkle::UpdateConfig::plist_entries` 按架构生成）；分发前由发布者用 Developer ID 重新签名。
@@ -57,16 +57,16 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
         |t| root().join("target").join(t).join("release"),
     );
     let bundle = built.join("bundle");
-    let version = winc_version::VERSION;
-    let app = bundle.join("winc.app");
+    let version = noto_version::VERSION;
+    let app = bundle.join("noto.app");
     let _ = std::fs::remove_dir_all(&bundle);
     let contents = app.join("Contents");
     std::fs::create_dir_all(contents.join("MacOS")).map_err(io)?;
     std::fs::create_dir_all(contents.join("Resources")).map_err(io)?;
     // 终端模块的辅助进程和主程序放在一起，主程序按自身旁边的位置查找辅助进程。
-    let helper = contents.join("MacOS/winc-pty");
+    let helper = contents.join("MacOS/noto-pty");
     std::fs::copy(built.join("winc"), contents.join("MacOS/winc")).map_err(io)?;
-    std::fs::copy(built.join("winc-pty"), &helper).map_err(io)?;
+    std::fs::copy(built.join("noto-pty"), &helper).map_err(io)?;
     // 主程序不链接 Sparkle，运行时从 `Contents/Frameworks` 加载；没有更新配置时也带着。
     sparkle::embed(&contents)?;
     let updates = sparkle::UpdateConfig::load();
@@ -77,11 +77,11 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
     .map_err(io)?;
     std::fs::write(contents.join("PkgInfo"), "APPL????").map_err(io)?;
     write_services_menu(&contents.join("Resources"))?;
-    // 远端的服务进程：发布的构建记下了它们（`WINC_REMOTE_SERVERS`），连接时按需下载，不放进
+    // 远端的服务进程：发布的构建记下了它们（`NOTO_REMOTE_SERVERS`），连接时按需下载，不放进
     // 应用包。没有记下时（自己构建）放在 Resources 中，由应用的签名一并封存；macOS 的程序由链接器
     // 连同签名一起产出，上传到那台主机后直接运行。也没有构建过（`cargo xtask server`）时不带，这个
     // 应用包不能连接远端主机。
-    let recorded = std::env::var_os("WINC_REMOTE_SERVERS").is_some();
+    let recorded = std::env::var_os("NOTO_REMOTE_SERVERS").is_some();
     let mut servers = 0;
     for (_, name) in crate::server::PROGRAMS.iter().filter(|_| !recorded) {
         let built = crate::server::dir().join(name);
@@ -118,7 +118,7 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
     }
     if !updates.enabled() {
         println!(
-            "没有配置更新通道和公钥（WINC_UPDATE_CHANNELS、WINC_UPDATE_PUBLIC_KEY）：这个应用包不检查更新"
+            "没有配置更新通道和公钥（NOTO_UPDATE_CHANNELS、NOTO_UPDATE_PUBLIC_KEY）：这个应用包不检查更新"
         );
     }
     Ok((app, version.to_owned()))
@@ -182,16 +182,16 @@ const ICON_SIZE: f64 = 128.0;
 /// 图标下面名字的字号（点）。
 #[cfg(unix)]
 const TEXT_SIZE: f64 = 12.0;
-/// winc.app 的图标中心（内容区坐标，点）。
+/// noto.app 的图标中心（内容区坐标，点）。
 ///
 /// 比内容区的正中稍高，连同下面的名字整体在视觉上居中。
 const APP_AT: (u32, u32) = (160, 186);
 /// 「应用程序」替身的图标中心；背景上的箭头画在两个图标正中间。
 const APPLICATIONS_AT: (u32, u32) = (480, 186);
-/// 构建 release 版 `winc.app` 和 `.dmg`，只在 macOS 上可用。
+/// 构建 release 版 `noto.app` 和 `.dmg`，只在 macOS 上可用。
 ///
 /// 签名是本机临时签名（ad-hoc），没有公证，从网上下载的副本首次打开需要用户放行。`signed` 是
-/// 已经用 Developer ID 签好名的 winc.app：给出时不构建、不重新签名，校验后原样装进 dmg。
+/// 已经用 Developer ID 签好名的 noto.app：给出时不构建、不重新签名，校验后原样装进 dmg。
 ///
 /// # Errors
 ///
@@ -267,7 +267,7 @@ pub fn dmg(signed: Option<&Path>, output: Option<&Path>) -> Result<(), String> {
         .arg(&writable))?;
 
     let image = output.map_or_else(
-        || release.join(format!("winc-{version}-{arch}.dmg")),
+        || release.join(format!("noto-{version}-{arch}.dmg")),
         Path::to_path_buf,
     );
     if let Some(parent) = image.parent() {
@@ -320,7 +320,7 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
 
     let io = |e: std::io::Error| e.to_string();
     // `ditto` 原样保留签名和扩展属性。
-    run(Command::new("ditto").arg(app).arg(volume.join("winc.app")))?;
+    run(Command::new("ditto").arg(app).arg(volume.join("noto.app")))?;
     std::os::unix::fs::symlink("/Applications", volume.join("Applications")).map_err(io)?;
     let hidden = volume.join(".background");
     std::fs::create_dir(&hidden).map_err(io)?;
@@ -330,10 +330,10 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
     let volume_icon = volume.join(".VolumeIcon.icns");
     std::fs::copy(icon, &volume_icon).map_err(io)?;
     // 卷根目录的 `.metadata_never_index` 使聚焦（Spotlight）不为挂载后的卷建立索引，卷中的
-    // winc.app 不会经由索引登记为应用，「打开方式」等列表中不出现安装包内的副本。
+    // noto.app 不会经由索引登记为应用，「打开方式」等列表中不出现安装包内的副本。
     let never_index = volume.join(".metadata_never_index");
     std::fs::write(&never_index, b"").map_err(io)?;
-    // 不给 winc.app 设「隐藏扩展名」：该标志存在包根目录的文件信息里，装到「应用程序」以后
+    // 不给 noto.app 设「隐藏扩展名」：该标志存在包根目录的文件信息里，装到「应用程序」以后
     // `codesign --verify --strict` 会把这个标志当成多余的附加数据而判定签名无效。
     set_finder_flags(volume, HAS_CUSTOM_ICON)?;
     // 打开「显示隐藏文件」后仍不显示 `.background`、`.VolumeIcon.icns` 和
@@ -392,7 +392,7 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
         // 用图标视图打开。
         root(b"vstl", Value::Type(*b"icnv")),
         root(b"vSrn", Value::Long(1)),
-        Record::icon_at("winc.app", APP_AT),
+        Record::icon_at("noto.app", APP_AT),
         Record::icon_at("Applications", APPLICATIONS_AT),
     ])?;
     std::fs::write(volume.join(".DS_Store"), store).map_err(io)?;
@@ -496,7 +496,7 @@ fn dmg_background(work: &Path, output: &Path) -> Result<(), String> {
         y0 = y - 12,
         y1 = y + 12,
     );
-    let picture = winc_preview::svg::load(&svg, None, None)?;
+    let picture = noto_preview::svg::load(&svg, None, None)?;
     let one = work.join("background.png");
     let two = work.join("background@2x.png");
     write_png(&one, &picture.render(w, h))?;
@@ -523,17 +523,17 @@ fn dmg_background(work: &Path, output: &Path) -> Result<(), String> {
 }
 
 /// 应用图标的源文件，相对 workspace 根目录。
-const ICON_SOURCE: &str = "crates/winc-app/assets/icon.svg";
+const ICON_SOURCE: &str = "crates/noto-app/assets/icon.svg";
 
 /// 项目文件文档图标的源文件，相对 workspace 根目录：大图，以及边长不超过 40 像素时用的小图
 /// （分界与 Windows 的文档图标相同）。
 const PROJECT_ICON_SOURCES: [&str; 2] = [
-    "crates/winc-app/assets/file-icons/project.svg",
-    "crates/winc-app/assets/file-icons/project-small.svg",
+    "crates/noto-app/assets/file-icons/project.svg",
+    "crates/noto-app/assets/file-icons/project-small.svg",
 ];
 
 /// 项目文件文档图标（`.icns`）的文件名（不含扩展名），即 `Info.plist` 中该类型的图标名。
-const PROJECT_ICON: &str = "winc-project";
+const PROJECT_ICON: &str = "noto-project";
 
 /// `ICON_SOURCE` 中图标底板的宽度（像素），以 1024 × 1024 的画布计，即底板 `<rect>` 的 `width`。
 ///
@@ -596,11 +596,11 @@ fn project_icon(work: &Path, output: &Path) -> Result<(), String> {
 }
 
 /// 读取并解析 workspace 根目录下的 SVG 文件 `path`。
-fn load_svg(path: &str) -> Result<winc_preview::image::Picture, String> {
+fn load_svg(path: &str) -> Result<noto_preview::image::Picture, String> {
     let source = root().join(path);
     let text = std::fs::read_to_string(&source)
         .map_err(|e| format!("读不到 {}：{e}", source.display()))?;
-    winc_preview::svg::load(&text, None, None)
+    noto_preview::svg::load(&text, None, None)
 }
 
 /// 用 `render` 按 [`ICON_SIZES`] 的各个像素尺寸画出图标，经 `iconutil` 合成 `.icns` 写到
@@ -609,7 +609,7 @@ fn write_icns(
     work: &Path,
     name: &str,
     output: &Path,
-    render: impl Fn(u32) -> winc_preview::image::Pixels,
+    render: impl Fn(u32) -> noto_preview::image::Pixels,
 ) -> Result<(), String> {
     let io = |e: std::io::Error| e.to_string();
     let iconset = work.join(format!("{name}.iconset"));
@@ -635,9 +635,9 @@ fn write_icns(
 /// 整个图标按 [`MACOS_ICON_TILE`] 与 [`ICON_TILE`] 之比缩小后居中放在透明画布上，底板因此位于
 /// 模板规定的位置。
 pub(crate) fn macos_icon(
-    picture: &winc_preview::image::Picture,
+    picture: &noto_preview::image::Picture,
     size: u32,
-) -> winc_preview::image::Pixels {
+) -> noto_preview::image::Pixels {
     let inner = ((size as f32) * MACOS_ICON_TILE / ICON_TILE).round() as u32;
     let art = picture.render(inner, inner);
     let offset = (size - inner) / 2;
@@ -648,7 +648,7 @@ pub(crate) fn macos_icon(
         let at = (y + offset as usize) * row + 4 * offset as usize;
         rgba[at..at + from.len()].copy_from_slice(from);
     }
-    winc_preview::image::Pixels {
+    noto_preview::image::Pixels {
         width: size,
         height: size,
         rgba,
@@ -656,7 +656,7 @@ pub(crate) fn macos_icon(
 }
 
 /// 把 RGBA 像素（未预乘）写成 PNG。
-fn write_png(path: &Path, pixels: &winc_preview::image::Pixels) -> Result<(), String> {
+fn write_png(path: &Path, pixels: &noto_preview::image::Pixels) -> Result<(), String> {
     let file = File::create(path).map_err(|e| format!("{}：{e}", path.display()))?;
     let mut encoder = png::Encoder::new(BufWriter::new(file), pixels.width, pixels.height);
     encoder.set_color(png::ColorType::Rgba);
@@ -914,7 +914,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "vue",
     "webmanifest",
     "wgsl",
-    "winc-project",
+    "noto-project",
     "wsdl",
     "wxml",
     "wxs",
@@ -934,8 +934,8 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "zsh",
 ];
 
-/// Winc 的项目文件（`.winc-project`）的系统类型，由本应用声明（见 [`exported_types`]）。
-const PROJECT_TYPE: &str = "com.deeix.winc.project";
+/// Winc 的项目文件（`.noto-project`）的系统类型，由本应用声明（见 [`exported_types`]）。
+const PROJECT_TYPE: &str = "com.deeix.noto.project";
 
 /// 生成 `UTExportedTypeDeclarations` 的各项：Winc 的项目文件，遵从 `public.json`。
 fn exported_types() -> String {
@@ -948,7 +948,7 @@ fn exported_types() -> String {
          \t\t\t\t<string>public.json</string>\n\t\t\t</array>\n\
          \t\t\t<key>UTTypeTagSpecification</key>\n\t\t\t<dict>\n\
          \t\t\t\t<key>public.filename-extension</key>\n\t\t\t\t<array>\n\
-         \t\t\t\t\t<string>winc-project</string>\n\t\t\t\t</array>\n\
+         \t\t\t\t\t<string>noto-project</string>\n\t\t\t\t</array>\n\
          \t\t\t</dict>\n\
          \t\t</dict>\n"
     )

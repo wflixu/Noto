@@ -19,7 +19,7 @@
 |---|---|---|
 | 0 | 基线：跑通 Winc、确认 Obsidian 库的现状 | ✅ |
 | 1 | 文件树 / 快速打开 / 搜索隐藏 `.obsidian`、`.trash`、`.winc` | ✅ |
-| 2a | 双向链接索引（`crates/winc-notes`）：别名、标题、嵌入、路径匹配 | ✅ |
+| 2a | 双向链接索引（`crates/noto-notes`）：别名、标题、嵌入、路径匹配 | ✅ |
 | 2b | 反链列表（浮窗，点条目跳转）+ 菜单入口 | ✅ |
 | 3a | 笔记漫游：按修改时间加权的随机打开 + 菜单入口 | ✅ |
 | 3b | 每日笔记：菜单/⌃⌘D 打开或创建 `Daily/YYYY-MM-DD.md` | ✅ |
@@ -31,7 +31,7 @@
 ```bash
 cargo build -p noto            # 构建应用
 cargo run -p noto -- <笔记库>  # 用某个库启动
-cargo test -p winc-notes       # 链接索引的单元测试
+cargo test -p noto-notes       # 链接索引的单元测试
 ```
 
 仓库的 `rust-toolchain.toml` pin 了 Rust 1.99.1；本机若只装了别的小版本，可用
@@ -41,11 +41,11 @@ cargo test -p winc-notes       # 链接索引的单元测试
 
 | 路径 | 作用 |
 |---|---|
-| `crates/winc-notes` | 笔记业务（目前是双向链接索引，纯逻辑、无 UI 依赖） |
-| `crates/winc-preview` | Markdown 解析（块树、行内样式、源码映射） |
-| `crates/winc-typeset` | 预览的排版，产出可绘制的显示列表 |
-| `crates/winc-app` | 应用层：窗口、侧栏、输入、命令、键位 |
-| `crates/winc-search` | 文件遍历、排除规则、全局搜索 |
+| `crates/noto-notes` | 笔记业务（目前是双向链接索引，纯逻辑、无 UI 依赖） |
+| `crates/noto-preview` | Markdown 解析（块树、行内样式、源码映射） |
+| `crates/noto-typeset` | 预览的排版，产出可绘制的显示列表 |
+| `crates/noto-app` | 应用层：窗口、侧栏、输入、命令、键位 |
+| `crates/noto-search` | 文件遍历、排除规则、全局搜索 |
 | `docs/spec/prd.md` | 早期产品需求（Vue 原型时期的，仍可作为功能清单参考） |
 | `docs/legacy-CLAUDE.md` | 旧原型的开发说明，仅作历史参考 |
 

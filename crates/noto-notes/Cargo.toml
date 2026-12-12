@@ -1,0 +1,20 @@
+[package]
+name = "noto-notes"
+description = "笔记库的链接索引：扫描 .md 里的 [[双向链接]]，按笔记反查有哪些笔记引用了它。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+noto-search.workspace = true
+chrono.workspace = true
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

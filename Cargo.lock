@@ -1772,7 +1772,244 @@ dependencies = [
 name = "noto"
 version = "0.0.0"
 dependencies = [
- "winc-app",
+ "noto-app",
+]
+
+[[package]]
+name = "noto-app"
+version = "0.0.0"
+dependencies = [
+ "arboard",
+ "block2 0.6.2",
+ "cpui-icons",
+ "cpui-render",
+ "ed25519-dalek",
+ "libc",
+ "notify",
+ "noto-backend",
+ "noto-config",
+ "noto-core",
+ "noto-editor",
+ "noto-emoji",
+ "noto-i18n",
+ "noto-lsp",
+ "noto-notes",
+ "noto-preview",
+ "noto-pty",
+ "noto-search",
+ "noto-syntax",
+ "noto-typeset",
+ "noto-version",
+ "noto-vim",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "png",
+ "rfd",
+ "ropey",
+ "roxmltree",
+ "security-framework",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows",
+ "windows-core",
+ "windows-sys 0.59.0",
+ "winit",
+ "x11-dl",
+ "zbus",
+]
+
+[[package]]
+name = "noto-backend"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "noto-config"
+version = "0.0.0"
+dependencies = [
+ "noto-backend",
+ "noto-i18n",
+ "noto-syntax",
+]
+
+[[package]]
+name = "noto-core"
+version = "0.0.0"
+dependencies = [
+ "noto-emoji",
+ "ropey",
+ "unicode-segmentation",
+ "unicode-width",
+]
+
+[[package]]
+name = "noto-editor"
+version = "0.0.0"
+dependencies = [
+ "chardetng",
+ "encoding_rs",
+ "fancy-regex",
+ "ignore",
+ "libc",
+ "memchr",
+ "notify",
+ "noto-backend",
+ "noto-config",
+ "noto-core",
+ "noto-i18n",
+ "noto-lsp",
+ "noto-preview",
+ "noto-search",
+ "noto-syntax",
+ "png",
+ "regex",
+ "ropey",
+]
+
+[[package]]
+name = "noto-emoji"
+version = "0.0.0"
+
+[[package]]
+name = "noto-i18n"
+version = "0.0.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-syntax",
+ "sys-locale",
+ "unic-langid",
+]
+
+[[package]]
+name = "noto-lsp"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "libc",
+ "notify",
+ "ropey",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "noto-notes"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "noto-search",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "noto-preview"
+version = "0.0.0"
+dependencies = [
+ "chardetng",
+ "encoding_rs",
+ "gif",
+ "image-webp",
+ "memchr",
+ "miniz_oxide 0.8.9",
+ "noto-backend",
+ "noto-i18n",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "png",
+ "pulldown-cmark",
+ "roxmltree",
+ "windows",
+ "zeno",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "noto-pty"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "noto-emoji",
+ "noto-version",
+ "unicode-width",
+ "vte",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "noto-search"
+version = "0.0.0"
+dependencies = [
+ "chardetng",
+ "encoding_rs",
+ "fancy-regex",
+ "ignore",
+ "memchr",
+ "noto-backend",
+ "noto-core",
+ "regex",
+]
+
+[[package]]
+name = "noto-server"
+version = "0.0.0"
+dependencies = [
+ "noto-backend",
+ "noto-search",
+ "noto-watch",
+]
+
+[[package]]
+name = "noto-syntax"
+version = "0.0.0"
+dependencies = [
+ "limn-hl",
+ "memchr",
+ "noto-core",
+ "regex-automata",
+ "ropey",
+]
+
+[[package]]
+name = "noto-typeset"
+version = "0.0.0"
+dependencies = [
+ "cpui-render",
+ "icu_segmenter",
+ "noto-core",
+ "noto-emoji",
+ "noto-i18n",
+ "noto-preview",
+ "noto-syntax",
+]
+
+[[package]]
+name = "noto-version"
+version = "0.0.0"
+
+[[package]]
+name = "noto-vim"
+version = "0.0.0"
+dependencies = [
+ "fancy-regex",
+ "noto-core",
+ "regex",
+ "ropey",
+]
+
+[[package]]
+name = "noto-watch"
+version = "0.0.0"
+dependencies = [
+ "notify",
+ "noto-backend",
+ "noto-config",
 ]
 
 [[package]]
@@ -3428,243 +3665,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "winc-app"
-version = "0.0.0"
-dependencies = [
- "arboard",
- "block2 0.6.2",
- "cpui-icons",
- "cpui-render",
- "ed25519-dalek",
- "libc",
- "notify",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "png",
- "rfd",
- "ropey",
- "roxmltree",
- "security-framework",
- "sha2",
- "tempfile",
- "unicode-segmentation",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "winc-backend",
- "winc-config",
- "winc-core",
- "winc-editor",
- "winc-emoji",
- "winc-i18n",
- "winc-lsp",
- "winc-notes",
- "winc-preview",
- "winc-pty",
- "winc-search",
- "winc-syntax",
- "winc-typeset",
- "winc-version",
- "winc-vim",
- "windows",
- "windows-core",
- "windows-sys 0.59.0",
- "winit",
- "x11-dl",
- "zbus",
-]
-
-[[package]]
-name = "winc-backend"
-version = "0.0.0"
-dependencies = [
- "libc",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "winc-config"
-version = "0.0.0"
-dependencies = [
- "winc-backend",
- "winc-i18n",
- "winc-syntax",
-]
-
-[[package]]
-name = "winc-core"
-version = "0.0.0"
-dependencies = [
- "ropey",
- "unicode-segmentation",
- "unicode-width",
- "winc-emoji",
-]
-
-[[package]]
-name = "winc-editor"
-version = "0.0.0"
-dependencies = [
- "chardetng",
- "encoding_rs",
- "fancy-regex",
- "ignore",
- "libc",
- "memchr",
- "notify",
- "png",
- "regex",
- "ropey",
- "winc-backend",
- "winc-config",
- "winc-core",
- "winc-i18n",
- "winc-lsp",
- "winc-preview",
- "winc-search",
- "winc-syntax",
-]
-
-[[package]]
-name = "winc-emoji"
-version = "0.0.0"
-
-[[package]]
-name = "winc-i18n"
-version = "0.0.0"
-dependencies = [
- "fluent-bundle",
- "fluent-syntax",
- "sys-locale",
- "unic-langid",
-]
-
-[[package]]
-name = "winc-lsp"
-version = "0.0.0"
-dependencies = [
- "globset",
- "libc",
- "notify",
- "ropey",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "winc-notes"
-version = "0.0.0"
-dependencies = [
- "chrono",
- "serde_json",
- "tempfile",
- "winc-search",
-]
-
-[[package]]
-name = "winc-preview"
-version = "0.0.0"
-dependencies = [
- "chardetng",
- "encoding_rs",
- "gif",
- "image-webp",
- "memchr",
- "miniz_oxide 0.8.9",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "png",
- "pulldown-cmark",
- "roxmltree",
- "winc-backend",
- "winc-i18n",
- "windows",
- "zeno",
- "zune-jpeg",
-]
-
-[[package]]
-name = "winc-pty"
-version = "0.0.0"
-dependencies = [
- "libc",
- "unicode-width",
- "vte",
- "winc-emoji",
- "winc-version",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "winc-search"
-version = "0.0.0"
-dependencies = [
- "chardetng",
- "encoding_rs",
- "fancy-regex",
- "ignore",
- "memchr",
- "regex",
- "winc-backend",
- "winc-core",
-]
-
-[[package]]
-name = "winc-server"
-version = "0.0.0"
-dependencies = [
- "winc-backend",
- "winc-search",
- "winc-watch",
-]
-
-[[package]]
-name = "winc-syntax"
-version = "0.0.0"
-dependencies = [
- "limn-hl",
- "memchr",
- "regex-automata",
- "ropey",
- "winc-core",
-]
-
-[[package]]
-name = "winc-typeset"
-version = "0.0.0"
-dependencies = [
- "cpui-render",
- "icu_segmenter",
- "winc-core",
- "winc-emoji",
- "winc-i18n",
- "winc-preview",
- "winc-syntax",
-]
-
-[[package]]
-name = "winc-version"
-version = "0.0.0"
-
-[[package]]
-name = "winc-vim"
-version = "0.0.0"
-dependencies = [
- "fancy-regex",
- "regex",
- "ropey",
- "winc-core",
-]
-
-[[package]]
-name = "winc-watch"
-version = "0.0.0"
-dependencies = [
- "notify",
- "winc-backend",
- "winc-config",
-]
-
-[[package]]
 name = "windows"
 version = "0.62.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4091,12 +4091,12 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "noto-config",
+ "noto-preview",
+ "noto-syntax",
+ "noto-version",
+ "noto-vim",
  "png",
- "winc-config",
- "winc-preview",
- "winc-syntax",
- "winc-version",
- "winc-vim",
 ]
 
 [[package]]

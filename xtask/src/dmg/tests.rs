@@ -24,7 +24,7 @@ fn info_plist_declares_the_open_service_for_text_files_and_folders() {
 
     // 整个文件是合法的属性列表。
     if cfg!(target_os = "macos") {
-        let file = std::env::temp_dir().join(format!("winc-info-{}.plist", std::process::id()));
+        let file = std::env::temp_dir().join(format!("noto-info-{}.plist", std::process::id()));
         std::fs::write(&file, &plist).unwrap();
         let lint = Command::new("plutil")
             .arg("-lint")
@@ -42,7 +42,7 @@ fn info_plist_declares_the_open_service_for_text_files_and_folders() {
 
 /// `Info.plist` 声明 `winc` 协议，`winc://` 链接交给 Winc 打开。
 #[test]
-fn info_plist_declares_the_winc_url_scheme() {
+fn info_plist_declares_the_noto_url_scheme() {
     let plist = info_plist("1.2.3", &sparkle::UpdateConfig::default(), "arm64");
     let start = plist
         .find("<key>CFBundleURLTypes</key>")
@@ -58,7 +58,7 @@ fn info_plist_declares_the_winc_url_scheme() {
 
 /// 回归：只声明任意文件（`public.data`）时，访达的「打开方式」不列出 Winc。
 #[test]
-fn info_plist_declares_the_types_winc_opens() {
+fn info_plist_declares_the_types_noto_opens() {
     let plist = info_plist("1.2.3", &sparkle::UpdateConfig::default(), "arm64");
     let start = plist.find("<key>CFBundleDocumentTypes</key>").unwrap();
     let types = &plist[start..];
@@ -86,14 +86,14 @@ fn info_plist_declares_the_types_winc_opens() {
     assert_eq!(types.matches("<string>Default</string>").count(), 1);
     assert_eq!(types.matches("<string>Owner</string>").count(), 1);
     assert_eq!(types.matches("<string>Alternate</string>").count(), 4);
-    assert!(types.contains("<string>com.deeix.winc.project</string>"));
+    assert!(types.contains("<string>com.deeix.noto.project</string>"));
     let exported = &plist[plist.find("<key>UTExportedTypeDeclarations</key>").unwrap()..];
-    assert!(exported.contains("<string>winc-project</string>"));
+    assert!(exported.contains("<string>noto-project</string>"));
 }
 
 #[test]
 fn services_menu_titles_are_written_for_each_language() {
-    let dir = std::env::temp_dir().join(format!("winc-services-menu-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("noto-services-menu-{}", std::process::id()));
     write_services_menu(&dir).unwrap();
     let read = |language: &str| {
         std::fs::read_to_string(dir.join(format!("{language}.lproj/ServicesMenu.strings"))).unwrap()
@@ -107,7 +107,7 @@ fn services_menu_titles_are_written_for_each_language() {
 #[test]
 #[cfg(target_os = "macos")]
 fn the_project_document_icon_is_built() {
-    let work = std::env::temp_dir().join(format!("winc-project-icon-{}", std::process::id()));
+    let work = std::env::temp_dir().join(format!("noto-project-icon-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
     let icns = work.join(format!("{PROJECT_ICON}.icns"));
     project_icon(&work, &icns).unwrap();
