@@ -37,6 +37,15 @@ cargo test -p noto-notes       # 链接索引的单元测试
 仓库的 `rust-toolchain.toml` pin 了 Rust 1.99.1；本机若只装了别的小版本，可用
 `RUSTUP_TOOLCHAIN=1.98.1 cargo build -p noto` 覆盖。
 
+## 打包成 .app
+
+```bash
+./scripts/make-app.sh            # 调试版，快
+./scripts/make-app.sh --release  # 发布版，体积小
+```
+
+生成 `target/Noto.app`（图标由 assets/icon.svg 渲染，Info.plist 里的显示名是 Noto）。
+
 ## 目录
 
 | 路径 | 作用 |
