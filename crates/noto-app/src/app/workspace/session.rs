@@ -206,6 +206,26 @@ impl App {
 
     /// 立即打开目录 `path` 并恢复该目录上次的标签，启动时新建的文件尚未修改时先关掉。
     ///
+    /// 侧栏顶部「今日笔记」「漫游」两个按钮的位置。
+    pub(crate) fn sidebar_action_buttons(&self) -> Vec<(cpui_render::Rect, crate::keymap::Action)> {
+        use crate::keymap::Action;
+        let views: Vec<_> = self
+            .sidebar_views()
+            .into_iter()
+            .map(|view| (view, self.view_tab_share(view)))
+            .collect();
+        let (_, buttons) = crate::layout::view_tabs_with_actions(
+            self.layout.sidebar_button,
+            self.layout.sidebar,
+            &views,
+            2,
+        );
+        buttons
+            .into_iter()
+            .zip([Action::TodayNote, Action::RoamNote])
+            .collect()
+    }
+
     /// 不处理当前已打开的目录和其他标签，调用方须先完成这些处理。`path` 为项目文件时打开项目。
     pub(crate) fn open_folder_now(&mut self, path: &Path) {
         let Some((folder, project)) = self.folder_target(path) else {

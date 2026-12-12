@@ -354,6 +354,15 @@ impl App {
             return false;
         }
 
+        // 视图之后的动作按钮：今日笔记、漫游。
+        if let Some((_, action)) = self
+            .sidebar_action_buttons()
+            .into_iter()
+            .find(|(rect, _)| rect.contains(x, y))
+        {
+            self.run_action(action);
+            return true;
+        }
         // 点击切换按钮：已在该页时也把焦点交给它（文件树或搜索输入框）。
         if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
             match view {

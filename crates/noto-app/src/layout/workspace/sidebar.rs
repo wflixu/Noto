@@ -222,17 +222,33 @@ pub fn view_tabs(
     sidebar: Rect,
     views: &[(SidebarView, f32)],
 ) -> Vec<(Rect, SidebarView)> {
+    view_tabs_with_actions(toggle, sidebar, views, 0).0
+}
+
+/// 同 [`view_tabs`]，并在视图之后多排 `actions` 个方形按钮（今日笔记、漫游），
+/// 返回视图和各按钮的位置。
+pub fn view_tabs_with_actions(
+    toggle: Rect,
+    sidebar: Rect,
+    views: &[(SidebarView, f32)],
+    actions: usize,
+) -> (Vec<(Rect, SidebarView)>, Vec<Rect>) {
     // 每段前面的缝；第一段前面没有。
     let gap = |i: usize| if i == 0 { 0.0 } else { SEGMENT_SPACING };
     let widths = views
         .iter()
         .enumerate()
         .map(|(i, v)| (SEGMENT_W + gap(i)) * v.1);
-    let track_w = widths.sum::<f32>() + 4.0;
+    let actions_w = if actions == 0 {
+        0.0
+    } else {
+        (SEGMENT_W + SEGMENT_SPACING) * actions as f32
+    };
+    let track_w = widths.sum::<f32>() + actions_w + 4.0;
     let left = (sidebar.right() - 8.0 - track_w).max(toggle.right() + SEGMENT_GAP) + 2.0;
     let y = toggle.y + (toggle.h - SEGMENT_H) / 2.0;
     let mut x = left;
-    views
+    let tabs: Vec<(Rect, SidebarView)> = views
         .iter()
         .enumerate()
         .map(|(i, &(view, share))| {
@@ -241,5 +257,14 @@ pub fn view_tabs(
             x += rect.w;
             (rect, view)
         })
-        .collect()
+        .collect();
+    let buttons = (0..actions)
+        .map(|_| {
+            x += SEGMENT_SPACING;
+            let rect = Rect::new(x, y, SEGMENT_W, SEGMENT_H);
+            x += rect.w;
+            rect
+        })
+        .collect();
+    (tabs, buttons)
 }

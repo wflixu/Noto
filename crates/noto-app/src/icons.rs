@@ -526,6 +526,18 @@ pub fn files(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color
 ///
 /// 顶栏的查找按钮、空编辑区的「在文件中查找」与侧栏的「搜索」切换都使用该图标。`scale` 是相对
 /// 原大小的缩放倍数，笔宽不变。
+/// 绘制日历图标：今日笔记按钮用，约 13×13。
+pub fn calendar(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color, clip: Rect) {
+    let (icon, extent) = (Icon::Calendar, 13.0 * scale);
+    draw(frame, icon, center, extent, STROKE, color, clip);
+}
+
+/// 绘制交叉箭头图标：漫游按钮用，约 13×13。
+pub fn shuffle(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color, clip: Rect) {
+    let (icon, extent) = (Icon::Shuffle, 13.0 * scale);
+    draw(frame, icon, center, extent, STROKE, color, clip);
+}
+
 pub fn search(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color, clip: Rect) {
     let extent = fit(11.5 * scale, 15.5);
     draw(frame, Icon::Search, center, extent, STROKE, color, clip);

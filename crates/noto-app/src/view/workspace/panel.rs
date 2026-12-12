@@ -104,6 +104,17 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
             draw_change_dot(frame, p, rect, base, clip);
         }
     }
+
+    // 视图之后的两个动作按钮：今日笔记、漫游（只执行命令，不切换视图）。
+    for (index, (rect, _)) in app.sidebar_action_buttons().iter().enumerate() {
+        let color = p.text_muted;
+        let center = center(*rect);
+        if index == 0 {
+            icons::calendar(frame, center, VIEW_ICON, color, clip);
+        } else {
+            icons::shuffle(frame, center, VIEW_ICON, color, clip);
+        }
+    }
 }
 
 /// 分段控件里凸起那一段的底色和细边：浅色配色是叠了 [`SEGMENT_LIGHT`] 白色的卡片底色、淡黑边；
