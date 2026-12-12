@@ -219,10 +219,21 @@ impl App {
 
     /// 返回文件名（或路径的末尾）为 `wanted` 的文件，规则见 [`Self::wiki_target`]。
     fn wiki_file(&self, wanted: &str) -> Option<PathBuf> {
-        let wanted = wanted.replace('\\', "/");
         let here = (self.editor.active()).and_then(|doc| doc.path.as_deref()?.parent());
-        let index = &self.overlays.picker.index;
-        // 每个文件比较一次，不分配内存：先比长度和路径的边界，再不区分大小写地比末尾。
+        Self::wiki_in_index(&self.overlays.picker.index, here, wanted)
+            .or_else(|| {
+                let sibling = here?.join(wanted.replace('\\', "/"));
+                self.may_be_file(&sibling).then_some(sibling)
+            })
+    }
+
+    /// 返回文件名（或路径的末尾）为 `wanted` 的文件在索引中的位置，规则见 [`Self::wiki_target`]。
+    pub(crate) fn wiki_in_index(
+        index: &winc_editor::FileIndex,
+        here: Option<&Path>,
+        wanted: &str,
+    ) -> Option<PathBuf> {
+        let wanted = wanted.replace('\\', "/");
         let matches = |path: &str| {
             let Some(at) = path.len().checked_sub(wanted.len()) else {
                 return false;
@@ -242,10 +253,7 @@ impl App {
             });
             (std::cmp::Reverse(near), path.components().count())
         };
-        found.min_by_key(shared).or_else(|| {
-            let sibling = here?.join(&wanted);
-            self.may_be_file(&sibling).then_some(sibling)
-        })
+        found.min_by_key(shared)
     }
 
     /// 切换原文 `at` 处（字节偏移）的任务列表勾选框：`[ ]` 与 `[x]` 互换。

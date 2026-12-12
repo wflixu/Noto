@@ -97,8 +97,18 @@ pub(super) fn with_cx<R>(
     let p = &*app.palette;
     let doc = app.editor.active().and_then(|d| d.path.clone());
     let remote = app.config.markdown_remote_images != Some(false);
-    let image_path =
-        |url: &str| crate::app::preview::markdown::image_path(doc.as_deref(), url, remote);
+    // Obsidian 的 `![[图片.png]]` 解析成带维基前缀的地址：按文件名在全库找这个文件。
+    let here = doc
+        .as_deref()
+        .and_then(std::path::Path::parent)
+        .map(std::path::Path::to_path_buf);
+    let index = &app.overlays.picker.index;
+    let image_path = |url: &str| {
+        if let Some(name) = url.strip_prefix(winc_preview::markdown::syntax::WIKI) {
+            return App::wiki_in_index(index, here.as_deref(), name);
+        }
+        crate::app::preview::markdown::image_path(doc.as_deref(), url, remote)
+    };
     let token = |kind| p.token(kind);
     let markdown = &mut app.preview.markdown;
     let mut cx = Cx {
