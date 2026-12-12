@@ -1,6 +1,6 @@
 [package]
-name = "winc"
-description = "winc 可执行文件的入口，程序的实现在 winc-app 中。"
+name = "noto"
+description = "noto 可执行文件的入口，程序的实现在 winc-app 中。"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

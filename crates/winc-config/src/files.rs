@@ -86,18 +86,18 @@ pub fn cache_dir() -> Option<PathBuf> {
     // XDG 规范要求绝对路径，相对路径的设置按未设置处理。
     let absolute = |dir: PathBuf| dir.is_absolute().then_some(dir);
     if cfg!(target_os = "macos") {
-        home().map(|home| home.join("Library").join("Caches").join("winc"))
+        home().map(|home| home.join("Library").join("Caches").join("noto"))
     } else if cfg!(target_os = "windows") {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .or_else(home)
-            .map(|dir| dir.join("winc").join("cache"))
+            .map(|dir| dir.join("noto").join("cache"))
     } else {
         std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .and_then(absolute)
             .or_else(|| home().map(|home| home.join(".cache")))
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join("noto"))
     }
 }
 
@@ -105,22 +105,37 @@ pub fn cache_dir() -> Option<PathBuf> {
 pub(crate) fn user_config_dir() -> Option<PathBuf> {
     let home = || std::env::var_os("HOME").map(PathBuf::from);
 
+    // 改名后第一次启动：旧目录 `winc` 里的设置整份搬过来，用户不会丢配置。
+    let migrate = |dir: PathBuf| {
+        if !dir.exists()
+            && let Some(parent) = dir.parent()
+        {
+            let old = parent.join("winc");
+            if old.is_dir() {
+                let _ = std::fs::rename(&old, &dir);
+            }
+        }
+        dir
+    };
+
     if cfg!(target_os = "macos") {
         home().map(|home| {
-            home.join("Library")
-                .join("Application Support")
-                .join("winc")
+            migrate(
+                home.join("Library")
+                    .join("Application Support")
+                    .join("noto"),
+            )
         })
     } else if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(home)
-            .map(|dir| dir.join("winc"))
+            .map(|dir| migrate(dir.join("noto")))
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| home().map(|home| home.join(".config")))
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join("noto"))
     }
 }
 

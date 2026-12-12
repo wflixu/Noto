@@ -1769,6 +1769,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "noto"
+version = "0.0.0"
+dependencies = [
+ "winc-app",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3418,13 +3425,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "winc"
-version = "0.0.0"
-dependencies = [
- "winc-app",
 ]
 
 [[package]]

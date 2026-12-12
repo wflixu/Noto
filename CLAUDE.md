@@ -21,8 +21,8 @@
 ## 命令
 
 ```bash
-cargo build -p winc
-cargo run -p winc -- <vault>
+cargo build -p noto
+cargo run -p noto -- <vault>
 cargo test -p winc-notes
 ```
 

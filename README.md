@@ -29,13 +29,13 @@
 ## 构建与运行
 
 ```bash
-cargo build -p winc            # 构建应用
-cargo run -p winc -- <笔记库>  # 用某个库启动
+cargo build -p noto            # 构建应用
+cargo run -p noto -- <笔记库>  # 用某个库启动
 cargo test -p winc-notes       # 链接索引的单元测试
 ```
 
 仓库的 `rust-toolchain.toml` pin 了 Rust 1.99.1；本机若只装了别的小版本，可用
-`RUSTUP_TOOLCHAIN=1.98.1 cargo build -p winc` 覆盖。
+`RUSTUP_TOOLCHAIN=1.98.1 cargo build -p noto` 覆盖。
 
 ## 目录
 
