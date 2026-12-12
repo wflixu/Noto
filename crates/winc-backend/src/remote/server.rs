@@ -636,7 +636,7 @@ impl Upload {
     fn spill(&self, id: u32) -> io::Result<std::fs::File> {
         let target = host_path::native(&self.path)?;
         let dir = target.parent().unwrap_or(&target);
-        let name = format!(".winc-upload-{}-{id}", std::process::id());
+        let name = format!(".noto-upload-{}-{id}", std::process::id());
         let path = dir.join(name);
         let mut options = std::fs::OpenOptions::new();
         options.read(true).write(true).create_new(true);

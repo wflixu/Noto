@@ -873,7 +873,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         Setting::TerminalShell | Setting::HostShell => {
             (None, t!("settings-terminal-shell-placeholder"))
         }
-        Setting::HostServerDir => (app.host_value(row.setting), "~/.winc-server"),
+        Setting::HostServerDir => (app.host_value(row.setting), "~/.noto-server"),
         Setting::HostEnv(_) => (app.host_value(row.setting), ""),
         Setting::AddHostEnv => (None, t!("settings-host-env-placeholder")),
         Setting::Proxy => (None, t!("settings-proxy-placeholder")),

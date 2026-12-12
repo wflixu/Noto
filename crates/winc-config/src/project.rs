@@ -1,4 +1,4 @@
-//! 项目文件（`.winc-project`）：一组目录的定义，可提交到版本库。
+//! 项目文件（`.noto-project`）：一组目录的定义，可提交到版本库。
 //!
 //! 文件为 JSONC，`folders` 列出各目录：`path` 为相对项目文件所在目录的路径或绝对路径，`name`
 //! 为可选的显示名；远端目录另写 `host`（`ssh` 主机名），`path` 为远端绝对路径。第一项为打开的
@@ -44,7 +44,7 @@ pub enum ProjectError {
 /// 项目文件属于哪个编辑器。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectKind {
-    /// Winc 的 `.winc-project`，可以改写。
+    /// Winc 的 `.noto-project`，可以改写。
     Winc,
     /// VS Code 的 `.code-workspace`。
     VsCode,

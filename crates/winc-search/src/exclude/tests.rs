@@ -54,7 +54,7 @@ fn registered_rules_follow_gitignore_and_default_to_the_built_in_list() {
 fn a_note_vault_hides_obsidian_state_by_default() {
     let root = std::env::temp_dir().join(format!("winc-exclude-notes-{}", std::process::id()));
     // Obsidian 的配置、回收站，以及本应用的运行配置目录。
-    for rel in [".obsidian", ".trash", ".winc", "notes/.obsidian", "notes/.trash"] {
+    for rel in [".obsidian", ".trash", ".noto", "notes/.obsidian", "notes/.trash"] {
         assert!(excluded(&root.join(rel), true), "{rel}");
     }
     // 普通笔记、名字里带 obsidian 的笔记都不受影响。

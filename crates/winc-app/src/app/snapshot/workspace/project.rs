@@ -27,7 +27,7 @@ fn a_project_file_opens_its_folders_and_records_changes() {
     let main = canonical(sample_folder("project-main"));
     let docs = canonical(sample_folder("project-docs"));
     let extra = canonical(sample_folder("project-extra"));
-    let file = main.join("team.winc-project");
+    let file = main.join("team.noto-project");
     let text = "{\n    // 团队项目\n    \"folders\": [\n        { \"path\": \".\" },\n        { \"path\": \"../project-docs\", \"name\": \"文档\" }\n    ],\n    \"settings\": {}\n}\n";
     std::fs::write(&file, text).unwrap();
 
@@ -90,7 +90,7 @@ fn a_window_is_saved_as_a_project_and_reopened_from_it() {
     let mut app = app_with(&main.join("short.rs"), false);
     app.add_folder(&other);
     app.save_project_as(main.join("mine"));
-    let file = main.join("mine.winc-project");
+    let file = main.join("mine.noto-project");
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         "{\n    \"folders\": [\n        { \"path\": \".\" },\n        { \"path\": \"../project-save-other\" }\n    ]\n}\n"
@@ -100,7 +100,7 @@ fn a_window_is_saved_as_a_project_and_reopened_from_it() {
     assert_eq!(workspace.name, "mine");
     assert_eq!(
         app.status.message.as_deref(),
-        Some("已保存项目「mine.winc-project」")
+        Some("已保存项目「mine.noto-project」")
     );
 
     // 外部修改项目文件后，从最近列表重新打开时按新内容恢复；最近列表显示项目名。
@@ -134,7 +134,7 @@ fn a_window_is_saved_as_a_project_and_reopened_from_it() {
 fn opening_the_project_of_the_open_folder_applies_it_in_place() {
     let main = canonical(sample_folder("project-here-main"));
     let docs = canonical(sample_folder("project-here-docs"));
-    let file = main.join("here.winc-project");
+    let file = main.join("here.noto-project");
     let text = "{ \"folders\": [ { \"path\": \".\" }, { \"path\": \"../project-here-docs\" } ] }";
     std::fs::write(&file, text).unwrap();
     let mut app = app_with(&main.join("short.rs"), false);
@@ -151,7 +151,7 @@ fn opening_the_project_of_the_open_folder_applies_it_in_place() {
 #[test]
 fn an_invalid_project_file_is_reported() {
     let dir = canonical(sample_folder("project-invalid"));
-    let file = dir.join("broken.winc-project");
+    let file = dir.join("broken.noto-project");
     std::fs::write(&file, "{ broken").unwrap();
     let mut app = blank_app(false);
     app.open_from_outside(&file);
@@ -159,7 +159,7 @@ fn an_invalid_project_file_is_reported() {
     assert_eq!(app.editor.tab_count(), 0);
     assert_eq!(
         app.notices.text(),
-        Some("「broken.winc-project」不是有效的项目文件")
+        Some("「broken.noto-project」不是有效的项目文件")
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -188,7 +188,7 @@ fn foreign_project_files_open_read_only() {
     assert_eq!(session.folders, [docs.clone(), extra.clone()]);
     assert_eq!(session.project, None);
     app.save_project_as(main.join("team"));
-    let saved = winc_config::read_project(&main.join("team.winc-project")).unwrap();
+    let saved = winc_config::read_project(&main.join("team.noto-project")).unwrap();
     assert_eq!(saved.len(), 3);
     for dir in [&main, &docs, &extra] {
         let _ = std::fs::remove_dir_all(dir);

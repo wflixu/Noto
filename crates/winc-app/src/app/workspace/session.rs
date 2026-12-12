@@ -62,6 +62,7 @@ impl App {
         let Some((root, project)) = self.folder_target(path) else {
             return;
         };
+        migrate_vault_dir(&root);
         // 连接成功后远端模块打开的是项目的第一个目录，此处改为打开项目。
         if project.is_none()
             && let Some(file) = self.remote.project.take()
@@ -171,6 +172,7 @@ impl App {
         let Some((folder, project)) = self.folder_target(path) else {
             return;
         };
+        migrate_vault_dir(&folder);
         let target = project.as_ref().map_or(folder.clone(), |p| p.file.clone());
 
         // 开在另一个窗口里：切到该窗口，不在当前窗口再打开。
@@ -949,4 +951,14 @@ struct SessionTabs {
     slots: Vec<(DocumentId, usize)>,
     languages: Vec<(PathBuf, String)>,
     encodings: Vec<(PathBuf, String)>,
+}
+
+/// 旧版本在库里留下的 `.winc/`：改名后第一次打开这个库时整份搬到 `.noto/`。
+fn migrate_vault_dir(root: &Path) {
+    let old = root.join(".winc");
+    let new = root.join(".noto");
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    let _ = std::fs::rename(&old, &new);
 }

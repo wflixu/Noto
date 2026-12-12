@@ -281,7 +281,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("winc-server-resolve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("project")).unwrap();
-        std::fs::write(root.join("project/app.winc-project"), "{}").unwrap();
+        std::fs::write(root.join("project/app.noto-project"), "{}").unwrap();
         // 与 `resolve` 相同地取真实路径：Windows 上去掉 `\\?\` 前缀，其中的 `/` 才是分隔符。
         let home = real(&root);
         let wire = |path: &Path| String::from_utf8(host_path::wire(path)).unwrap();
@@ -292,9 +292,9 @@ mod tests {
             (vec![wire(&home.join("project"))], 0)
         );
         assert_eq!(
-            resolved(&home, "project/app.winc-project"),
+            resolved(&home, "project/app.noto-project"),
             (
-                vec![format!("{}/app.winc-project", wire(&home.join("project")))],
+                vec![format!("{}/app.noto-project", wire(&home.join("project")))],
                 FILE
             )
         );

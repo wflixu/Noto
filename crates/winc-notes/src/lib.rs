@@ -342,7 +342,7 @@ pub fn ensure_daily_note(root: &Path, folder: &str, date: (i32, u32, u32)) -> st
 
 /// 打开记录：笔记相对路径 → 最后一次打开的时间（Unix 秒）。
 ///
-/// 存在 `<vault>/.winc/opened.json`。文件读写失败一律当作“没有记录”，不影响笔记本身。
+/// 存在 `<vault>/.noto/opened.json`。文件读写失败一律当作“没有记录”，不影响笔记本身。
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct OpenLog {
     opened: std::collections::BTreeMap<String, u64>,
@@ -351,7 +351,7 @@ pub struct OpenLog {
 impl OpenLog {
     /// 打开记录在库里的位置。
     pub fn path(root: &Path) -> PathBuf {
-        root.join(".winc").join("opened.json")
+        root.join(".noto").join("opened.json")
     }
 
     /// 读库里的打开记录；文件不存在或损坏时返回空记录。

@@ -52,7 +52,7 @@ fn install_creates_the_directory_and_replaces_its_own_link() {
         std::fs::read_link(&placement.link).unwrap(),
         placement.target
     );
-    assert!(!placement.link.with_file_name(".winc.tmp").exists());
+    assert!(!placement.link.with_file_name(".noto.tmp").exists());
 
     // 应用移动后再次安装：指向旧位置的链接被替换。
     std::fs::remove_file(&placement.link).unwrap();
@@ -281,7 +281,7 @@ fn a_failed_install_leaves_no_temporary_link() {
     std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o555)).unwrap();
     let _ = install(&placement);
     std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(std::fs::symlink_metadata(placement.link.with_file_name(".winc.tmp")).is_err());
+    assert!(std::fs::symlink_metadata(placement.link.with_file_name(".noto.tmp")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -162,7 +162,7 @@ impl App {
         self.open_file(path, false, false);
     }
 
-    /// 记下这篇笔记被打开过，供「漫游」按“多久没打开”加权（存在 `<vault>/.winc/opened.json`）。
+    /// 记下这篇笔记被打开过，供「漫游」按“多久没打开”加权（存在 `<vault>/.noto/opened.json`）。
     fn record_note_open(&self, path: &Path) {
         let Some(root) = self.editor.root() else {
             return;
@@ -970,7 +970,7 @@ impl App {
             );
             return false;
         }
-        // 项目配置（`.winc/config.json`）写了的以它为准，其次是用户设置；原样写出时不整理。
+        // 项目配置（`.noto/config.json`）写了的以它为准，其次是用户设置；原样写出时不整理。
         let defaults = (!as_is).then(|| {
             let project = self.project_format();
             let pick = |get: fn(&winc_config::Config) -> Option<bool>| {
