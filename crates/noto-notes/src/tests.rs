@@ -254,3 +254,15 @@ fn heading_marks_and_urls_are_not_tags() {
     let tags = tags(root);
     assert_eq!(tags, vec![("真标签".to_string(), 1)]);
 }
+
+#[test]
+fn embedded_note_is_found_by_name_with_title_and_excerpt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "sub/目标.md", "# 目标笔记\n\n第一行正文\n第二行正文\n第三行\n第四行\n");
+    let path = find_note(root, "目标").unwrap();
+    assert_eq!(path, root.join("sub/目标.md"));
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(note_title(&text, &path), "目标笔记");
+    assert_eq!(note_excerpt(&text, 2, 50), "第一行正文\n第二行正文");
+}

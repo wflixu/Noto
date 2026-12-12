@@ -738,6 +738,7 @@ impl App {
         let edited = reading.is_none();
         md.pending = Some(revision);
         let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
+        let vault_root = self.editor.root().map(std::path::Path::to_path_buf);
         noto_editor::background::spawn(move || {
             let started = std::time::Instant::now();
             let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
@@ -754,6 +755,18 @@ impl App {
             } else {
                 (markdown::parse_with(&text, soft_breaks), None)
             };
+            // Obsidian 的 ![[笔记]]：换成「标题 + 摘要」的嵌入引用。
+            let mut parsed = parsed;
+            if let Some(root) = vault_root.as_deref() {
+                parsed.expand_embeds(|name| {
+                    let path = noto_notes::find_note(root, name)?;
+                    let text = std::fs::read_to_string(&path).ok()?;
+                    Some(noto_preview::markdown::Embed {
+                        title: noto_notes::note_title(&text, &path),
+                        body: noto_notes::note_excerpt(&text, 3, 80),
+                    })
+                });
+            }
             let done = Done::Parsed(id, revision, parsed, started.elapsed(), lines);
             if sender.send(done).is_ok()
                 && let Some(proxy) = proxy

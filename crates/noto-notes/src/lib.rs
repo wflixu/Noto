@@ -502,3 +502,61 @@ fn tags_in_line(line: &str) -> Vec<String> {
 fn is_tag_char(ch: char) -> bool {
     ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/') || !ch.is_ascii()
 }
+
+/// 在库里按文件名找一篇笔记（`[[名字]]` 的解析），重名时取路径最短的那个。
+pub fn find_note(root: &Path, name: &str) -> Option<PathBuf> {
+    let wanted = name.split('#').next().unwrap_or_default().trim();
+    if wanted.is_empty() {
+        return None;
+    }
+    let wanted = wanted.trim_end_matches(".md");
+    let mut best: Option<PathBuf> = None;
+    for path in note_files(root) {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        if !stem.eq_ignore_ascii_case(wanted) {
+            continue;
+        }
+        if best.as_ref().is_none_or(|b| path.components().count() < b.components().count()) {
+            best = Some(path);
+        }
+    }
+    best
+}
+
+/// 笔记的标题：第一个一级标题，没有时用文件名。
+pub fn note_title(text: &str, path: &Path) -> String {
+    for line in text.lines() {
+        if let Some(rest) = line.trim().strip_prefix("# ") {
+            let title = rest.trim();
+            if !title.is_empty() {
+                return title.to_owned();
+            }
+        }
+    }
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("未命名")
+        .to_owned()
+}
+
+/// 嵌入显示的摘要：跳过标题行和空行，取前 `lines` 行正文，每行最多 `width` 个字符。
+pub fn note_excerpt(text: &str, lines: usize, width: usize) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line == "---" {
+            continue;
+        }
+        let clipped: String = line.chars().take(width).collect();
+        let clipped = if line.chars().count() > width {
+            format!("{clipped}…")
+        } else {
+            clipped
+        };
+        out.push(clipped);
+        if out.len() == lines {
+            break;
+        }
+    }
+    out.join("\n")
+}

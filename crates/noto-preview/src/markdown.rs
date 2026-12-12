@@ -416,6 +416,99 @@ pub struct Inline {
     pub source: usize,
 }
 
+/// 嵌入笔记 `![[名字]]` 显示的内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embed {
+    /// 目标笔记的标题。
+    pub title: String,
+    /// 摘要（已经按行取好）。
+    pub body: String,
+}
+
+impl Markdown {
+    /// 把单独成段的 `![[笔记]]` 换成一段嵌入引用：标题（可点击）+ 摘要。
+    ///
+    /// `resolve` 按笔记名返回标题和摘要；返回 `None` 时这一处保持原样（仍按图片处理）。
+    /// 只替换顶层段落，块的数量不变，`hashes` 随之更新。
+    pub fn expand_embeds(&mut self, resolve: impl Fn(&str) -> Option<Embed>) {
+        use std::hash::{Hash, Hasher};
+        for index in 0..self.blocks.len() {
+            let Some(name) = embed_target(&self.blocks[index]) else {
+                continue;
+            };
+            let Some(embed) = resolve(&name) else {
+                continue;
+            };
+            let block = embed_block(&name, &embed);
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            block.hash(&mut hasher);
+            self.hashes[index] = hasher.finish();
+            self.blocks[index] = block;
+        }
+    }
+}
+
+/// 段落 `block` 是单独成段的 `![[名字]]` 时返回名字；图片嵌入（`.png` 等）不算。
+fn embed_target(block: &Block) -> Option<String> {
+    let Block::Paragraph(inline) = block else {
+        return None;
+    };
+    if inline.text.trim() != IMAGE_MARK.to_string() {
+        return None;
+    }
+    let image = inline.images.first()?;
+    let name = image.url.strip_prefix(syntax::WIKI)?;
+    let name = name.split('#').next()?.trim();
+    if name.is_empty() || is_image_name(name) {
+        return None;
+    }
+    Some(name.trim_end_matches(".md").to_owned())
+}
+
+/// 名字看起来是图片文件（扩展名是常见的图片格式）。
+fn is_image_name(name: &str) -> bool {
+    let Some(ext) = name.rsplit('.').next() else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "avif" | "tiff"
+    )
+}
+
+/// 由标题和摘要拼出一个嵌入块：提示样式，标题是打开目标笔记的链接。
+fn embed_block(name: &str, embed: &Embed) -> Block {
+    let title = format!("{} {}", PLACEHOLDER, embed.title);
+    let title_inline = Inline {
+        text: title.clone(),
+        runs: vec![Run {
+            end: title.len(),
+            style: Style {
+                flags: Style::STRONG,
+                link: 1,
+            },
+        }],
+        links: vec![format!("{}{name}", syntax::WIKI)],
+        ..Inline::default()
+    };
+    let mut blocks = vec![Block::Paragraph(title_inline)];
+    if !embed.body.is_empty() {
+        let body = embed.body.clone();
+        blocks.push(Block::Paragraph(Inline {
+            runs: vec![Run {
+                end: body.len(),
+                style: Style::default(),
+            }],
+            text: body,
+            ..Inline::default()
+        }));
+    }
+    Block::Quote(None, blocks)
+}
+
+/// 嵌入块的标题前缀。
+const PLACEHOLDER: &str = "\u{1F4C4}";
+
 impl Hash for Inline {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.text.hash(state);
