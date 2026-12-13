@@ -20,6 +20,10 @@ impl App {
         if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
             return Some(Hover::ViewTab(view));
         }
+        // 日历视图的内容区：登记成侧栏面板的命中，点击才会交给侧栏处理。
+        if self.panels.sidebar.view == SidebarView::Calendar {
+            return Some(Hover::None);
+        }
         // 文件树工具栏左侧的两个功能按钮：借用侧栏按钮的悬停种类，点击才会进入侧栏处理。
         if let Some((_, action)) = self
             .hits
