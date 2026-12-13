@@ -40,8 +40,6 @@ pub(in crate::view) fn draw_calendar(app: &mut App, frame: &mut Frame<'_>) {
     ];
     for (rect, delta) in nav {
         let label = if delta < 0 { "‹" } else { "›" };
-        let hovered = matches!(app.pointer.hover, Hover::None);
-        let _ = hovered;
         ui_text(frame, app, rect.x + 5.0, rect, label, p.text_muted, clip);
     }
     app.hits.calendar_nav = nav.to_vec();

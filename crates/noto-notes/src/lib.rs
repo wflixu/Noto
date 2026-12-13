@@ -252,52 +252,6 @@ pub fn note_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// 从库里挑一篇笔记做“漫游”，返回它的路径。
-///
-/// 排除当前笔记和空文件；按最后修改时间加权——越久没动过越容易被抽到，这正是
-/// “翻旧账”想要的分布。`seed` 决定抽中哪一篇，同一个 seed 结果相同，便于测试。
-pub fn pick_note(root: &Path, current: Option<&Path>, seed: u64) -> Option<PathBuf> {
-    let mut candidates: Vec<(PathBuf, u64)> = Vec::new();
-    let mut total = 0u64;
-    for path in note_files(root) {
-        if current.is_some_and(|now| now == path) {
-            continue;
-        }
-        let Ok(meta) = fs::metadata(&path) else {
-            continue;
-        };
-        if meta.len() == 0 {
-            continue;
-        }
-        // 权重 = 1 + 距今天数，最多按 10 年算，避免极老的笔记独占。
-        let weight = 1 + age_days(&meta).min(3650);
-        total += weight;
-        candidates.push((path, weight));
-    }
-    if candidates.is_empty() {
-        return None;
-    }
-    let mut pick = splitmix64(seed) % total;
-    for (path, weight) in candidates {
-        if pick < weight {
-            return Some(path);
-        }
-        pick -= weight;
-    }
-    None
-}
-
-/// 文件最后一次修改距今多少天（读不到时间时按 0 算）。
-fn age_days(meta: &fs::Metadata) -> u64 {
-    let Ok(modified) = meta.modified() else {
-        return 0;
-    };
-    let Ok(age) = std::time::SystemTime::now().duration_since(modified) else {
-        return 0;
-    };
-    age.as_secs() / 86_400
-}
-
 /// splitmix64：给定种子得到一个分布均匀的数。
 fn splitmix64(seed: u64) -> u64 {
     let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);

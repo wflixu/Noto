@@ -113,7 +113,7 @@ fn roaming_never_returns_the_current_or_empty_note() {
     let current = root.join("a.md");
     let mut seen = std::collections::BTreeSet::new();
     for seed in 0..200 {
-        let picked = pick_note(root, Some(&current), seed).unwrap();
+        let picked = pick_note_with_log(root, Some(&current), seed, &OpenLog::default()).unwrap();
         assert_ne!(picked, current);
         assert_ne!(picked.file_name().unwrap(), "empty.md");
         seen.insert(picked);
@@ -127,7 +127,7 @@ fn roaming_returns_none_when_only_the_current_note_exists() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, "a.md", "# A\n");
-    assert!(pick_note(root, Some(&root.join("a.md")), 7).is_none());
+    assert!(pick_note_with_log(root, Some(&root.join("a.md")), 7, &OpenLog::default()).is_none());
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn older_notes_are_picked_more_often() {
 
     let mut old_hits = 0;
     for seed in 0..400 {
-        if pick_note(root, None, seed).unwrap().file_name().unwrap() == "old.md" {
+        if pick_note_with_log(root, None, seed, &OpenLog::default()).unwrap().file_name().unwrap() == "old.md" {
             old_hits += 1;
         }
     }
