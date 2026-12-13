@@ -262,6 +262,7 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
             SidebarView::Commit => self.commit_view_focus(),
+            SidebarView::Calendar => Focus::Tree,
         };
 
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {

@@ -198,6 +198,7 @@ impl Action {
             | TomorrowNote
             | ShowGraph
             | ShowTags
+            | ShowCalendar
             | ClearBookmarks
             | Format
             | FormatSelection

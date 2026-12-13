@@ -292,3 +292,13 @@ fn mermaid_graph_lists_edges_between_existing_notes() {
     // 三条边，甲乙互链只记一次。
     assert_eq!(graph.matches("-->").count(), 2, "{graph}");
 }
+
+#[test]
+fn calendar_math_is_right() {
+    assert_eq!(shift_month(2026, 12, 1), (2027, 1));
+    assert_eq!(shift_month(2026, 1, -1), (2025, 12));
+    assert_eq!(days_in_month(2024, 2), 29);
+    assert_eq!(days_in_month(2026, 2), 28);
+    // 2026-12-01 是周二。
+    assert_eq!(month_start_weekday(2026, 12), 1);
+}

@@ -230,6 +230,7 @@ pub const ACTIONS: &[Action] = {
         TomorrowNote,
         ShowGraph,
         ShowTags,
+        ShowCalendar,
         ClearBookmarks,
         RenameFile,
         DeleteFile,

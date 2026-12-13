@@ -32,6 +32,11 @@ use crate::theme::SCROLLBAR_HIT;
 pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
     panel::draw_view_tabs(app, frame);
 
+    if app.panels.sidebar.view == SidebarView::Calendar {
+        super::calendar::draw_calendar(app, frame);
+        return;
+    }
+
     if app.panels.sidebar.view == SidebarView::Search {
         let right = if app.editor.workspace.is_some() {
             app.panel_parts().tools[0].0.x - 4.0

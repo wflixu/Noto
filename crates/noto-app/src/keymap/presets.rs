@@ -528,6 +528,7 @@ pub(super) const IDEA: &[PresetRow] = &[
         &["ctrl+shift+f12"],
     ),
     row(ShowFiles, Global, &["cmd+1"], &["alt+1"]),
+    row(ShowCalendar, Global, &["cmd+2"], &["alt+2"]),
     row(ShowOutline, Global, &["cmd+7"], &["alt+7"]),
     row(GitShowChanges, Global, &["cmd+0"], &["alt+0"]),
     row(ShowCommit, Global, &["cmd+k"], &["ctrl+k"]),

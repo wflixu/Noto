@@ -122,6 +122,10 @@ pub struct Hits {
     pub(crate) tree_tools: Vec<(Rect, TreeTool)>,
     /// 文件树工具栏左侧的两个功能按钮（今日笔记、漫游）。
     pub(crate) sidebar_actions: Vec<(Rect, crate::keymap::Action)>,
+    /// 日历视图里每个日期格子的位置与日期。
+    pub(crate) calendar_days: Vec<(Rect, (i32, u32, u32))>,
+    /// 日历视图的「上个月」「下个月」按钮。
+    pub(crate) calendar_nav: Vec<(Rect, i32)>,
     /// 工具栏收起后「⋯」按钮的位置；所有按钮都放得下时为 `None`。
     pub(crate) tree_more: Option<Rect>,
     /// 鼠标所在的文件树行的位置，文件详情的悬停提示对着它；不在文件树的行上时为 `None`。
@@ -258,6 +262,8 @@ impl Hits {
             crumbs,
             tree_tools,
             sidebar_actions: _,
+            calendar_days: _,
+            calendar_nav: _,
             tree_more,
             tree_hovered,
             name_tip,

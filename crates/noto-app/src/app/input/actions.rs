@@ -419,6 +419,7 @@ impl App {
             TomorrowNote => self.open_daily_offset(1),
             ShowGraph => self.show_graph(),
             ShowTags => self.show_tags(),
+            ShowCalendar => self.show_calendar(),
             ClearBookmarks => self.clear_bookmarks(),
             Format => self.format_active(),
             FormatSelection => {
@@ -1030,6 +1031,7 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
             SidebarView::Commit => self.commit_view_focus(),
+            SidebarView::Calendar => Focus::Tree,
         };
     }
 }

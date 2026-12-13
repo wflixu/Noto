@@ -213,6 +213,7 @@ impl Action {
             TomorrowNote => "后一天",
             ShowGraph => "关系图谱",
             ShowTags => "标签",
+            ShowCalendar => "日历",
             ClearBookmarks => t!("cmd-clear-bookmarks"),
             Format => t!("cmd-format"),
             FormatSelection => t!("cmd-format-selection"),

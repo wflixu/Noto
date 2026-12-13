@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod calendar;
 mod no_folder;
 pub(super) mod outline;
 pub(super) mod panel;

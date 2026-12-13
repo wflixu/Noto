@@ -632,3 +632,30 @@ pub fn mermaid_graph(root: &Path, max_nodes: usize) -> String {
     }
     out
 }
+
+/// 月份加减：返回新的 (年, 月)。
+pub fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
+    let total = year * 12 + month as i32 - 1 + delta;
+    (total.div_euclid(12), total.rem_euclid(12) as u32 + 1)
+}
+
+/// `month` 月 1 号是星期几：0 是周一，6 是周日。
+pub fn month_start_weekday(year: i32, month: u32) -> u32 {
+    use chrono::Datelike;
+    let Some(date) = chrono::NaiveDate::from_ymd_opt(year, month, 1) else {
+        return 0;
+    };
+    date.weekday().num_days_from_monday()
+}
+
+/// `month` 月有多少天。
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    let (next_year, next_month) = shift_month(year, month, 1);
+    let Some(first) = chrono::NaiveDate::from_ymd_opt(year, month, 1) else {
+        return 30;
+    };
+    let Some(next) = chrono::NaiveDate::from_ymd_opt(next_year, next_month, 1) else {
+        return 30;
+    };
+    (next - first).num_days() as u32
+}

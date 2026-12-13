@@ -205,6 +205,7 @@ impl Action {
             TomorrowNote => "Next Daily Note",
             ShowGraph => "Graph",
             ShowTags => "Tags",
+            ShowCalendar => "Calendar",
             ClearBookmarks => "Clear Bookmarks",
             Format => "Format Document",
             FormatSelection => "Format Selection",

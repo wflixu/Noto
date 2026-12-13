@@ -52,6 +52,8 @@ pub struct Sidebar {
     pub(crate) view: SidebarView,
     /// 切换侧栏视图时，视图切换器中选中的一段从上一个视图滑入：记录上一个视图和动画时钟。
     pub(crate) view_slide: Option<(SidebarView, crate::app::animation::Clock)>,
+    /// 日历视图显示的月份；`None` 表示当前月。
+    pub(in crate::app) calendar_month: Option<(i32, u32)>,
 }
 
 impl Default for Sidebar {
@@ -62,6 +64,7 @@ impl Default for Sidebar {
             motion: None,
             view: SidebarView::Files,
             view_slide: None,
+            calendar_month: None,
         }
     }
 }

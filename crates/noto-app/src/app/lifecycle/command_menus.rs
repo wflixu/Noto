@@ -96,6 +96,7 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
                 Some(TodayNote),
                 Some(TomorrowNote),
                 Some(ShowTags),
+                Some(ShowCalendar),
                 Some(Backlinks),
                 Some(RoamNote),
                 Some(ShowGraph),

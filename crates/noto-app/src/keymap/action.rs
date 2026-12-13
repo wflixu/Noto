@@ -267,6 +267,7 @@ pub enum Action {
     TomorrowNote,
     ShowGraph,
     ShowTags,
+    ShowCalendar,
     ClearBookmarks,
     Format,
     FormatSelection,

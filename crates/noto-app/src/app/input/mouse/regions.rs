@@ -384,10 +384,40 @@ impl App {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Search => self.show_global_search(false, None),
                 SidebarView::Commit => self.show_commit(),
+                SidebarView::Calendar => self.show_calendar(),
             }
 
             return true;
         }
+        // 日历视图：上/下月与日期格子。
+        if self.panels.sidebar.view == SidebarView::Calendar {
+            if let Some((_, delta)) = self
+                .hits
+                .calendar_nav
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+            {
+                let (year, month) = self.calendar_month();
+                self.set_calendar_month(noto_notes::shift_month(year, month, *delta));
+                return true;
+            }
+            let day = self
+                .hits
+                .calendar_days
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .map(|(_, date)| *date);
+            if let Some(date) = day {
+                if let Some(root) = self.editor.root().map(std::path::Path::to_path_buf)
+                    && let Ok(path) = noto_notes::ensure_daily_note(&root, "Daily", date)
+                {
+                    self.open_path(&path);
+                }
+                return true;
+            }
+        }
+
+
         if self.hits.project.contains(x, y) {
             self.open_project_menu();
             return true;

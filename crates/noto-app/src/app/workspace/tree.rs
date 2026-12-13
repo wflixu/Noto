@@ -398,6 +398,7 @@ impl App {
             (true, SidebarView::Files) => Focus::Tree,
             (true, SidebarView::Search) => Focus::GlobalQuery,
             (true, SidebarView::Commit) => self.commit_view_focus(),
+            (true, SidebarView::Calendar) => Focus::Tree,
             (false, _) => Focus::Editor,
         };
     }

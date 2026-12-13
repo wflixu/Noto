@@ -469,6 +469,32 @@ impl App {
     }
 
     /// 把侧栏切换到文件树，并把焦点交给文件树（`⇧⌘E`）。
+    /// 日历视图当前显示的月份。
+    pub(crate) fn calendar_month(&self) -> (i32, u32) {
+        self.panels.sidebar.calendar_month.unwrap_or_else(|| {
+            let (year, month, _) = noto_notes::today_local();
+            (year, month)
+        })
+    }
+
+    /// 换到另一个月。
+    pub(in crate::app) fn set_calendar_month(&mut self, month: (i32, u32)) {
+        self.panels.sidebar.calendar_month = Some(month);
+        self.request_redraw();
+    }
+
+    /// 切到侧栏的日历视图。
+    pub(in crate::app) fn show_calendar(&mut self) {
+        self.set_sidebar_view(SidebarView::Calendar);
+
+        if !self.panels.sidebar.visible {
+            self.set_sidebar(true);
+        }
+
+        self.focus = Focus::Tree;
+        self.request_redraw();
+    }
+
     pub(in crate::app) fn show_files(&mut self) {
         self.set_sidebar_view(SidebarView::Files);
 

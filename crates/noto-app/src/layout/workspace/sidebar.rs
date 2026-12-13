@@ -135,6 +135,8 @@ pub enum SidebarView {
     ///
     /// 只在 Git 模块开着、目录在仓库里时有。
     Commit,
+    /// 月历：点日期打开当天的每日笔记。
+    Calendar,
 }
 
 impl SidebarView {
@@ -148,6 +150,7 @@ impl SidebarView {
             SidebarView::Commit => {
                 with_key(t!("workspace-sidebar-commit"), Some(Action::ShowCommit))
             }
+            SidebarView::Calendar => with_key("日历", Some(Action::ShowCalendar)),
         }
     }
 }
@@ -167,7 +170,8 @@ pub fn set_traffic_lights_end(end: f32) -> bool {
 }
 
 /// 总是有的两个侧栏视图。
-pub const BASE_VIEWS: [SidebarView; 2] = [SidebarView::Files, SidebarView::Search];
+pub const BASE_VIEWS: [SidebarView; 3] =
+    [SidebarView::Files, SidebarView::Search, SidebarView::Calendar];
 
 /// 返回窗口左端窗口按钮右侧第一个按钮的左边缘：侧栏收起时是侧栏开关，展开时是侧栏顶部的「文件」
 /// 切换。
