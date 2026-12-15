@@ -39,16 +39,8 @@ pub(crate) fn tab_folder(docs: &[noto_editor::Document], index: usize) -> Option
 
 /// 返回用于选择标签图标的文件名，标签栏与标签列表菜单共用。
 ///
-/// 差异标签取所比较的文件名；其余标签的标题可能带有「· 差异」「· 提交号」等后缀，
-/// 按完整标题无法识别类型，因此取「·」之前的部分。
+/// 只读标签的标题可能带有「· 提交号」等后缀，按完整标题无法识别类型，因此取「·」之前的部分。
 pub(crate) fn tab_icon_name(doc: &noto_editor::Document) -> String {
-    doc.diff
-        .as_deref()
-        .and_then(noto_editor::diff_view::DiffView::file_path)
-        .and_then(|p| p.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| {
-            let name = doc.name();
-            name.split(" · ").next().unwrap_or(&name).to_owned()
-        })
+    let name = doc.name();
+    name.split(" · ").next().unwrap_or(&name).to_owned()
 }

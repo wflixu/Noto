@@ -5,10 +5,10 @@ use noto_editor::Document;
 
 use crate::winc::{Handoff, Request};
 
-/// 文档 `doc` 能否移到其他窗口：有路径的文件和未命名的文档。终端、差异、日志和不对应文件的
-/// 只读标签由所在窗口管理，不能移。
+/// 文档 `doc` 能否移到其他窗口：有路径的文件和未命名的文档。差异、日志和不对应文件的只读标签
+/// 由所在窗口管理，不能移。
 pub(in crate::app) fn movable(doc: &Document) -> bool {
-    doc.path.is_some() || (!doc.terminal && doc.title.is_none() && doc.edits_text())
+    doc.path.is_some() || (doc.title.is_none() && doc.edits_text())
 }
 
 impl App {
@@ -69,7 +69,6 @@ impl App {
         }
         self.focus = Focus::Editor;
         self.load_active_in_background();
-        self.lsp_documents_changed();
         self.relayout();
         self.ensure_caret_visible();
         self.request_redraw();

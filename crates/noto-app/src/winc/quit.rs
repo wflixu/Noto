@@ -1,4 +1,4 @@
-//! 退出流程：逐个询问各窗口、记下现场，在语言服务器完成关闭握手之前结束界面。
+//! 退出流程：逐个询问各窗口、记下现场。
 
 use std::path::PathBuf;
 
@@ -34,9 +34,6 @@ impl Winc {
     /// 任一窗口在询问期间选择「取消」时终止整个退出流程，已经同意退出的窗口保持打开。窗口正在
     /// 进行其他询问（关闭标签时的保存确认）时，等该询问结束后再请求它退出。
     pub(super) fn advance_quit(&mut self) -> bool {
-        if self.left_screen {
-            return !self.shared.lsp.borrow().running();
-        }
         if self.quitting.is_none() {
             if !self
                 .windows
@@ -98,14 +95,7 @@ impl Winc {
                     slot.is_some_and(|slot| slot.app.unsaved_on_quit() != *unsaved)
                 });
                 let Some(edited) = edited else {
-                    if let Some(slot) = self.windows.first_mut() {
-                        slot.app.stop_all_lsp();
-                    }
-                    let running = self.shared.lsp.borrow().running();
-                    if running {
-                        self.leave_screen();
-                    }
-                    return !running;
+                    return true;
                 };
                 let (key, _) = quitting.agreed.remove(edited);
                 if let Some(slot) = self.windows.iter_mut().find(|slot| slot.key == key) {
@@ -116,21 +106,6 @@ impl Winc {
             };
             self.ask_to_quit(key);
         }
-    }
-
-    /// 在语言服务器完成关闭握手之前结束界面：记下现场，隐藏各窗口，不再接收之后启动的 `winc`。
-    ///
-    /// 握手可能持续数秒。现场在释放应用锁之前写完，期间启动的 `winc` 作为新的应用读取到完整的
-    /// 现场。
-    fn leave_screen(&mut self) {
-        self.record_exit();
-        self.left_screen = true;
-        for slot in &self.windows {
-            if let Some(window) = slot.app.system_window() {
-                window.set_visible(false);
-            }
-        }
-        self.launches = None;
     }
 
     /// 记下各窗口退出时的现场并写入磁盘。
@@ -163,11 +138,8 @@ impl Winc {
     /// 终止退出流程：已经同意退出的窗口保持打开，标签不关闭，备份继续写入。
     fn cancel_quit(&mut self) {
         self.quitting = None;
-        // 为重新启动、完成更新而发起的退出（`relaunch::request`、`updates::restart`）被取消后，
-        // 之后的退出不再重新启动，也不再启动新版本。
+        // 为重新启动而发起的退出（`relaunch::request`）被取消后，之后的退出不再重新启动。
         crate::relaunch::cancel();
-        #[cfg(not(target_os = "macos"))]
-        crate::updates::cancel_restart();
         for slot in &mut self.windows {
             slot.app.closing.quit_requested = false;
         }

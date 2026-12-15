@@ -7,10 +7,10 @@ use noto_i18n::t;
 
 use super::*;
 use crate::app::animation::CaretTarget;
-use crate::app::hits::{DiagnosticHit, InlayHit, InlaySpot};
+use crate::app::hits::DiagnosticHit;
 use crate::app::vim::CaretShape;
 use inline_diagnostics::Worst;
-use noto_lsp::Severity;
+use noto_editor::Severity;
 
 /// 查找光标所在词的其他出现时，在可见列两侧额外检查的字符数（字符）。
 ///
@@ -18,19 +18,8 @@ use noto_lsp::Severity;
 /// 仅影响边缘处的标记。
 const OCCURRENCE_MARGIN: usize = 256;
 
-/// 内联提示的字号与代码字号之比（取自调参）：小一号以区别于代码，文字仍在提示的宽度之内，
-/// 两侧留出底色的边距。
-const INLAY_SCALE: f32 = 0.86;
-
-/// 内联提示底色的上下内缩（逻辑像素），与折叠行的小块相同。
-const INLAY_INSET: f32 = 3.0;
-
 /// 颜色色块的边长与行高之比（取自调参）：略小于字母的高度，不超出色块占用的两列。
 const SWATCH_SCALE: f32 = 0.6;
-
-/// 当前行追溯至少要有的宽度（逻辑像素，取自调参）：约能写下作者名的开头几个字；再窄时不写，
-/// 不只剩一个「…」。
-const INLINE_BLAME_MIN: f32 = 48.0;
 
 impl Screen<'_> {
     /// 绘制第 `line` 行。
@@ -50,19 +39,15 @@ impl Screen<'_> {
             cells: column_cells,
             fields: column_fields,
             tokens,
-            merged_tokens,
             number,
             guide_indent,
             vertical_guides,
             horizontal_guides,
             folded_hits,
             long_hits,
-            inline_blame_hit,
             http_hits,
-            lsp_hits,
-            inlay_hits,
+            diagnostic_hits,
             faded,
-            lsp_actions,
             ime_cursor,
             caret,
         } = scratch;
@@ -162,14 +147,14 @@ impl Screen<'_> {
             aligned,
             // 窗口和可见列只在长行上使用，长行不显示提示。
             gaps: match (&window, &span, truncated) {
-                (None, None, false) => self.doc.inlay_gaps(line),
+                (None, None, false) => self.doc.swatch_gaps(line),
                 _ => text::Gaps::NONE,
             },
             collapsed: self.doc.folds().is_collapsed(line),
             prefix: std::cell::OnceCell::new(),
         };
 
-        self.draw_gutter(frame, &row, number, (lsp_actions, http_hits));
+        self.draw_gutter(frame, &row, number, http_hits);
         self.draw_guides(
             frame,
             &row,
@@ -182,57 +167,50 @@ impl Screen<'_> {
             &row,
             (head, long, first_col),
             lexical,
-            (tokens, merged_tokens),
+            tokens,
         );
         self.draw_whitespace(frame, &row);
         faded.clear();
-        if self.doc.lsp_attached() {
+        if self.doc.has_diagnostics() {
             self.faded_columns(&row, faded);
         }
         let cells = self.draw_content(frame, &row, (tokens, faded));
-        self.draw_inlays(frame, &row, inlay_hits);
         self.draw_swatches(frame, &row);
         self.draw_line_ending(frame, &row);
         let worst = (self.doc.has_diagnostics())
-            .then(|| self.draw_diagnostics(frame, (&row, tokens), lsp_hits))
+            .then(|| self.draw_diagnostics(frame, (&row, tokens), diagnostic_hits))
             .flatten();
         let message_end = worst
-            .and_then(|worst| self.draw_inline_diagnostic(frame, (&row, cells), worst, lsp_hits));
+            .and_then(|worst| self.draw_inline_diagnostic(frame, (&row, cells), worst, diagnostic_hits));
         self.draw_tail(
             frame,
             (&row, cells, message_end),
-            (folded_hits, long_hits, inline_blame_hit),
+            (folded_hits, long_hits),
         );
         self.draw_carets(frame, &row, ime_cursor, caret);
     }
 
-    /// 在行号栏中绘制行 `row` 的行号、改动标记、作者、书签或快速修复灯泡、HTTP 请求按钮和折叠
-    /// 箭头；`number` 是复用的行号文字缓冲。
+    /// 在行号栏中绘制行 `row` 的行号、书签或快速修复灯泡、HTTP 请求按钮和折叠箭头；
+    /// `number` 是复用的行号文字缓冲。
     fn draw_gutter(
         &self,
         frame: &mut Frame<'_>,
         row: &Row<'_>,
         number: &mut String,
-        (lsp_actions, http_hits): (&mut Option<Rect>, &mut LineHits),
+        http_hits: &mut LineHits,
     ) {
         let line_numbers = self.app.line_numbers_shown();
         if line_numbers {
             self.draw_number(frame, row, number);
         }
-        self.draw_change_marks(frame, row);
-        self.draw_blame(frame, row);
         if line_numbers {
-            if self.doc.lsp_attached() && self.lsp_action == Some(row.line) {
-                *lsp_actions = Some(self.draw_quick_fix(frame, row));
-            } else {
-                self.draw_bookmark(frame, row);
-            }
+            self.draw_bookmark(frame, row);
             self.draw_http_run(frame, row, http_hits);
             self.draw_fold_arrow(frame, row);
         }
     }
 
-    /// 为行 `row` 着色，结果写入 `tokens`，语言服务器的语义标记经 `merged_tokens` 合并进来。
+    /// 为行 `row` 着色，结果写入 `tokens`。
     ///
     /// `head` 是行首最多 `MAX_LINE_CHARS` 个字符，`long` 表示超长行，`first_col` 是 `row.chars` 在
     /// 行中的起始列。
@@ -241,7 +219,7 @@ impl Screen<'_> {
         row: &Row<'_>,
         (head, long, first_col): (&[char], bool, usize),
         lexical: &[Token],
-        (tokens, merged_tokens): (&mut Vec<Token>, &mut Vec<Token>),
+        tokens: &mut Vec<Token>,
     ) {
         // 只为前 `MAX_LINE_CHARS` 个字符着色，其后按普通文本绘制。超长行不改变下一行的高亮状态，
         // 与高亮状态推算的规则相同（截断处可能位于字符串中间）；不换行时只需着色到编辑区右边缘。
@@ -269,16 +247,6 @@ impl Screen<'_> {
             }
         } else {
             tokens.clear();
-        }
-        if self.doc.lsp_attached() {
-            self.app.lsp_highlight_line(
-                self.doc,
-                row.line,
-                first_col,
-                row.chars.len(),
-                tokens,
-                merged_tokens,
-            );
         }
     }
 
@@ -625,30 +593,6 @@ impl Screen<'_> {
             }
         }
 
-        // 就地重命名的符号：正在编辑的一处描出选区颜色的细边，其余各处与选中文字的其他出现使用
-        // 相同的底色。名称删空时细边保留 2 逻辑像素的宽度，仍能看出编辑的位置。
-        if let Some(marks) = self.renamed {
-            let ranges = &marks.ranges;
-            let from = ranges.partition_point(|range| range.end < line_start);
-            for (i, range) in ranges.iter().enumerate().skip(from) {
-                if range.start > line_end {
-                    break;
-                }
-                let (start, end) = (range.start.max(line_start), range.end.min(line_end));
-                let primary = i == marks.primary;
-                self.spans(row, start, end, &mut |top, x0, x1| {
-                    let rect = Rect::new(x0, top + 1.0, (x1 - x0).max(2.0), lh - 2.0);
-                    if primary {
-                        let edge = rect.inset(0.5, 0.5);
-                        let shape = Stroke::rounded_rect(edge, 2.5);
-                        frame.stroke(&shape, 1.0, p.selection, text_rect);
-                    } else if x1 > x0 {
-                        frame.rect_clipped(rect, 3.0, p.occurrence, text_rect);
-                    }
-                });
-            }
-        }
-
         // 固定颜色放在光标词的临时底色上方，按下快捷键时不必先移走光标。
         for (a, b, color) in marked_occurrences(app, row.chars, shown) {
             self.spans(row, line_start + a, line_start + b, &mut |top, x0, x1| {
@@ -672,7 +616,7 @@ impl Screen<'_> {
     /// 绘制文字，`tokens` 是本行的高亮结果，`faded` 中的列改用 [`Palette::text_dim`]；返回最后
     /// 一段绘制到的单元格数。
     ///
-    /// 按列对齐的表格不支持语言服务器，不处理 `faded`。
+    /// 按列对齐的表格不处理 `faded`。
     fn draw_content(
         &self,
         frame: &mut Frame<'_>,
@@ -742,71 +686,6 @@ impl Screen<'_> {
         }
     }
 
-    /// 在内联提示的虚拟宽度内绘制本行的提示：浅底圆角小块，文字小一号、淡色，悬停时加深；记录
-    /// 各提示每一部分文字的命中范围。同一位置的多条提示依次排开。
-    fn draw_inlays(&self, frame: &mut Frame<'_>, row: &Row<'_>, hits: &mut Vec<InlayHit>) {
-        if row.gaps.is_empty() {
-            return;
-        }
-        let (app, p, clip) = (self.app, &*self.app.palette, self.text_rect);
-        let font = Font::mono(app.fonts.code * INLAY_SCALE);
-        let mut next: Option<(usize, f32)> = None;
-        let inlays = self.doc.inlays(row.line..row.line + 1);
-        for (nth, (inlay, (_, col))) in inlays.enumerate() {
-            if col > row.chars.len() {
-                continue;
-            }
-            let (part, x) = self.place(row, row.line_start + col);
-            let x = match next {
-                Some((at, after)) if at == col => after,
-                _ => x,
-            };
-            let width = inlay.cells as f32 * self.cell;
-            next = Some((col, x + width));
-            let hint = &inlay.hint;
-            let left = if hint.padding_left { self.cell } else { 0.0 };
-            let right = if hint.padding_right { self.cell } else { 0.0 };
-            let y = row.y + part as f32 * self.lh;
-            let chip = Rect::new(
-                x + left,
-                y + INLAY_INSET,
-                width - left - right,
-                self.lh - 2.0 * INLAY_INSET,
-            );
-            if chip.right() < clip.x || chip.x > clip.right() || chip.w <= 0.0 {
-                continue;
-            }
-            let hovered = matches!(app.pointer.hover, Hover::Inlay(spot)
-                if spot.doc == self.doc.id && spot.line == row.line && spot.nth == nth);
-            frame.rect_clipped(chip, 4.0, p.selected_inactive, clip);
-            if hovered {
-                frame.rect_clipped(chip, 4.0, p.hover, clip);
-            }
-            let color = if hovered { p.text } else { p.text_muted };
-            // 缩小后的等宽字体每列宽为单元格的 `INLAY_SCALE` 倍：按标签的显示列居中，每帧不拼接
-            // 文字，也不测量。
-            let pads = usize::from(hint.padding_left) + usize::from(hint.padding_right);
-            let measured = (inlay.cells - pads) as f32 * self.cell * INLAY_SCALE;
-            let mut at = chip.x + ((chip.w - measured) / 2.0).max(0.0);
-            let baseline = row.baseline + part as f32 * self.lh;
-            for (index, label) in hint.label.iter().enumerate() {
-                let end = frame.text(font, (at, baseline), &label.value, color, clip);
-                let rect = match hint.label.len() {
-                    1 => chip,
-                    _ => Rect::new(at, chip.y, end - at, chip.h),
-                };
-                let spot = InlaySpot {
-                    doc: self.doc.id,
-                    line: row.line,
-                    nth,
-                    part: index,
-                };
-                hits.push(InlayHit { rect, spot });
-                at = end;
-            }
-        }
-    }
-
     /// 在颜色色块的虚拟宽度内绘制本行的色块：与其后的字面量相邻，居中于两列之内，带一圈细边，
     /// 浅色和透明的颜色在任何底色上都能分辨。
     fn draw_swatches(&self, frame: &mut Frame<'_>, row: &Row<'_>) {
@@ -821,7 +700,7 @@ impl Screen<'_> {
                 continue;
             }
             let (part, x) = self.place(row, row.line_start + col);
-            // 色块占用虚拟宽度的最后两列，紧挨其后的字符：同一位置的内联提示在它之前。
+            // 色块占用虚拟宽度的最后两列，紧挨其后的字符：同一位置的色块在它之前。
             let end = x + row.gaps.at(col) as f32 * cell;
             let y = row.y + part as f32 * self.lh + ((self.lh - side) / 2.0).round();
             let rect = Rect::new((end - (room + side) / 2.0).round(), y, side, side);
@@ -884,7 +763,7 @@ impl Screen<'_> {
                 continue;
             }
             let (part, x) = self.place(row, pos);
-            // 字符绘制在其前的内联提示之后。
+            // 字符绘制在其前的色块之后。
             let x = x + row.gaps.at(col) as f32 * self.cell;
             if x > self.text_rect.right() && row.breaks.rows() == 1 {
                 break;
@@ -938,7 +817,7 @@ impl Screen<'_> {
             _ => return,
         };
         let (part, x) = self.place(row, row.line_end);
-        // 换行符绘制在行尾的内联提示之后。
+        // 换行符绘制在行尾的色块之后。
         let x = x + row.gaps.at(row.chars.len()) as f32 * self.cell;
         let baseline = row.baseline + part as f32 * self.lh;
         let color = self.app.palette.indent_guide_active;
@@ -954,12 +833,8 @@ impl Screen<'_> {
     fn draw_tail(
         &self,
         frame: &mut Frame<'_>,
-        (row, cells, message_end): (&Row<'_>, usize, Option<f32>),
-        (folded_hits, long_hits, inline_blame_hit): (
-            &mut LineHits,
-            &mut LineHits,
-            &mut Option<(Rect, usize)>,
-        ),
+        (row, cells, _message_end): (&Row<'_>, usize, Option<f32>),
+        (folded_hits, long_hits): (&mut LineHits, &mut LineHits),
     ) {
         let (app, p, text_rect) = (self.app, &*self.app.palette, self.text_rect);
         let origin_x = row.x0;
@@ -986,36 +861,6 @@ impl Screen<'_> {
                 let (from, clip) = (x + 8.0, text_rect);
                 let to = frame.text(Font::ui(size), (from, tail_baseline), show, color, clip);
                 long_hits.push((Rect::new(from, tail_y, to - from, self.lh), row.line));
-            }
-        }
-
-        // 当前行追溯：行尾（有行内诊断的说明时为说明之后）隔开两个字符宽，用小号淡色字写最后修改
-        // 这一行的提交，不伸到滚动条下面。放不下时截短并以「…」结尾，行尾不在可视区内或余下不足
-        // `INLINE_BLAME_MIN` 时不写。截断、折叠的行行尾另有内容，不写。
-        if let Some((line, text)) = &self.line_blame
-            && *line == row.line
-            && row.ends
-            && !row.truncated
-            && !row.collapsed
-        {
-            let x = origin_x + (cells + 2) as f32 * self.cell;
-            let x = message_end.map_or(x, |end| x.max(end + 2.0 * self.cell));
-            let right = self.tail_right();
-            if x >= text_rect.x && right - x >= INLINE_BLAME_MIN {
-                let size = app.fonts.ui_small;
-                let shown = crate::view::truncate_end(frame, text, size, right - x);
-                let hovered = app.pointer.hover == Hover::InlineBlame(row.line);
-                let color = match hovered {
-                    true if app.command_held() => p.accent,
-                    true => p.text_muted,
-                    false => p.text_dim,
-                };
-                let clip = Rect::new(text_rect.x, text_rect.y, right - text_rect.x, text_rect.h);
-                let end = frame.text(Font::ui(size), (x, tail_baseline), &shown, color, clip);
-                let hit = Rect::new(x, tail_y, (end - x).max(0.0), self.lh).intersect(clip);
-                if hit.w > 0.0 && hit.h > 0.0 {
-                    *inline_blame_hit = Some((hit, row.line));
-                }
             }
         }
 
@@ -1228,7 +1073,7 @@ impl Screen<'_> {
         let p = &*self.app.palette;
         let (doc, line) = (self.doc.id, row.line);
         let mut gutter: Option<(u8, Color, usize)> = None;
-        let mut inline: Option<(u8, usize, &noto_lsp::Diagnostic)> = None;
+        let mut inline: Option<(u8, usize, &noto_editor::Diagnostic)> = None;
         let mut count = 0;
         let diagnostics = self.doc.diagnostics(line..line + 1).enumerate();
         for (nth, (range, diagnostic)) in diagnostics {
@@ -1286,7 +1131,6 @@ impl Screen<'_> {
         if let Some((_, color, nth)) = gutter
             && self.app.line_numbers_shown()
             && !self.doc.bookmarks().contains(row.line)
-            && self.lsp_action != Some(row.line)
         {
             let rect = self.draw_problem_dot(frame, row, color);
             hits.push(DiagnosticHit {
@@ -1346,7 +1190,7 @@ impl Screen<'_> {
     /// 未显示的部分不计入。
     fn faded_columns(&self, row: &Row<'_>, out: &mut Vec<Range<usize>>) {
         let line = row.line;
-        for (range, diagnostic) in self.doc.lsp_diagnostics(line..line + 1) {
+        for (range, diagnostic) in self.doc.diagnostics(line..line + 1) {
             if !diagnostic.tags.unnecessary
                 || !matches!(
                     diagnostic.severity,

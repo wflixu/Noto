@@ -1,9 +1,7 @@
-//! 改动文件的操作（新建、改名、移动、删除）在哪个线程上执行。
+//! 改动文件的操作（新建、改名、移动、删除）在后台线程上执行。
 //!
-//! 本机的文件就地执行，结果立即处理。远端主机上的文件要等待网络，界面线程不发出远端的请求（见
-//! [`noto_backend::remote::forbid_blocking`]）：访问磁盘的部分交给后台线程，完成后回到界面线程更新
-//! 文件树。远端的操作与远端文档的保存在同一个线程上按提交的顺序执行；操作尚未完成时发起的后台保存
-//! 推迟到它完成之后，因为文档的路径要等操作的结果回到界面线程才更新。
+//! 访问磁盘的部分交给后台线程，完成后回到界面线程更新文件树；操作与文档的后台保存在同一个线程上
+//! 按提交的顺序执行，先发起的保存一定在随后的改名、移动、删除之前写完。
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -48,19 +46,12 @@ impl Default for FileWork {
 impl App {
     /// 执行访问磁盘的 `work`，再在界面线程上以其结果调用 `then`。
     ///
-    /// `at` 是操作涉及的路径：在本机时就地执行，`then` 在返回之前调用；在远端主机上时 `work`
-    /// 在后台线程上执行，`then` 稍后由 [`App::poll_file_work`] 调用。
     pub(in crate::app) fn file_work<T: Send + 'static>(
         &mut self,
-        at: &Path,
+        _at: &Path,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&mut App, T) + 'static,
     ) {
-        if !noto_backend::is_remote(at) {
-            let outcome = work();
-            then(self, outcome);
-            return;
-        }
         let id = self.disk.file_work.next;
         self.disk.file_work.next += 1;
         let then: Then = Box::new(move |app, outcome| {
@@ -91,8 +82,4 @@ impl App {
         }
     }
 
-    /// 是否有尚未完成的远端文件操作。
-    pub(in crate::app) fn file_work_pending(&self) -> bool {
-        !self.disk.file_work.pending.is_empty()
-    }
 }

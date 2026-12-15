@@ -55,92 +55,6 @@ impl App {
         self.panels.global.selected.clone()
     }
 
-    /// 右键点在提交视图里的一条储藏上：返回它是第几条储藏。
-    pub(super) fn stash_context_target(&self, x: f32, y: f32) -> Option<usize> {
-        if !self.commit_shown() || self.git.commit.hits_generation != self.git.generation {
-            return None;
-        }
-        match hit(&self.hits.commit, x, y)? {
-            CommitTarget::Stash(i) | CommitTarget::StashApply(i) | CommitTarget::StashMenu(i) => {
-                Some(i)
-            }
-            _ => None,
-        }
-    }
-
-    /// 右键点在提交视图里一个仓库的标题行上（标题、折叠箭头、分支或勾选框）：返回该仓库的
-    /// 根目录。多仓库时才有这些行；当前仓库与其他仓库、没有更改的仓库都一样，不切换当前仓库。
-    pub(super) fn commit_repository_target(&self, x: f32, y: f32) -> Option<PathBuf> {
-        if !self.commit_shown() || self.git.commit.hits_generation != self.git.generation {
-            return None;
-        }
-        match hit(&self.hits.commit, x, y)? {
-            CommitTarget::CurrentRepository
-            | CommitTarget::CurrentFold
-            | CommitTarget::CurrentBranch
-            | CommitTarget::CurrentCheck => self.git.root.clone(),
-            CommitTarget::OtherRepository(i)
-            | CommitTarget::OtherFold(i)
-            | CommitTarget::OtherBranch(i)
-            | CommitTarget::OtherGroupCheck(i) => self.git.repositories.get(i).cloned(),
-            _ => None,
-        }
-    }
-
-    /// 右键点在提交视图改动列表里的一个文件上：选中它（不打开预览），返回它的路径。
-    ///
-    /// 点击目录或组标题时选中其下的各个文件，返回第一个文件的路径。
-    pub(super) fn commit_context_target(&mut self, x: f32, y: f32) -> Option<PathBuf> {
-        if !self.panels.sidebar.visible
-            || self.panels.sidebar.view != SidebarView::Commit
-            || self.git.commit.hits_generation != self.git.generation
-        {
-            return None;
-        }
-        let (index, path) = match hit(&self.hits.commit, x, y)? {
-            CommitTarget::File(i) | CommitTarget::Check(i) => {
-                (i, self.git.status.as_ref()?.entries.get(i)?.path.clone())
-            }
-            // 目录：菜单作用于它下面的各个文件（都已在选区里时作用于整个选区）。
-            CommitTarget::Dir(row) | CommitTarget::DirCheck(row) => {
-                let files = self.commit_dir_files(row);
-                let first = files.first()?.clone();
-                if !files.iter().all(|f| self.commit_is_selected(f)) {
-                    self.select_commit_files(files);
-                }
-                self.focus = Focus::CommitList;
-                return Some(first);
-            }
-            // 组标题的处理方式同目录：菜单作用于组内的各个文件，组收起时同样适用。
-            CommitTarget::Group(group) | CommitTarget::GroupCheck(group) => {
-                let files: Vec<PathBuf> = self
-                    .git
-                    .status
-                    .as_ref()?
-                    .entries
-                    .iter()
-                    .filter(|e| group.holds(e, self.git.commit.staging()))
-                    .map(|e| e.path.clone())
-                    .collect();
-                let first = files.first()?.clone();
-                if !files.iter().all(|f| self.commit_is_selected(f)) {
-                    self.select_commit_files(files);
-                }
-                self.focus = Focus::CommitList;
-                return Some(first);
-            }
-            _ => return None,
-        };
-        // 点在选区里的文件上时菜单作用于选中的各个文件，否则只选这一个。
-        if !self.commit_is_selected(&path) {
-            self.git.commit.clear_selection();
-            self.set_commit_cursor(&path, self.commit_file_row_at(y, index));
-            self.git.commit.selected = Some(path.clone());
-        }
-        self.focus = Focus::CommitList;
-        Some(path)
-    }
-
     /// 返回右键点击处所在的编辑区文档；该位置不应弹出编辑区菜单时返回 `None`。
     ///
     /// 点在选区外时光标先移到点击处；点在选区内时保留选区，菜单作用于该选区。不显示文本的
@@ -178,11 +92,11 @@ impl App {
         Some(id)
     }
 
-    /// 右键点在终端的标签上：它成为正在看的标签，返回它的编号。
+    /// 右键点在辅助栏的标签上：返回该标签。
     pub(super) fn aux_tab_context_target(&self, x: f32, y: f32) -> Option<crate::app::AuxTab> {
-        use crate::app::terminal::HeaderHit;
-        match crate::layout::hit(self.terminal_hits_at(x, y), x, y)? {
-            HeaderHit::AuxTab(tab) | HeaderHit::AuxClose(tab) => Some(tab),
+        use crate::app::dock::PanelHit;
+        match crate::layout::hit(&self.hits.dock, x, y)? {
+            PanelHit::AuxTab(tab) | PanelHit::AuxClose(tab) => Some(tab),
             _ => None,
         }
     }
@@ -194,33 +108,5 @@ impl App {
                 == Some(crate::app::OutlineTarget::Header)
     }
 
-    pub(super) fn terminal_tab_context_target(&mut self, x: f32, y: f32) -> Option<u16> {
-        use crate::app::terminal::HeaderHit;
-        let index = match crate::layout::hit(self.terminal_hits_at(x, y), x, y)? {
-            HeaderHit::Tab(i) | HeaderHit::Close(i) => i,
-            // 拆分出的终端：先换到前台，菜单作用于它。
-            HeaderHit::Pane(i, at) | HeaderHit::ClosePane(i, at) => {
-                self.select_terminal_pane(i, at);
-                i
-            }
-            _ => return None,
-        };
-        self.activate_terminal_tab(index);
-        self.focus = Focus::Terminal;
-        self.terminal.tabs.get(index).map(|t| t.id)
-    }
 
-    /// 右键点在终端面板的网格上（标签栏以下）：焦点给终端，弹终端的菜单；返回点着的命令块。
-    ///
-    /// 程序要了鼠标时右键已经上报给程序了，到不了这里（按着 `⇧` 时才到）。
-    pub(super) fn terminal_context_target(&mut self, x: f32, y: f32) -> Option<(u16, Option<u32>)> {
-        let hit = self.terminal_contains(x, y)
-            && y >= self.terminal_view().y
-            && self.terminal.tab().is_some();
-        if !hit {
-            return None;
-        }
-        self.focus = Focus::Terminal;
-        Some((self.terminal.tab()?.id, self.terminal_block_under(x, y)))
-    }
 }

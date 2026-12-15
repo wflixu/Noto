@@ -7,7 +7,6 @@ use super::*;
 
 pub(super) mod bookmarks;
 pub(crate) mod clipboard;
-pub(crate) mod compare;
 pub(super) mod conflict;
 pub(super) mod cursors;
 pub(crate) mod definition;
@@ -32,8 +31,6 @@ pub(crate) struct EditorCaches {
     pub(in crate::app) sticky_cache: Option<editor::sticky::StickyCache>,
     /// 已完成、待采用的大文件断行结果（见 [`App::poll_wraps`]）。
     pub(in crate::app) wraps: Arc<Mutex<Vec<(DocumentId, noto_editor::WrapResult)>>>,
-    /// 与剪贴板、已保存的版本比较的后台结果（见 [`App::poll_compares`]）。
-    pub(in crate::app) compares: editor::compare::Comparing,
     /// 缩略图的字形与各窗格的行位图，跨帧复用。
     pub(crate) minimap: std::cell::RefCell<crate::view::MinimapCache>,
     /// 最近一次计算的最大横向滚动量及其依据的条件（见 [`App::text_max_scroll_x`]）。
@@ -70,14 +67,6 @@ pub enum PromptKind {
     GoTo,
     /// 十六进制视图里转到偏移（`⌃G`）。
     GoToOffset,
-    /// 储藏改动的说明（可为空）。
-    Stash,
-    /// 储藏这些文件的更改时输入说明。
-    StashFiles(Vec<PathBuf>),
-    /// 新 Git 标签的名称；`at` 为标签指向的提交（完整的提交号）。
-    NewTag { at: String },
-    /// 分支的新名称；`old` 为当前名称。
-    RenameBranch { old: String },
     /// Vim 模式下查找的模式；`forward` 为真时向后文查找。
     VimSearch { forward: bool },
     /// Vim 模式的命令行。
@@ -90,12 +79,9 @@ impl PromptKind {
         matches!(self, Self::VimSearch { .. } | Self::VimCommand)
     }
 
-    /// 是否输入一段文字（储藏说明、标签名、分支名）：输入条更宽。
+    /// 是否输入一段文字：输入条更宽。
     pub fn takes_text(&self) -> bool {
-        matches!(
-            self,
-            Self::Stash | Self::StashFiles(_) | Self::NewTag { .. } | Self::RenameBranch { .. }
-        )
+        false
     }
 }
 

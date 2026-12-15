@@ -1,6 +1,5 @@
-//! 链接地址、写作命令和语言服务器候选的补全列表：光标下方的卡片，文件行为图标、文件名和所在
-//! 目录（按目录补全时只有名字），命令行为名字和快捷键，候选行为名称和类型；下方放不下时显示在
-//! 光标上方。语言服务器候选的说明卡片见 `doc`。
+//! 链接地址和写作命令的补全列表：光标下方的卡片，文件行为图标、文件名和所在目录（按目录补全时
+//! 只有名字），命令行为名字和快捷键；下方放不下时显示在光标上方。
 
 use super::popup_menu::{
     GRID_CELL, GRID_GAP, GRID_PAD_X, GRID_PAD_Y, MARGIN, ROW_INSET, SEPARATOR, SEPARATOR_INSET,
@@ -11,8 +10,6 @@ use crate::app::preview::markdown::slash::QUICK_COUNT;
 use crate::app::preview::markdown::suggest::Hit;
 use crate::app::preview::markdown::suggest::SUGGEST_VISIBLE;
 use crate::app::{GRID_COLS, MenuIcon, POPUP_PAD, ScrollArea};
-
-mod doc;
 
 /// 列表的最小、最大宽度（逻辑像素）。
 const WIDTH: (f32, f32) = (240.0, 420.0);
@@ -37,8 +34,7 @@ const MIN_DETAIL: f32 = 24.0;
 
 /// 绘制补全列表（开着、有文件时），记下卡片和各行的位置。
 ///
-/// 语言服务器候选的一行为图标、名称、紧随名称的淡色补充和靠右的淡色类型；选中项有说明时，在
-/// 列表旁绘制说明卡片。
+/// 各行按名称和说明排列。
 pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
     let Some(caret) = app.ime.cursor else {
         return;
@@ -53,7 +49,6 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
     let list_offset = if quick { QUICK_COUNT } else { 0 };
     let list_len = n - list_offset;
     let headings = matches!(suggest.hits.first(), Some(Hit::Heading(..)));
-    let language = matches!(suggest.hits.first(), Some(Hit::LanguageServer(_)));
     let (size, small) = (app.fonts.ui, app.fonts.ui_small);
     let text_x = ROW_INSET + PAD + ICON + ICON_GAP;
     let widest = (suggest.hits.iter().skip(list_offset))
@@ -192,13 +187,6 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
                 let center = (column + ICON / 2.0, cy);
                 crate::icons::writing(frame, center, command.glyph(), dim, clip);
             }
-            // 候选类别使用大纲中同类符号的图标和颜色；选中的一行与文字同色。
-            Hit::LanguageServer(row) => {
-                let kind = crate::app::lsp::symbol_kind(row.kind);
-                let (glyph, color) = super::workspace::outline::symbol_look(p, kind);
-                let color = if i == selected { dim } else { color };
-                icons::symbol(frame, (column, cy - 7.5), glyph, color, clip);
-            }
             // 目录在选中的一行上与文字同色：目录的颜色与选中的底色相近。
             Hit::Entry(.., true) => {
                 let color = if i == selected { ink } else { p.folder };
@@ -226,9 +214,9 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
         let room = right - end - DIR_GAP;
         if !dir.is_empty() && room > MIN_DETAIL {
             let dir = ellipsize(frame, &dir, small, room);
-            // 候选的类型靠右对齐。
+            // 说明靠右对齐。
             let width = frame.measure(Font::ui(small), &dir);
-            let at = match commands || language {
+            let at = match commands {
                 true => right - width,
                 false => end + DIR_GAP,
             };
@@ -253,15 +241,12 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
     }
     app.hits.suggest = hits;
     app.hits.suggest_card = Some(card);
-    if language {
-        doc::draw_completion_doc(app, frame, card, caret);
-    }
     if let Some((btn, label)) = quick_tip {
         tooltip::draw_instant_tip(app, frame, btn, label);
     }
 }
 
-/// 返回一项在列表中的名称、紧随名称的补充和淡色的说明（文件的目录、标题的级别、候选的类型）。
+/// 返回一项在列表中的名称、紧随名称的补充和淡色的说明（文件的目录、标题的级别）。
 fn row_texts(hit: &Hit) -> (Cow<'_, str>, &str, Cow<'_, str>) {
     match hit {
         Hit::File(path, _) => match path.rsplit_once('/') {
@@ -270,11 +255,6 @@ fn row_texts(hit: &Hit) -> (Cow<'_, str>, &str, Cow<'_, str>) {
         },
         Hit::Entry(name, ..) => (name.as_str().into(), "", "".into()),
         Hit::Heading(level, text, _) => (text.as_str().into(), "", format!("H{level}").into()),
-        Hit::LanguageServer(row) => (
-            row.label.as_str().into(),
-            row.suffix.as_str(),
-            row.detail.as_str().into(),
-        ),
         Hit::Command(command) => (command.label().into(), "", "".into()),
     }
 }

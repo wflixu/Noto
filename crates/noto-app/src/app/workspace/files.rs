@@ -120,10 +120,6 @@ pub struct TabGhost {
     pub name: String,
     /// 画图标用的文件名。
     pub icon: String,
-    /// 是日志标签（画 Git 的图标）。
-    pub log: bool,
-    /// 是终端标签（画终端图标）。
-    pub terminal: bool,
     /// 关掉时是当前标签（凸起的底色跟着淡出）。
     pub active: bool,
     /// 内容淡出的时钟。
@@ -245,67 +241,19 @@ impl App {
         }
     }
 
-    /// `path` 是否目录。
-    ///
-    /// 本机的路径以磁盘为准。远端的路径不能在界面线程上查询，查询的结果一律是「不是目录」：类别
-    /// 取自文件树和已打开的文档（[`Self::known_folder`]），其中没有的才查询磁盘。
+    /// `path` 是否目录，以磁盘为准。
     pub(in crate::app) fn is_folder(&self, path: &Path) -> bool {
-        let known = noto_backend::is_remote(path)
-            .then(|| self.known_folder(path))
-            .flatten();
-        known.unwrap_or_else(|| noto_backend::fs::is_dir(path))
+        noto_backend::fs::is_dir(path)
     }
 
-    /// 不查询磁盘能确定时返回 `path` 是否目录：打开的目录、文件树上可见的行（合并显示的各级
-    /// 目录也算）和已打开的文档。
-    pub(in crate::app) fn known_folder(&self, path: &Path) -> Option<bool> {
-        if let Some(workspace) = &self.editor.workspace {
-            if path == workspace.root.as_path() {
-                return Some(true);
-            }
-            if let Some(row) = workspace.row_of(path) {
-                return Some(workspace.rows()[row].kind == noto_editor::EntryKind::Dir);
-            }
-        }
-        // 打开的文档都是文件。
-        let documents = &self.editor.documents;
-        let open = documents
-            .iter()
-            .any(|doc| doc.path.as_deref() == Some(path));
-        open.then_some(false)
-    }
-
-    /// `path` 是否可以当作文件打开。
-    ///
-    /// 本机的路径以磁盘为准。远端的路径在界面线程上查不到：文件树和已打开的文档知道的照实
-    /// 回答，其余按可以打开处理，文件不存在时由随后的读取在标签中报告，而不是把存在的文件当作
-    /// 不存在。
+    /// `path` 是否可以当作文件打开，以磁盘为准。
     pub(in crate::app) fn may_be_file(&self, path: &Path) -> bool {
-        if !noto_backend::is_remote(path) {
-            return noto_backend::fs::is_file(path);
-        }
-        self.known_folder(path).is_none_or(|folder| !folder)
+        noto_backend::fs::is_file(path)
     }
 
-    /// `path` 是否存在；远端的路径查不到时按存在处理，规则同 [`Self::may_be_file`]。
+    /// `path` 是否存在，以磁盘为准。
     pub(in crate::app) fn may_exist(&self, path: &Path) -> bool {
-        noto_backend::is_remote(path) || noto_backend::fs::exists(path)
-    }
-
-    /// 终端输出中的路径 `path` 是否可以作为跳转的目标；`numbered` 表示它带有行号。
-    ///
-    /// 远端的路径查不到时不能把每个像路径的词都当作文件：只认打开的目录之内、带行号的位置
-    /// （编译器的报错）。
-    pub(in crate::app) fn terminal_target(&self, path: &Path, numbered: bool) -> bool {
-        if !noto_backend::is_remote(path) {
-            return noto_backend::fs::exists(path);
-        }
-        let inside = || {
-            self.editor
-                .root()
-                .is_some_and(|root| path.starts_with(root))
-        };
-        self.known_folder(path).is_some() || numbered && inside()
+        noto_backend::fs::exists(path)
     }
 
     /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]），
@@ -386,7 +334,6 @@ impl App {
     /// `⌘P` 的文件表只更新 `from` 和 `to` 这两项；全局搜索结果重新搜索。
     pub(in crate::app) fn paths_moved(&mut self, from: &Path, to: &Path) {
         self.editor.moved(from, to);
-        self.lsp_documents_changed();
         let relocate = |path: &mut PathBuf| {
             if let Ok(rest) = path.strip_prefix(from) {
                 *path = if rest.as_os_str().is_empty() {
@@ -482,8 +429,7 @@ impl App {
 
     /// 当前标签的编辑区是否显示文本（不是图片、无法打开的文件或 SVG、Markdown 的预览）。
     pub(in crate::app) fn active_shows_text(&self) -> bool {
-        // 「未提交的更改」下面是一个空文档，显示的是各段的差异，不是它的文字。
-        self.editor.active().is_some_and(|d| d.shows_text()) && !self.combined_active()
+        self.editor.active().is_some_and(|d| d.shows_text())
     }
 
     /// 执行无法打开的文件在编辑区中的按钮操作 `action`。
@@ -491,15 +437,6 @@ impl App {
         let Some(index) = self.editor.active else {
             return;
         };
-        // 「更新日志」标签没有对应的文件：重新取回或在浏览器中查看。
-        if self.is_release_notes_tab(index) {
-            match action {
-                PlaceholderAction::Retry => self.reload_release_notes(),
-                PlaceholderAction::OpenInBrowser => self.open_release_notes_page(),
-                _ => {}
-            }
-            return;
-        }
         let Some(path) = self.editor.documents[index].path.clone() else {
             return;
         };
@@ -524,14 +461,8 @@ impl App {
     }
 
     /// 用本机的默认应用打开 `path`；失败时提示原因。
-    ///
-    /// 远端的文件在挂载到本机的目录之内时（配置项 `remote.localFolders`）打开本机上的那一份；
-    /// 没有挂载时说明无法打开。
     pub(in crate::app) fn open_with_default_app(&mut self, path: &Path) {
-        let Some(path) = self.local_copy(path, t!("workspace-remote-local-only")) else {
-            return;
-        };
-        if let Err(e) = system::open_with_default_app(&path) {
+        if let Err(e) = system::open_with_default_app(path) {
             self.notify(
                 NoticeKind::Error,
                 t!("workspace-open-default-app-failed", error = e.to_string()),
@@ -539,59 +470,9 @@ impl App {
         }
     }
 
-    /// 在外部终端中打开 `path`。
-    ///
-    /// 目录打开它自己，文件打开它所在的目录；`path` 为 `None`（没有选中项，也没有打开的文件）
-    /// 时打开工作区的目录，没有工作区时打开环境变量 `HOME` 指定的主目录（未设置时为 `/`）。
-    /// 终端程序由配置项 `terminal.external` 指定。基准测量和测试中不启动终端，只记录目录。
-    pub(in crate::app) fn open_in_terminal(&mut self, path: Option<&Path>) {
-        let dir = match path {
-            Some(path) => self.folder_of(path),
-            None => match self.editor.root() {
-                Some(root) => root.to_path_buf(),
-                None => std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from),
-            },
-        };
-        if self.open_in_builtin_terminal(&dir) {
-            return;
-        }
-        let remote = noto_backend::is_remote(&dir);
-        if self.frame.bench.silent() || cfg!(test) {
-            self.opened_terminal = Some(dir.clone());
-            if !remote {
-                return;
-            }
-        }
-        // 远端主机上的目录只能在内置终端中打开：本机的终端程序进不去。
-        if remote {
-            self.notify(NoticeKind::Warning, t!("workspace-remote-terminal"));
-            return;
-        }
-        if let Err(e) = system::open_terminal(&dir, self.config.external_terminal.as_deref()) {
-            let app = self.config.external_terminal.as_deref();
-            let app = app.unwrap_or(t!("workspace-terminal-app-fallback"));
-            self.notify(
-                NoticeKind::Error,
-                t!(
-                    "workspace-open-app-failed",
-                    app = app,
-                    error = e.to_string()
-                ),
-            );
-        }
-    }
-
-    /// 点击标签栏的「+」：编辑区有终端时在按钮下方弹出新建文件、新建终端的菜单，否则直接新建
-    /// 文件。
+    /// 点击标签栏的「+」：新建文件。
     pub(in crate::app) fn press_new_tab(&mut self) {
-        use crate::app::input::context_menu::{MenuButton, MenuTarget, menu_below};
-        let terminals = self.editor.documents.iter().any(|doc| doc.terminal);
-        if !(terminals && self.terminal_enabled()) {
-            return self.new_file();
-        }
-        let button = self.tabs.new_tab;
-        let (_, y) = menu_below(button);
-        self.open_button_menu(MenuButton::NewTab, MenuTarget::NewTab, (button.x, y));
+        self.new_file();
     }
 
     /// 在标签栏最右端的「⌄」下方弹出标签列表，菜单右端与按钮对齐；选择一项即切换到该标签。
@@ -610,8 +491,6 @@ impl App {
         if index >= self.editor.documents.len() {
             return;
         }
-        self.finish_terminal_rename(true);
-        self.leave_editor_terminal();
         let index = self.editor.bring(index);
 
         if self.editor.active != Some(index) {
@@ -621,7 +500,6 @@ impl App {
         self.load_active_in_background();
         self.make_room_for_editor();
         self.focus = Focus::Editor;
-        self.activate_editor_terminal();
         self.note_recent_file();
         self.relayout();
         self.auto_reveal_active();
@@ -767,7 +645,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 事件循环空闲时调用：焦点离开编辑区（例如切到终端）时保存当前文档；「停止输入后」时，有
+    /// 事件循环空闲时调用：焦点离开编辑区时保存当前文档；「停止输入后」时，有
     /// 修改的文档在最后一次修改 [`AUTO_SAVE_DELAY`] 之后保存。返回下一次需要调用的时刻。
     pub(in crate::app) fn auto_save_tick(&mut self, now: Instant) -> Option<Instant> {
         // 查找条和跳转条在编辑区之内，不算离开。
@@ -913,10 +791,10 @@ impl App {
         background: bool,
         as_is: bool,
     ) -> bool {
-        // 就地重命名尚未结束：文本中是临时修改，结束时撤回或由服务器的编辑替换。
+        // 临时修改尚未结束：文本此时不是最终内容。
         if self.editor.document(id).is_some_and(|d| d.in_provisional()) {
             if !quiet {
-                self.flash(t!("lsp-renaming"));
+                self.flash(t!("editor-readonly-previewing"));
             }
             return false;
         }
@@ -987,26 +865,10 @@ impl App {
         if let Some(defaults) = defaults {
             doc.tidy_for_save(to.as_deref(), quiet, defaults);
         }
-        // 远端主机上的文档总是由后台线程写出：界面线程不发出远端的请求。必须等写完的保存在此
-        // 等待后台完成。
-        let remote = doc.path.as_deref().is_some_and(noto_backend::is_remote);
-        // 远端的改名、移动或删除尚未完成：文档的路径可能即将改变，后台保存推迟到它完成之后。
-        if remote && background && to.is_none() && self.file_work_pending() {
-            if !self
-                .disk
-                .file_work
-                .deferred
-                .iter()
-                .any(|(known, _)| *known == id)
-            {
-                self.disk.file_work.deferred.push((id, quiet));
-            }
-            return true;
-        }
         let Some(doc) = self.editor.document_mut(id) else {
             return false;
         };
-        if (background || remote) && to.is_none() {
+        if background && to.is_none() {
             match doc.begin_save() {
                 Ok(Some(job)) => {
                     self.save_in_background(id, job, quiet);
@@ -1038,10 +900,7 @@ impl App {
                 if !quiet {
                     self.flash(t!("workspace-saved", name = name));
                 }
-                self.blame_saved(id);
                 self.latex_saved(id);
-                self.lsp_saved(id);
-                self.run_file_saved(id);
                 self.exclude_file_saved(id);
                 self.config_file_saved(id);
                 if saved_as {
@@ -1081,11 +940,7 @@ impl App {
 
     /// 返回活动本地文件的父目录，作为选择目录面板的初始位置。
     pub(in crate::app) fn search_folder_start(&self) -> Option<&Path> {
-        let path = self.editor.active()?.path.as_deref()?;
-        if noto_backend::is_remote(path) {
-            return None;
-        }
-        path.parent()
+        self.editor.active()?.path.as_deref()?.parent()
     }
 
     /// 弹出选择目录的面板，打开在文件中查找的范围；当前是本地文件时从其所在的目录开始。
@@ -1120,19 +975,16 @@ impl App {
                 (name, dir)
             }
             Pick::FolderOf(dir) => (String::new(), Some(dir.clone())),
-            Pick::KeyFile => (String::new(), crate::app::remote::key_dir()),
             Pick::SaveProject => self.project_save_place(),
             Pick::ExportSettings => (EXPORTED_SETTINGS.to_owned(), None),
             Pick::Open
             | Pick::OpenFolder
             | Pick::WslFolder(_)
-            | Pick::WorktreeFolder
             | Pick::AddFolder
             | Pick::BackgroundImage
             | Pick::OpenProject
             | Pick::ImportSettings
-            | Pick::ImportTheme
-            | Pick::Download(_) => (String::new(), None),
+            | Pick::ImportTheme => (String::new(), None),
         };
 
         #[cfg(target_os = "macos")]
@@ -1143,7 +995,7 @@ impl App {
                 return;
             };
             let panel = match &kind {
-                Pick::Open | Pick::BackgroundImage | Pick::KeyFile => Panel::Open {
+                Pick::Open | Pick::BackgroundImage => Panel::Open {
                     files: true,
                     dir: dir.as_deref(),
                     types: &[],
@@ -1161,9 +1013,7 @@ impl App {
                 Pick::OpenFolder
                 | Pick::FolderOf(_)
                 | Pick::WslFolder(_)
-                | Pick::WorktreeFolder
-                | Pick::AddFolder
-                | Pick::Download(_) => Panel::Open {
+                    | Pick::AddFolder => Panel::Open {
                     files: false,
                     dir: dir.as_deref(),
                     types: &[],
@@ -1221,33 +1071,16 @@ impl App {
                     };
                     (choose, title)
                 }
-                Pick::KeyFile => {
-                    let choose = Choose::Open {
-                        directory: false,
-                        dir: dir.as_deref(),
-                        types: None,
-                    };
-                    (choose, t!("workspace-remote-dialog-key-choose"))
-                }
                 Pick::OpenFolder
                 | Pick::FolderOf(_)
                 | Pick::WslFolder(_)
-                | Pick::WorktreeFolder
-                | Pick::AddFolder => {
+                    | Pick::AddFolder => {
                     let choose = Choose::Open {
                         directory: true,
                         dir: dir.as_deref(),
                         types: None,
                     };
                     (choose, t!("cmd-open-folder"))
-                }
-                Pick::Download(_) => {
-                    let choose = Choose::Open {
-                        directory: true,
-                        dir: None,
-                        types: None,
-                    };
-                    (choose, t!("menu-download"))
                 }
                 Pick::SaveAs(_) => (
                     Choose::Save {
@@ -1288,10 +1121,7 @@ impl App {
             let title = match &kind {
                 Pick::Open | Pick::BackgroundImage => t!("cmd-open-file"),
                 Pick::OpenProject => t!("cmd-open-project"),
-                Pick::KeyFile => t!("workspace-remote-dialog-key-choose"),
-                Pick::OpenFolder | Pick::FolderOf(_) | Pick::WorktreeFolder => {
-                    t!("cmd-open-folder")
-                }
+                Pick::OpenFolder | Pick::FolderOf(_) => t!("cmd-open-folder"),
                 Pick::AddFolder => t!("cmd-add-folder"),
                 Pick::WslFolder(_) => t!("cmd-open-wsl-folder"),
                 Pick::SaveAs(_) => t!("cmd-save-as"),
@@ -1299,7 +1129,6 @@ impl App {
                 Pick::ExportSettings => t!("cmd-export-settings"),
                 Pick::ImportTheme => t!("theme-import-file"),
                 Pick::ImportSettings => t!("cmd-import-settings"),
-                Pick::Download(_) => t!("menu-download"),
             };
             // 对话框的标题不带省略号；打开期间窗口不响应（`DialogOwner`）。
             let mut dialog = rfd::FileDialog::new().set_title(title.trim_end_matches('…'));
@@ -1335,16 +1164,13 @@ impl App {
                 let path = match &kind {
                     Pick::Open
                     | Pick::BackgroundImage
-                    | Pick::KeyFile
                     | Pick::OpenProject
                     | Pick::ImportTheme
                     | Pick::ImportSettings => dialog.pick_file(),
                     Pick::OpenFolder
                     | Pick::FolderOf(_)
                     | Pick::WslFolder(_)
-                    | Pick::WorktreeFolder
-                    | Pick::AddFolder
-                    | Pick::Download(_) => dialog.pick_folder(),
+                            | Pick::AddFolder => dialog.pick_folder(),
                     Pick::SaveAs(_) | Pick::SaveProject | Pick::ExportSettings => {
                         dialog.set_file_name(&name).save_file()
                     }
@@ -1390,11 +1216,8 @@ impl App {
             | Pick::OpenFolder
             | Pick::FolderOf(_)
             | Pick::WslFolder(_)
-            | Pick::WorktreeFolder
             | Pick::AddFolder
             | Pick::BackgroundImage
-            | Pick::KeyFile
-            | Pick::Download(_)
             | Pick::SaveProject
             | Pick::OpenProject
             | Pick::ExportSettings
@@ -1407,11 +1230,8 @@ impl App {
         match kind {
             Pick::Open => self.open_picked_file(&path),
             Pick::OpenFolder | Pick::FolderOf(_) | Pick::WslFolder(_) => self.open_path(&path),
-            Pick::WorktreeFolder => self.worktree_folder_picked(path),
             Pick::AddFolder => self.add_folder(&path),
             Pick::BackgroundImage => self.set_background_image(Some(path)),
-            Pick::KeyFile => self.key_file_picked(&path),
-            Pick::Download(paths) => self.download(paths, path),
             Pick::SaveProject => self.save_project_as(path),
             Pick::OpenProject => self.open_from_outside(&path),
             Pick::ExportSettings => self.export_settings(&path),
@@ -1435,17 +1255,8 @@ impl App {
     /// 文件树和 `⌘P` 的文件表已经保持最新；没有监视（启动监视失败）时，重读文件树，并让
     /// `⌘P` 的文件表在下次使用时于后台重新遍历。
     pub(in crate::app) fn check_disk(&mut self) {
-        self.check_remote();
         self.sync_documents(|_| true);
-        self.git_rediscover();
         self.restart_exited_watcher();
-        // `.git` 在监视范围内时分支、储藏的变化已由监视报告，只补查一次工作区状态；否则（打开的
-        // 是仓库中的子目录、工作树或子模块，或没有监视）连同分支、储藏一起重读。
-        if self.git_watched() {
-            self.git_refresh_status();
-        } else {
-            self.git_refresh();
-        }
         let live = self
             .disk
             .watcher

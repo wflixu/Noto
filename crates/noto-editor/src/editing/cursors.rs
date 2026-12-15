@@ -708,8 +708,7 @@ impl Document {
                 whole: &mut self.whole,
                 marks: &mut self.marks,
                 parked: &mut self.parked,
-                lsp: &mut self.lsp,
-                inlays: &mut self.inlays,
+                swatches: &mut self.swatches,
                 run: &mut self.run,
             });
             typing &= transaction.kind == EditKind::Typing;

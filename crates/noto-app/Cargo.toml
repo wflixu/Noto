@@ -18,11 +18,9 @@ cpui-render.workspace = true
 cpui-icons.workspace = true
 noto-editor.workspace = true
 noto-notes = { path = "../noto-notes" }
-noto-lsp.workspace = true
 noto-preview.workspace = true
 noto-typeset.workspace = true
 noto-vim.workspace = true
-noto-pty.workspace = true
 noto-i18n.workspace = true
 noto-version.workspace = true
 winit.workspace = true
@@ -45,8 +43,6 @@ objc2 = "0.6"
 # 打开、保存面板的完成回调是 Objective-C block。
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
-# 钥匙串中保存 Git 凭据（credentials/macos.rs）。2.x 与 arboard、winit 共用 core-foundation 0.9。
-security-framework = { version = "2.11", default-features = false }
 
 # 其他 Unix 平台：选择文件的面板通过 XDG 桌面门户（D-Bus），见 portal.rs。
 # Wayland 上凭激活令牌把已有窗口切到前台（xdg-activation，见 wayland.rs），接入 winit 的
@@ -90,7 +86,6 @@ windows-sys = { workspace = true, features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
-    "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_IO",
@@ -110,11 +105,8 @@ windows-sys = { workspace = true, features = [
 
 # 其他平台上读剪贴板中的图片：arboard 把图片解码成 RGBA 像素，再由 noto-editor 编码为 PNG。
 # macOS 上直接取系统剪贴板中的 PNG（TIFF 由系统转换），不开该项，不带进图片编解码库。
-# 应用内更新（以 AppImage 运行或由安装包安装时，见 updates.rs）：核对更新包的 Ed25519 签名（与
-# macOS 的 Sparkle 同一把密钥），读 appcast。网络请求交给系统的 curl、wget，不带 TLS 实现。
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 arboard = { workspace = true, features = ["image-data"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 noto-backend = { workspace = true, features = ["test-support"] }

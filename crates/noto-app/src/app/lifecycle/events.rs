@@ -161,19 +161,12 @@ impl ApplicationHandler<UserEvent> for App {
         let theme = theme.or_else(|| window.theme()).unwrap_or(Theme::Dark);
         self.palette = self.theme_palette(theme == Theme::Dark);
 
-        let [_, _, terminal] = font_specs(&self.config);
-
         // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
         // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
-        // 列表中的字体逐个检查，提示第一个不可用的；终端字体与编辑区字体相同时不重复提示。
+        // 列表中的字体逐个检查，提示第一个不可用的。
         let missing: Vec<String> = [
             ("editor.font", &self.config.editor_font, true),
             ("ui.font", &self.config.ui_font, true),
-            (
-                "terminal.font",
-                &self.config.terminal_font,
-                !terminal.is_empty(),
-            ),
             ("markdown.font", &self.config.markdown_font, true),
         ]
         .into_iter()
@@ -231,12 +224,9 @@ impl ApplicationHandler<UserEvent> for App {
             let _ = proxy.send_event(UserEvent::OfferMoveToApplications);
         }
         self.install_system_hooks();
-        // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、读取运行配置和恢复终端、
-        // 辅助栏、侧栏。
+        // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复辅助栏、侧栏。
         self.watch_folder();
         self.watch_extra_folders();
-        self.load_run_configs_for_window();
-        self.restore_terminal_for_window();
         self.restore_aux_for_window();
         self.restore_sidebar_for_window();
 
@@ -402,31 +392,11 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers_changed(modifiers.state());
-                let pressed = winit::keyboard::ModifiersKeyState::Pressed;
-                self.pointer.option_side = (
-                    modifiers.lalt_state() == pressed,
-                    modifiers.ralt_state() == pressed,
-                );
-                if self.terminal.primary.open
-                    || self.terminal.other.open
-                    || self.terminal_in_editor()
-                {
-                    self.update_terminal_link();
-                }
                 self.update_text_link();
-                // 按住主修饰键时行尾追溯标注变为链接。
-                if matches!(self.pointer.hover, Hover::InlineBlame(_)) {
-                    self.update_cursor_icon();
-                    self.request_redraw();
-                }
                 self.tab_switch_modifiers();
                 // 拖动文字时按下、松开复制键，指针在移动与复制之间切换。
                 if self.text_drop().is_some() {
                     self.update_cursor_icon();
-                }
-                // 按住 `⌥` 时分支选择器中的「拉取」变为「拉取并变基」，提交按钮变为「提交并推送」。
-                if (self.overlays.picker.open && self.picker_has_actions()) || self.commit_shown() {
-                    self.request_redraw();
                 }
                 // 拖动文件树项时按下、松开 `⌥` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
                 if self.tree_dragging().is_some() {
@@ -494,10 +464,9 @@ impl ApplicationHandler<UserEvent> for App {
 }
 
 impl App {
-    /// 按下的修饰键变为 `state`：按下新的修饰键时收起悬停卡片，指针在语言提示卡片上或其中有
-    /// 选区时保留。
+    /// 按下的修饰键变为 `state`：按下新的修饰键时收起悬停卡片。
     pub(in crate::app) fn modifiers_changed(&mut self, state: winit::keyboard::ModifiersState) {
-        if !state.difference(self.pointer.modifiers).is_empty() && !self.lsp_tip_held() {
+        if !state.difference(self.pointer.modifiers).is_empty() {
             self.dismiss_hover_card();
         }
         self.pointer.modifiers = state;
@@ -516,7 +485,6 @@ impl App {
         if focused {
             self.check_disk();
             self.reset_blink();
-            self.terminal_window_focused();
             // 其他 winc 窗口可能修改了最近列表，重新读取后开始页和项目菜单显示最新内容。
             self.reload_state();
         } else {
@@ -562,113 +530,33 @@ impl App {
             UserEvent::Searched => self.poll_global(),
             UserEvent::Definitions => {
                 self.poll_definitions();
-                self.poll_lsp_places();
             }
-            UserEvent::Lsp(wake) => self.poll_lsp(Some(wake)),
-            UserEvent::LspTask(task) => self.lsp_task(*task),
             UserEvent::FilesChanged => self.files_changed(),
-            UserEvent::GitQuestion => self.poll_git_questions(),
-            UserEvent::RemoteQuestion => self.poll_remote_questions(),
-            UserEvent::RemoteStage => self.remote_stage_changed(),
-            UserEvent::RemoteHealth => self.request_redraw(),
-            UserEvent::RemoteClosed(target) => self.remote_closed(&target),
-            UserEvent::PortForwarded(done) => self.port_forwarded(*done),
-            UserEvent::RemoteShells => {
-                self.relayout();
-                self.request_redraw();
-            }
-            UserEvent::ReleaseNotes(notes) => self.show_release_notes(notes),
-            done @ (UserEvent::GitStatus
-            | UserEvent::GitContent
-            | UserEvent::GitCombined
-            | UserEvent::GitCommit
-            | UserEvent::GitBase
-            | UserEvent::GitOperated
-            | UserEvent::RemoteConnected
-            | UserEvent::RemoteListed
-            | UserEvent::FolderListed
+            done @ (UserEvent::FolderListed
             | UserEvent::LinkFolderListed
             | UserEvent::WatcherStarted
             | UserEvent::FormatPlanned
             | UserEvent::ToolsPlanned
             | UserEvent::FileWorked
-            | UserEvent::GitMergeSides
-            | UserEvent::GitLog
-            | UserEvent::GitBlame
             | UserEvent::Latex
             | UserEvent::Reread
             | UserEvent::TreeScanned
-            | UserEvent::RunConfigsLoaded
-            | UserEvent::ProjectConfigRead
             | UserEvent::TabsPrepared
             | UserEvent::Saved
             | UserEvent::Loaded
-            | UserEvent::HexCopied
             | UserEvent::Counted
             | UserEvent::BackedUp
             | UserEvent::Replaced
-            | UserEvent::Wrapped
-            | UserEvent::Compared
-            | UserEvent::FilesCompared) => self.finished(done),
-            UserEvent::Rediffed => self.poll_rediffs(),
-            UserEvent::HexFetched => self.request_redraw(),
+            | UserEvent::Wrapped) => self.finished(done),
             UserEvent::Outline => self.poll_outline(),
-            UserEvent::GitRollback(paths, to) => self.git_rollback(paths, to),
-            UserEvent::GitDiscardChecked(paths) => self.git_discard_checked(paths),
-            UserEvent::GitSkip => {
-                self.run_branch_command(crate::app::input::context_menu::MenuCommand::GitSkip);
-            }
-            UserEvent::GitAbort => {
-                self.run_branch_command(crate::app::input::context_menu::MenuCommand::GitAbort);
-            }
-            UserEvent::GitSwitchBranch(branch, stash) => self.switch_branch(branch, stash),
-            UserEvent::GitForcePush => self.run_git_sync(true),
-            UserEvent::GitCommitTodo(ok) => self.todo_confirmed(ok),
-            UserEvent::GitPushConfirmed(intent, never) => self.push_confirmed(intent, never),
-            UserEvent::GitShowLog => self.git_show_log(),
-            UserEvent::GitOutput => self.refresh_git_output(),
-            UserEvent::GitProgress => self.clone_progressed(),
-            UserEvent::GitCommitStageAll(ok, never) => self.stage_all_confirmed(ok, never),
-            UserEvent::GitCommitAndPush(stages) => {
-                self.agree_stage_all(stages);
-                self.git_commit_and_push();
-            }
-            UserEvent::GitCommitAndSync(stages) => {
-                self.agree_stage_all(stages);
-                self.git_commit_and_sync();
-            }
-            UserEvent::GitUndoCommit => self.undo_last_commit(),
             UserEvent::ReplaceAllConfirmed(total) => self.replace_all_confirmed(total),
-            UserEvent::RunApproved(config) => self.approved_run(*config),
-            UserEvent::TerminalClose(id, whole) => self.confirmed_terminal_close(id, whole),
-            UserEvent::TerminalRestart(id) => self.confirmed_terminal_restart(id),
-            UserEvent::PythonEnvironment(venv, load) => {
-                self.answered_python_environment(venv, load)
-            }
             UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
-            UserEvent::TerminalShells(shells) => {
-                self.terminal.shells = shells;
-                self.request_redraw();
-            }
-            UserEvent::TerminalPaste(id, text) => self.confirmed_terminal_paste(id, text),
-            UserEvent::TerminalUploaded(id, result) => self.terminal_uploaded(id, result),
-            UserEvent::TerminalImageSaved(id, result) => self.terminal_image_saved(id, result),
-            UserEvent::TerminalQuit(ok) => match self.closing.confirming.take() {
-                Some(request) if ok => self.request_close(request),
-                Some(CloseRequest::Quit) => super::closing::quit_abandoned(),
-                _ => {}
-            },
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
             UserEvent::ClearRecent => self.clear_recent(),
             UserEvent::StateStored(request, state) => self.state_stored(request, *state),
             UserEvent::LatexRc(approved) => {
                 let (doc, dir, text) = *approved;
                 self.latex_rc_approved(doc, &dir, &text);
-            }
-            UserEvent::GitLogConfirmed(op) => self.run_log_confirmed(op),
-            UserEvent::GitRemoveWorktree(path, branch) => self.remove_worktree_now(&path, branch),
-            UserEvent::GitOpenWorktree(path, new, remember) => {
-                self.open_worktree_chosen(&path, new, remember);
             }
             UserEvent::FolderDropAsk(path, into) => self.ask_folder_drop(&path, into),
             UserEvent::FolderDropped(path, into, add, remember) => {
@@ -680,16 +568,12 @@ impl App {
             UserEvent::Overwrite(id, choice) => self.answer_overwrite(id, choice),
             UserEvent::FolderItem(path) => self.open_path(&path),
             // 提示框对应的窗口可能已经关闭：找不到目标窗口时不打开。
-            UserEvent::FocusFolder(path) => _ = self.focus_window_with(&path),
             // 应用层在将事件分发给窗口之前已处理。
             UserEvent::Launched(_, answer) => {
                 let _ = answer.send(false);
             }
             UserEvent::Opened(_)
             | UserEvent::NewWindow
-            | UserEvent::UpdateFound(_)
-            | UserEvent::UpdateTick
-            | UserEvent::UpdateState(_)
             | UserEvent::SystemThemeChanged(_)
             | UserEvent::WindowControlsChanged(_)
             | UserEvent::ThemesLoaded(..) => {}
@@ -701,10 +585,6 @@ impl App {
             UserEvent::Pasted(done, failure, copying) => {
                 self.copy_finished(&copying);
                 self.pasted_into_tree(done, failure);
-            }
-            UserEvent::Downloaded(outcome, copying) => {
-                let canceled = self.copy_finished(&copying);
-                self.downloaded(outcome, canceled);
             }
             UserEvent::PromptCopied(prompt) => self.prompt_copied(prompt),
             UserEvent::Copied(copies, failures, copying) => {
@@ -754,9 +634,6 @@ impl App {
                 }
             }
             UserEvent::InstallShellCommand => self.install_shell_command(),
-            UserEvent::OpenReleaseNotes => {
-                self.open_release_notes(crate::release_notes::Scope::All);
-            }
             // 编号为所弹出菜单中的序号，按记录的菜单查找对应的命令。
             UserEvent::MenuCommand(tag) => {
                 let command = self.overlays.context_menu.as_ref().and_then(|menu| {
@@ -775,16 +652,12 @@ impl App {
             UserEvent::Formatted => self.poll_formatting(),
             UserEvent::HttpDone => self.poll_http(),
             UserEvent::ToolChoice(answer) => self.answer_tool_choice(*answer),
-            UserEvent::GitTrust(root, fingerprint, trusted) => {
-                self.answer_git_trust(&root, fingerprint, trusted);
-            }
             UserEvent::FormatterReady => self.formatter_ready(),
             UserEvent::ToolsProbed => self.tools_probed(),
             UserEvent::StdinRead => self.poll_stdin(),
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
             UserEvent::ShowHex(id) => self.show_hex_now(id),
             UserEvent::ImageReady => self.poll_images(),
-            UserEvent::Terminal => self.poll_terminal(),
         }
     }
 
@@ -795,11 +668,7 @@ impl App {
     pub(crate) fn tick(&mut self) -> Option<Instant> {
         let now = Instant::now();
         // 启动时系统交来的文件和目录在首次空闲之前打开，之后才能确定窗口仍然为空。
-        if self.window.handle.is_some() {
-            self.open_startup_terminal();
-        }
         self.track_navigation();
-        self.check_lsp_rename();
 
         if self.status.until.is_some_and(|t| now >= t) {
             self.status.message = None;
@@ -809,22 +678,10 @@ impl App {
 
         let notice_due = self.notice_tick(now);
 
-        if self
-            .git
-            .commit
-            .committed
-            .as_ref()
-            .is_some_and(|(_, t)| now >= *t)
-        {
-            self.git.commit.committed = None;
-            self.request_redraw();
-        }
-
-        let committed = self.git.commit.committed.as_ref().map(|(_, t)| *t);
         let mut wake = [
             self.status.until,
             notice_due,
-            committed,
+            None,
             self.hint_tick(now),
             self.touch_tick(now),
         ]
@@ -832,10 +689,6 @@ impl App {
         .flatten()
         .min();
 
-        let resize = self.terminal_resize_tick(now);
-        earliest(&mut wake, resize);
-        let find = self.terminal_find_wake(now);
-        earliest(&mut wake, find);
         let mapping = self.vim_tick(now);
         earliest(&mut wake, mapping);
         let pdf_tools = self.pdf_tools_tick(now);
@@ -853,14 +706,9 @@ impl App {
             }
         }
         earliest(&mut wake, self.reading_tick(now));
-        earliest(&mut wake, self.terminal_settle_tick(now));
         earliest(&mut wake, self.auto_save_tick(now));
         let copying = self.copy_tick(now);
         earliest(&mut wake, copying);
-        if self.git_trust_due() {
-            self.check_git_trust();
-        }
-
         // 鼠标在标题指示条上停留满 `TOC_HOVER_DELAY`：展开标题列表。
         if let Some(since) = self.preview.markdown.toc_rest
             && !self.preview.markdown.toc_shown
@@ -887,7 +735,6 @@ impl App {
 
             if show {
                 self.overlays.tooltip.shown = true;
-                self.request_inline_blame_preview(now);
                 self.request_redraw();
             } else {
                 earliest(&mut wake, tooltip_at);
@@ -920,17 +767,12 @@ impl App {
         // 或离上次输入超过 `BLINK_STOP` 后光标保持亮起；Vim 的普通与可视模式块状光标同样闪烁。
         let typing = self.takes_text() || self.vim_caret().is_some();
 
-        // 焦点在终端时由程序的指定或 `terminal.cursorBlinking` 决定是否闪烁，其余位置由
-        // `editor.cursorBlinking` 决定。
-        let blinks = if self.focus == Focus::Terminal {
-            (self.terminal.tab()).is_none_or(|tab| self.terminal_cursor(tab.cursor).1)
-        } else {
-            self.config.cursor_blinking != Some(false)
-        };
+        // 由 `editor.cursorBlinking` 决定是否闪烁。
+        let blinks = self.config.cursor_blinking != Some(false);
         let blinking = blinks && now.duration_since(self.blink.epoch) < BLINK_STOP;
 
         if !self.window.focused {
-            // 窗口没有焦点时不显示光标（终端的光标改为绘制空心框），
+            // 窗口没有焦点时不显示光标，
             // 也不停留在失焦前所处的闪烁相位。
             if self.blink.visible {
                 self.blink.visible = false;
@@ -964,15 +806,7 @@ impl App {
 
         earliest(&mut wake, self.tab_drag_tick(now));
 
-        earliest(&mut wake, self.changes_tick(now));
-
-        earliest(&mut wake, self.git_status_tick(now));
-
         earliest(&mut wake, self.sync_outline(now));
-
-        earliest(&mut wake, self.blame_tick(now));
-
-        earliest(&mut wake, self.auto_fetch_tick(now));
 
         // 停止绘制后处理空闲的呈现缓冲（每块与窗口大小相同）：
         // 标记为可清除或释放，无需等到下一次绘制。
@@ -986,6 +820,8 @@ impl App {
             }
         }
 
+        earliest(&mut wake, self.changes_tick(now));
+
         earliest(&mut wake, self.scrollbar_tick(now));
 
         earliest(&mut wake, self.settings_scroll_tick(now));
@@ -994,9 +830,7 @@ impl App {
 
         earliest(&mut wake, self.format_progress_tick(now));
 
-        earliest(&mut wake, self.log_tick(now));
         earliest(&mut wake, self.definition_tick(now));
-        earliest(&mut wake, self.lsp_feature_tick(now));
 
         if let Some(at) = self.frame.next_frame {
             if now >= at {
@@ -1033,15 +867,13 @@ impl App {
         self.save_session();
     }
 
-    /// 退出前是否需要询问用户：开了关闭前确认，存在退出时不会写入备份的未保存文档
-    /// （[`App::kept_on_quit`]），或终端中有程序在运行（[`App::terminal_busy`]）。
+    /// 退出前是否需要询问用户：开了关闭前确认，或存在退出时不会写入备份的未保存文档
+    /// （[`App::kept_on_quit`]）。
     ///
     /// macOS 上为假时 `⌘Q`、注销和关机直接退出，退出前在 [`App::prepare_exit`] 中写入备份；为真时
     /// 取消本次退出，回到事件循环询问，注销和关机也随之中断。
     pub(crate) fn asks_before_quit(&self) -> bool {
-        self.config.confirm_close == Some(true)
-            || self.terminal_busy()
-            || !self.unsaved_on_quit().is_empty()
+        self.config.confirm_close == Some(true) || !self.unsaved_on_quit().is_empty()
     }
 
     /// 返回退出后会丢失的修改：有未保存的修改、退出时又不写入备份的各个文档，及其内容的

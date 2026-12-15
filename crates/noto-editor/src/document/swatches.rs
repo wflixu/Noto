@@ -1,14 +1,14 @@
 //! 颜色字面量之前的色块：十六进制颜色（`#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa`）和参数都是数字的
 //! `rgb()`、`rgba()`、`hsl()`、`hsla()`。
 //!
-//! 色块与内联提示一样占用虚拟宽度（见 `lsp::inlays`）。只扫描绘制的行，结果记在 [`SwatchScan`]
-//! 中；编辑后只重新扫描改动行及其下方的可见行。字面量前后不能紧接字母、数字或下划线。十六进制
-//! 颜色须位于字符串中或着色为数字，颜色函数不在注释中即可。
+//! 色块占用虚拟宽度。只扫描绘制的行，结果记在 [`SwatchScan`] 中；编辑后只重新扫描改动行及其
+//! 下方的可见行。字面量前后不能紧接字母、数字或下划线。十六进制颜色须位于字符串中或着色为
+//! 数字，颜色函数不在注释中即可。
 
 use std::ops::Range;
 
 use ropey::Rope;
-use noto_core::text::MAX_LINE_CHARS;
+use noto_core::text::{Gaps, MAX_LINE_CHARS};
 use noto_syntax::{Highlighter, Token, TokenKind};
 
 use super::Document;
@@ -19,8 +19,8 @@ pub const SWATCH_CELLS: usize = 2;
 
 /// 扫描的行的字节上限（字节）：更长的行不扫描。
 ///
-/// 等于内联提示的行长上限 [`MAX_LINE_CHARS`]：更长的行按窗口绘制，不显示虚拟宽度。字节数不小于
-/// 字符数，按字节判断不必逐字计数。
+/// 等于整行读取的上限 [`MAX_LINE_CHARS`]：更长的行按窗口绘制，不显示虚拟宽度。字节数不小于字符
+/// 数，按字节判断不必逐字计数。
 const LINE_LIMIT: usize = MAX_LINE_CHARS;
 
 /// 已扫描的行数超过可见行数的此倍数时，只保留可见行上下各一屏之内的结果（倍）。
@@ -58,7 +58,145 @@ pub(crate) struct SwatchScan {
     fresh: Vec<Swatch>,
 }
 
+/// 文档的颜色色块及按行的索引，随修改移动。
+///
+/// 排序后按行查询虚拟宽度和色块；修改后索引待重建（`stale`），此时绘制不读取过时的索引。
+#[derive(Debug, Default)]
+pub(crate) struct Swatches {
+    /// 按位置排列的颜色色块。
+    swatches: Vec<Swatch>,
+    /// 各色块所在的（行号，行内列），与 `swatches` 按相同顺序排列。
+    spots: Vec<(usize, usize)>,
+    /// 各色块所在的行号，与 `gaps` 按相同顺序排列。
+    lines: Vec<usize>,
+    /// 各处的（行内列，显示列数），按行号和列排列。
+    gaps: Vec<(usize, usize)>,
+    /// 修改之后索引是否尚未重建：此时按没有色块处理，查询不读取过时的索引。
+    stale: bool,
+}
+
+impl Swatches {
+    /// 是否没有色块。
+    pub fn is_empty(&self) -> bool {
+        self.swatches.is_empty()
+    }
+
+    /// 按一处修改（在 `start` 处删去 `removed` 个字符、插入文字 `inserted`）移动色块，并记下
+    /// 索引待重建。一批修改结束后由调用方重建一次（[`Swatches::reindex`]）。
+    pub fn edit(&mut self, start: usize, removed: usize, inserted: &str) {
+        if self.swatches.is_empty() {
+            return;
+        }
+        let (end, inserted) = (start + removed, inserted.chars().count());
+        self.swatches.retain(|s| s.at < start || s.at >= end);
+        for swatch in self.swatches.iter_mut().filter(|s| s.at >= end) {
+            swatch.at = swatch.at - removed + inserted;
+        }
+        self.stale = true;
+    }
+
+    /// 修改之后索引是否尚未重建。
+    pub fn stale(&self) -> bool {
+        self.stale
+    }
+
+    /// 按当前文本 `text` 重新计算各色块所在的行和列，以及各行合并后的虚拟宽度。位置超出文本的
+    /// 色块移除。
+    pub fn reindex(&mut self, text: &Rope) {
+        self.stale = false;
+        let end = text.len_chars();
+        self.swatches.retain(|swatch| swatch.at < end);
+        let spot = |at: usize| {
+            let line = text.char_to_line(at);
+            (line, at - text.line_to_char(line))
+        };
+        self.spots.clear();
+        self.spots
+            .extend(self.swatches.iter().map(|swatch| spot(swatch.at)));
+        self.lines.clear();
+        self.gaps.clear();
+        for &(line, col) in &self.spots {
+            match (self.lines.last(), self.gaps.last_mut()) {
+                (Some(&last), Some(gap)) if last == line && gap.0 == col => gap.1 += SWATCH_CELLS,
+                _ => {
+                    self.lines.push(line);
+                    self.gaps.push((col, SWATCH_CELLS));
+                }
+            }
+        }
+    }
+
+    /// 以 `fresh` 替换全部色块（按位置排列），按 `text` 重建索引。`fresh` 换为原来的色块。
+    pub fn swap_swatches(&mut self, text: &Rope, fresh: &mut Vec<Swatch>) {
+        std::mem::swap(&mut self.swatches, fresh);
+        self.reindex(text);
+    }
+
+    /// 按位置排列的全部色块。
+    pub fn swatches(&self) -> &[Swatch] {
+        &self.swatches
+    }
+
+    /// 按位置依次返回第 `lines` 行范围内的色块及其（行号，行内列）。索引待重建时没有。
+    pub fn swatches_within(
+        &self,
+        lines: Range<usize>,
+    ) -> impl Iterator<Item = (&Swatch, (usize, usize))> {
+        let spots = if self.stale {
+            &[][..]
+        } else {
+            &self.spots[..]
+        };
+        let from = spots.partition_point(|&(l, _)| l < lines.start);
+        let to = spots.partition_point(|&(l, _)| l < lines.end);
+        self.swatches[from..to]
+            .iter()
+            .zip(spots[from..to].iter().copied())
+    }
+
+    /// 返回第 `line` 行的虚拟宽度；索引待重建时没有。
+    pub fn gaps(&self, line: usize) -> Gaps<'_> {
+        if self.stale {
+            return Gaps::NONE;
+        }
+        let from = self.lines.partition_point(|&l| l < line);
+        let to = self.lines.partition_point(|&l| l <= line);
+        Gaps(&self.gaps[from..to])
+    }
+
+    /// 返回有色块的行范围；没有色块时为 `None`。
+    pub fn lines(&self, text: &Rope) -> Option<Range<usize>> {
+        let line = |at: usize| text.char_to_line(at.min(text.len_chars()));
+        let first = self.swatches.first().map(|s| s.at)?;
+        let last = self.swatches.last().map(|s| s.at)?;
+        Some(line(first)..line(last) + 1)
+    }
+}
+
 impl Document {
+    /// 返回第 `line` 行颜色色块占用的虚拟宽度。
+    pub fn swatch_gaps(&self, line: usize) -> Gaps<'_> {
+        self.swatches.gaps(line)
+    }
+
+    /// 返回颜色色块的变化计数：每变化一次加 1。
+    pub fn swatch_epoch(&self) -> u64 {
+        self.swatch_epoch
+    }
+
+    /// 颜色色块有变化：重新断开 `lines` 范围内的行，缓存的行宽随版本号之外的显示变化失效。
+    pub(super) fn swatches_changed(&mut self, lines: Range<usize>) {
+        let swatches = Some(&self.swatches);
+        let last = lines.end.saturating_sub(1).max(lines.start);
+        (self.parked).edit_wraps(
+            &self.text,
+            (lines.start, last, last),
+            (&self.whole, swatches),
+        );
+        (self.folds).rewrap_lines(&self.text, lines, &self.whole, swatches);
+        self.swatch_epoch += 1;
+    }
+
     /// 按可见的各段行 `visible`（行号范围，升序）更新颜色色块，返回色块是否有变化：有变化时各行
     /// 的断行可能改变，调用方应按新的断行重新确定可见的行。
     ///
@@ -95,8 +233,8 @@ impl Document {
         let Some(rope) = self.text.rope() else {
             return self.clear_swatches();
         };
-        if self.inlays.stale() {
-            self.inlays.reindex(rope);
+        if self.swatches.stale() {
+            self.swatches.reindex(rope);
         }
         let scan = &mut self.swatch_scan;
         let kept = &mut scan.lines;
@@ -120,7 +258,7 @@ impl Document {
 
         let mut fresh = std::mem::take(&mut scan.fresh);
         fresh.clear();
-        let old = self.inlays.swatches_within(0..usize::MAX);
+        let old = self.swatches.swatches_within(0..usize::MAX);
         let held = old.filter(|(_, (line, _))| kept.iter().any(|r| r.contains(line)));
         fresh.extend(held.map(|(swatch, _)| *swatch));
         let count = rope.len_lines();
@@ -143,11 +281,11 @@ impl Document {
         fresh.sort_unstable_by_key(|swatch| swatch.at);
         (scan.revision, scan.language) = (self.revision, Some(language));
 
-        let old = self.inlays.swatches();
+        let old = self.swatches.swatches();
         let changed = changed_lines(rope, old, &fresh);
         if let Some(lines) = changed.clone() {
-            self.inlays.swap_swatches(rope, &mut fresh);
-            self.inlays_changed(lines);
+            self.swatches.swap_swatches(rope, &mut fresh);
+            self.swatches_changed(lines);
         }
         fresh.clear();
         self.swatch_scan.fresh = fresh;
@@ -156,7 +294,7 @@ impl Document {
 
     /// 按位置依次返回第 `line` 行的色块：（行内列，红、绿、蓝分量与不透明度）。
     pub fn swatches_on(&self, line: usize) -> impl Iterator<Item = (usize, [u8; 4])> {
-        let within = self.inlays.swatches_within(line..line + 1);
+        let within = self.swatches.swatches_within(line..line + 1);
         within.map(|(swatch, (_, col))| (col, swatch.color))
     }
 
@@ -164,8 +302,8 @@ impl Document {
     fn clear_swatches(&mut self) -> bool {
         self.swatch_scan = SwatchScan::default();
         let (Some(first), Some(last)) = (
-            self.inlays.swatches().first(),
-            self.inlays.swatches().last(),
+            self.swatches.swatches().first(),
+            self.swatches.swatches().last(),
         ) else {
             return false;
         };
@@ -174,8 +312,8 @@ impl Document {
         };
         let line = |at: usize| rope.char_to_line(at.min(rope.len_chars()));
         let lines = line(first.at)..line(last.at) + 1;
-        self.inlays.swap_swatches(rope, &mut Vec::new());
-        self.inlays_changed(lines);
+        self.swatches.swap_swatches(rope, &mut Vec::new());
+        self.swatches_changed(lines);
         true
     }
 }

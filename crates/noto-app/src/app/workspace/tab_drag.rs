@@ -141,11 +141,7 @@ impl App {
         if outside {
             let docs = self.dragged_block(drag);
             self.tabs.save_into = self.tab_save_dir_at(&docs, (x, y));
-            self.reveal_terminal_drag_panel(&docs);
-            let copy = self.pointer.modifiers.alt_key()
-                && docs
-                    .iter()
-                    .any(|id| self.editor.document(*id).is_some_and(|doc| !doc.terminal));
+            let copy = self.pointer.modifiers.alt_key();
             self.panes.drop = self.tab_drop_at(&docs, (x, y), copy);
         } else {
             self.reorder_dragged_tab();
@@ -183,7 +179,7 @@ impl App {
             return None;
         };
         let doc = self.editor.document(*id)?;
-        let untitled = doc.path.is_none() && doc.title.is_none() && !doc.terminal;
+        let untitled = doc.path.is_none() && doc.title.is_none();
         let files = self.panels.sidebar.view == SidebarView::Files;
         let tree = files && self.layout.sidebar.right() > 0.0;
         (untitled && tree && !self.reading_stdin(*id))
@@ -196,7 +192,6 @@ impl App {
         self.panes.drop = None;
         self.tabs.save_into = None;
         self.tabs.drag = None;
-        self.finish_terminal_drag_panel();
         self.request_redraw();
     }
 
@@ -218,27 +213,15 @@ impl App {
         if drag.outside {
             // 松开前才按下或放开 `⌥` 时，放置目标按松开时的重新计算。
             let docs = self.dragged_block(drag);
-            let copy = self.pointer.modifiers.alt_key()
-                && docs
-                    .iter()
-                    .any(|id| self.editor.document(*id).is_some_and(|doc| !doc.terminal));
+            let copy = self.pointer.modifiers.alt_key();
             self.panes.drop = None;
             self.tabs.save_into = None;
             if let Some(dir) = self.tab_save_dir_at(&docs, self.pointer.mouse) {
                 self.start_save_entry(drag.id, dir);
-            } else if let Some((mut drop, _)) = self.editor_terminal_panel_drop(&docs) {
-                for document in docs {
-                    self.move_editor_terminal_tab_to_panel(document, drop);
-                    drop = crate::app::terminal::groups::GroupDrop::Into {
-                        group: self.terminal.group_at,
-                        at: None,
-                    };
-                }
             } else if let Some((drop, _)) = self.tab_drop_at(&docs, self.pointer.mouse, copy) {
                 self.drop_tabs(&docs, drag.id, drop, copy);
             }
-            self.finish_terminal_drag_panel();
-            self.request_redraw();
+                self.request_redraw();
             return;
         }
         if let Some(index) = self.tab_index(drag.id) {
@@ -459,22 +442,12 @@ impl App {
         let slot =
             |widths: &[f32], i: usize| -> f32 { widths[..i].iter().map(|w| w + TAB_GAP).sum() };
         let name = doc.name().into_owned();
-        let icon = doc
-            .diff
-            .as_deref()
-            .and_then(|v| v.disk_path())
-            .and_then(|p| p.file_name())
-            .map_or_else(
-                || name.split(" · ").next().unwrap_or(&name).to_owned(),
-                |n| n.to_string_lossy().into_owned(),
-            );
+        let icon = name.split(" · ").next().unwrap_or(&name).to_owned();
         self.tabs.closing.push(TabGhost {
             left: slot(&widths, index),
             width: widths[index],
             name,
             icon,
-            log: doc.log.is_some(),
-            terminal: doc.terminal,
             active: self.editor.active == Some(index),
             fade,
             clock,

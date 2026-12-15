@@ -115,7 +115,7 @@ fn draw_broken_links(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 /// 排版结果和光标位置写回 `app.preview.markdown`，可点击范围记入 `app.hits`；
 /// 需要读取的图片记进请求，下一帧再画。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    // 终端最大化后编辑区零宽、零高：不按 1 像素宽重排全文，也不接收鼠标。
+    // 辅助栏最大化后编辑区零宽、零高：不按 1 像素宽重排全文，也不接收鼠标。
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
@@ -282,8 +282,6 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     } else {
         (f32::NAN, f32::NAN)
     };
-    // 代码块的运行按钮把命令送到终端：终端模块关着时不出。
-    let runnable = app.terminal_enabled();
     // 分栏时编辑区光标在预览上的位置。
     let mirrored = (area != app.layout.editor)
         .then(|| app.markdown_caret_source())
@@ -634,7 +632,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                         rect,
                         text,
                         diagram,
-                        command,
+                        command: _,
                     } => {
                         let r = at(rect);
                         app.hits.markdown_codes.push(r);
@@ -656,15 +654,6 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                                     .markdown_links
                                     .push((expand, EXPAND.to_owned(), None));
                                 app.hits.markdown_expand = Some(text.clone());
-                            }
-                            // shell 等命令的复制按钮左侧另有「在终端中运行」按钮。
-                            if *command && runnable {
-                                let run = Rect {
-                                    x: button.x - button.w - 4.0,
-                                    ..button
-                                };
-                                code_button(frame, p, run, area, icons::play);
-                                app.hits.markdown_links.push((run, RUN.to_owned(), None));
                             }
                         }
                     }
@@ -771,7 +760,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     });
     md.layout = Some(laid);
     md.motion = motion;
-    // 与源代码的光标相同，只在编辑区持有焦点时绘制；焦点在终端、查找条等处时不显示，
+    // 与源代码的光标相同，只在编辑区持有焦点时绘制；焦点在查找条等处时不显示，
     // 也不占用输入法候选窗的位置。
     if let Some((source, (x, y, h), shape)) = live_point.filter(|_| app.focus == Focus::Editor) {
         let target = Rect::new(left + x, area.y - scroll + y, 2.0, h);

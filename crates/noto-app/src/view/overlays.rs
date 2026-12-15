@@ -45,24 +45,6 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
                     t!("hex-goto-total", size = size),
                 )
             }
-            crate::app::PromptKind::Stash | crate::app::PromptKind::StashFiles(_) => (
-                t!("workspace-stash-title"),
-                t!("workspace-stash-placeholder"),
-                t!("workspace-stash-hint").to_owned(),
-            ),
-            crate::app::PromptKind::RenameBranch { .. } => (
-                t!("workspace-rename-branch-title"),
-                t!("workspace-rename-branch-placeholder"),
-                t!("workspace-rename-branch-hint").to_owned(),
-            ),
-            crate::app::PromptKind::NewTag { at } => (
-                t!("workspace-tag-title"),
-                t!("workspace-tag-placeholder"),
-                t!(
-                    "workspace-tag-hint",
-                    commit = crate::app::git::log::short(at)
-                ),
-            ),
             // Vim 模式的命令行与查找画在状态栏所在的一行，不经此处。
             crate::app::PromptKind::VimSearch { .. } | crate::app::PromptKind::VimCommand => {
                 ("", "", String::new())
@@ -118,10 +100,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 绘制选择面板的卡片和结果列表，见 [`draw_picker`]。
 fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
-    if app.picker_is_git() {
-        super::git::picker::draw(app, frame);
-        return;
-    }
     let rect = app.layout.picker;
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
@@ -159,17 +137,11 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
                 "workspace-picker-recent-files",
                 count = app_mut.overlays.picker.hits.len()
             )
-        } else if app_mut.overlays.picker.remote.is_some() {
-            // 目录阶段在右端显示正在浏览的主机。
-            app_mut.remote_picker_host().unwrap_or_default().to_owned()
         } else if app_mut.overlays.picker.vim_list.is_some() {
             String::new()
         } else if app_mut.overlays.picker.languages {
             let count = noto_syntax::languages().len();
             t!("workspace-picker-languages", count = count)
-        } else if let Some(list) = &app_mut.overlays.picker.python {
-            let count = list.found.len();
-            t!("terminal-python-count", count = count)
         } else if app_mut.overlays.picker.notices {
             let count = app_mut.notices.history().len();
             t!("workspace-picker-notices", count = count)
@@ -214,15 +186,8 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         t!("workspace-picker-recent-files-placeholder")
     } else if app.overlays.picker.languages {
         t!("workspace-picker-languages-placeholder")
-    } else if app.overlays.picker.python.is_some() {
-        t!("terminal-python-placeholder")
     } else if app.overlays.picker.notices {
         t!("workspace-picker-notices-placeholder")
-    } else if app.overlays.picker.remote.is_some() {
-        match app.remote_picker_host() {
-            Some(_) => t!("workspace-picker-remote-folders-placeholder"),
-            None => t!("workspace-picker-remote-hosts-placeholder"),
-        }
     } else if let Some(list) = &app.overlays.picker.vim_list {
         match list.kind {
             noto_vim::Listing::Registers => t!("workspace-picker-vim-registers"),
@@ -261,20 +226,12 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         app.hits.picker_parts = draw_folder_rows(app, frame, &parts);
         return;
     }
-    if app.overlays.picker.remote.is_some() {
-        app.hits.picker_parts = draw_remote_rows(app, frame, &parts);
-        return;
-    }
     if app.overlays.picker.vim_list.is_some() {
         draw_vim_rows(app, frame, &parts);
         return;
     }
     if app.overlays.picker.languages {
         draw_language_rows(app, frame, &parts);
-        return;
-    }
-    if app.overlays.picker.python.is_some() {
-        draw_python_rows(app, frame, &parts);
         return;
     }
     if app.overlays.picker.notices {
@@ -403,110 +360,6 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
             }
         }
     }
-}
-
-/// 绘制连接远端主机的选择面板：图标、名字，其后是淡色的说明；各行之后（没有行时在第一行的
-/// 位置）是正在读取、读取失败或没有匹配项的说明。
-///
-/// 返回各行行尾「✕」的矩形。
-fn draw_remote_rows(
-    app: &App,
-    frame: &mut Frame<'_>,
-    parts: &PickerParts,
-) -> Vec<(Rect, PickerPart)> {
-    use crate::app::remote::picker::RowIcon;
-
-    let p = &*app.palette;
-    let list = parts.list;
-    let mut hits = Vec::new();
-    let Some(rows) = app.overlays.picker.remote.as_ref().map(|shown| &shown.rows) else {
-        return hits;
-    };
-    let scroll = drawn_scroll(app.overlays.picker.scroll);
-    let count = app.overlays.picker.hits.len();
-    for i in parts.visible(scroll, count) {
-        let Some(item) = rows.get(app.overlays.picker.hits[i]) else {
-            continue;
-        };
-        let row = parts.row(i, scroll);
-        let clip = row.intersect(list);
-        let forget = PickerPart::ForgetRemote(i);
-        let selected = i == app.overlays.picker.selected;
-        draw_pick_row(app, frame, row, i, clip);
-        if !selected && app.pointer.hover == Hover::PickerPart(forget) {
-            frame.rect_clipped(row.inset(6.0, 1.0), RADIUS_ROW, p.hover, clip);
-        }
-        let cy = icon_center_y(app, row, app.fonts.ui);
-        // 各种图标的中心与文件图标的中心对齐。
-        let middle = row.x + PICKER_ICON_X + icons::FILE_WIDTH / 2.0;
-        match item.icon {
-            RowIcon::Host => icons::server(frame, (middle, cy), p.text_muted, clip),
-            RowIcon::Config => icons::gear(frame, (middle, cy), p.text_muted, clip),
-            RowIcon::Project => {
-                draw_file_icon(frame, p, (row.x + PICKER_ICON_X, cy), &item.title, clip);
-            }
-            RowIcon::Folder | RowIcon::Open => {
-                let x = middle - icons::FOLDER_WIDTH / 2.0;
-                let open = item.icon == RowIcon::Open;
-                icons::folder(frame, (x, cy - 6.0), open, p.folder, clip);
-            }
-        }
-        let x = ui_text(
-            frame,
-            app,
-            row.x + PICKER_TEXT_X,
-            row,
-            &item.title,
-            p.text,
-            clip,
-        );
-        // 可以移除的行在行尾有「✕」，只在选中或悬停时显示，位置同最近目录面板中的一样。
-        let mut right = row.right() - 14.0;
-        if item.removable {
-            let close = Rect::new(
-                row.right() - 8.0 - BUTTON_SMALL,
-                row.y + 2.0,
-                BUTTON_SMALL,
-                row.h - 4.0,
-            );
-            let hovered = matches!(app.pointer.hover,
-                Hover::PickerRow(r) | Hover::PickerPart(PickerPart::ForgetRemote(r)) if r == i);
-            if selected || hovered {
-                let over = app.pointer.hover == Hover::PickerPart(forget);
-                draw_button(frame, p, close, clip, over, false);
-                icons::close(frame, center(close), 6.5, p.text_muted, clip);
-                hits.push((close, forget));
-            }
-            right = close.x - 8.0;
-        }
-        // 选中的一行在右端提示可用的按键，说明文字让出相应的位置。
-        if let Some(hint) = item.hint.filter(|_| selected) {
-            right -= frame.measure(Font::ui(app.fonts.ui_small), hint);
-            ui_text_small(frame, app, right, row, hint, p.text_dim, clip);
-            right -= 12.0;
-        }
-        let room = (right - x - 12.0).max(0.0);
-        if room > 20.0 && !item.detail.is_empty() {
-            let text = ellipsize(frame, &item.detail, app.fonts.ui_small, room);
-            ui_text_small(frame, app, x + 12.0, row, &text, p.text_dim, clip);
-        }
-    }
-    if let Some(message) = app.remote_picker_message() {
-        let y = list.y + count as f32 * PICKER_ROW - scroll;
-        let row = Rect::new(list.x, y, list.w, PICKER_ROW);
-        if row.intersect(list).h > 0.0 {
-            ui_text(
-                frame,
-                app,
-                list.x + PICKER_TEXT_X,
-                row,
-                &message,
-                p.text_dim,
-                list,
-            );
-        }
-    }
-    hits
 }
 
 /// 绘制 Vim 模式的寄存器、标记或文档的列表：名字，其后是淡色的内容预览。
@@ -673,68 +526,6 @@ fn draw_language_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
         let at = (row.x + PICKER_TEXT_X, row);
         let clip = Rect::new(clip.x, clip.y, (right - clip.x).max(0.0), clip.h);
         marked_label(frame, app, app.fonts.ui, at, title, &marked, p.text, clip);
-    }
-}
-
-/// 绘制 Python 解释器：每行开头是 Python 的图标（「自动选择」没有），名字中命中查询的字标出，
-/// 右侧淡色写出路径，当前的选择后面打勾。路径过长时从中间截短，最多占行宽的一半。
-fn draw_python_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    use crate::app::terminal::python::picker::PythonRow;
-    let p = &*app.palette;
-    let list = parts.list;
-    let Some(python) = app.overlays.picker.python.as_ref() else {
-        return;
-    };
-    if app.overlays.picker.hits.is_empty() {
-        let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
-        let message = t!("terminal-python-none");
-        ui_text(
-            frame,
-            app,
-            list.x + PICKER_TEXT_X,
-            row,
-            message,
-            p.text_dim,
-            list,
-        );
-        return;
-    }
-    let chosen = app.chosen_python();
-    let language = noto_syntax::languages().iter().find(|l| l.id == "python");
-    let scroll = drawn_scroll(app.overlays.picker.scroll);
-    for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
-        let Some(item) = python.row(app.overlays.picker.hits[i]) else {
-            continue;
-        };
-        let row = parts.row(i, scroll);
-        let clip = row.intersect(list);
-        draw_pick_row(app, frame, row, i, clip);
-        let cy = icon_center_y(app, row, app.fonts.ui);
-        let current = match item {
-            PythonRow::Auto => chosen.is_none(),
-            PythonRow::Interpreter(found) => chosen.as_ref() == Some(&found.python),
-        };
-        if let (PythonRow::Interpreter(_), Some(language)) = (item, language) {
-            let (glyph, color) = p.language_icon(language);
-            icons::file(frame, (row.x + PICKER_ICON_X, cy - 7.5), glyph, color, clip);
-        }
-        let mut right = row.right() - 14.0;
-        if current {
-            right -= 9.0;
-            icons::check(frame, (right + 4.5, cy), 9.0, p.accent, clip);
-            right -= 12.0;
-        }
-        let detail = python.detail(item);
-        let size = app.fonts.ui_small;
-        let detail = crate::view::ellipsize(frame, &detail, size, row.w / 2.0);
-        right -= frame.measure(Font::ui(size), &detail);
-        ui_text_small(frame, app, right, row, &detail, p.text_dim, clip);
-        right -= 16.0;
-        let title = python.title(item);
-        let marked = app.python_matched(i);
-        let at = (row.x + PICKER_TEXT_X, row);
-        let clip = Rect::new(clip.x, clip.y, (right - clip.x).max(0.0), clip.h);
-        marked_label(frame, app, app.fonts.ui, at, &title, &marked, p.text, clip);
     }
 }
 
@@ -935,14 +726,7 @@ fn draw_folder_rows(
         let x = row.x + PICKER_ICON_X + (icons::FILE_WIDTH - icons::FOLDER_WIDTH) / 2.0;
         let name = match entry {
             Recent::Folder(folder) => {
-                if crate::app::recent_host(folder).is_some() {
-                    icons::server(
-                        frame,
-                        (x + icons::FOLDER_WIDTH / 2.0, cy),
-                        p.text_muted,
-                        clip,
-                    );
-                } else if app.recent_group(folder).is_some() {
+                if app.recent_group(folder).is_some() {
                     icons::folders(frame, (x, cy - 6.0), p.folder, clip);
                 } else {
                     icons::folder(frame, (x, cy - 6.0), false, p.folder, clip);
@@ -1019,13 +803,12 @@ const NOTICE_SLIDE: f32 = 6.0;
 /// 提示条的高度（逻辑像素）。
 const NOTICE_H: f32 = 36.0;
 
-/// 绘制右上角的提示栈：较新的提示在上，排在冲突卡片、合并冲突卡片下方；返回正在显示的各条
-/// 提示的位置。
+/// 绘制右上角的提示栈：较新的提示在上，排在冲突卡片下方；返回正在显示的各条提示的位置。
 ///
 /// 提示出现时从上方滑入并淡入；收起时原地淡出，所占的高度随之收拢，下方的提示上移。
 pub(super) fn draw_notice_stack(app: &App, frame: &mut Frame<'_>) -> Vec<NoticeHit> {
     let disk = app.hits.conflict_card.as_ref().map(|(card, _)| *card);
-    let mut top = match app.hits.merge_card.or(disk) {
+    let mut top = match disk {
         Some(card) => card.bottom(),
         None => app.overlay_top(),
     } + NOTICE_MARGIN;

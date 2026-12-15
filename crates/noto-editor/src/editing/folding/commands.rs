@@ -25,19 +25,12 @@ impl Document {
             .min(self.text.line_count().saturating_sub(1))
     }
 
-    /// 返回文档的显示行数；差异标签是对齐以后的行数，日志标签是提交数。
+    /// 返回文档的显示行数。
     pub fn row_count(&self) -> usize {
-        if let Some(view) = &self.log {
-            return view.row_count();
-        }
         if let Some(view) = &self.hex {
             return view.rows();
         }
-        match &self.diff {
-            // 末尾删掉一大段时左侧比右侧长，滚动范围取较长的一侧（见 `DiffView::scroll_rows`）。
-            Some(view) => view.scroll_rows().max(1),
-            None => self.folds.row_count(self.text.line_count()),
-        }
+        self.folds.row_count(self.text.line_count())
     }
 
     /// 返回整个文件可折叠的块，按（版本号、Tab 宽度）缓存，连续执行多次折叠命令时不必重算；
@@ -256,8 +249,8 @@ impl Document {
     /// 否则日志每追加一行、标准输入每读到一段，下一帧都要把整个文件重新断行。
     pub(crate) fn appended(&mut self, first: usize) {
         let last = self.text.line_count() - 1;
-        let inlays = Some(&self.inlays);
-        (self.folds).edit_wrap(&self.text, (first, first, last), (&self.whole, inlays));
+        let swatches = Some(&self.swatches);
+        (self.folds).edit_wrap(&self.text, (first, first, last), (&self.whole, swatches));
         self.refresh_folds();
     }
 

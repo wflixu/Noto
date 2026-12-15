@@ -1,22 +1,18 @@
-//! 启动或新建窗口且无可恢复内容时打开的页面：开始页、未命名文件或终端。
+//! 启动或新建窗口且无可恢复内容时打开的页面：开始页或未命名文件。
 
 use noto_config::StartupView;
 
 use super::*;
 
 impl App {
-    /// 返回实际生效的启动页面（`editor.startupView`）：终端模块关闭时「终端」按开始页处理。
+    /// 返回实际生效的启动页面（`editor.startupView`）。
     pub(in crate::app) fn startup_view(&self) -> StartupView {
-        match self.config.startup_view.unwrap_or_default() {
-            StartupView::Terminal if !self.terminal_enabled() => StartupView::StartPage,
-            view => view,
-        }
+        self.config.startup_view.unwrap_or_default()
     }
 
     /// 启动或新建窗口时没有目录和标签的，按 [`App::startup_view`] 代替开始页。
     ///
-    /// 新建的未命名文件由之后打开的第一个文件或目录替换（见 [`App::startup_file_index`]）。终端
-    /// 只记入 `opening`，窗口创建后首次空闲时打开（见 [`App::open_startup_terminal`]）。
+    /// 新建的未命名文件由之后打开的第一个文件或目录替换（见 [`App::startup_file_index`]）。
     pub(crate) fn show_startup_view(&mut self) {
         let empty = self.editor.root().is_none() && self.editor.tab_count() == 0;
         if !empty {
@@ -28,20 +24,6 @@ impl App {
                 self.new_file();
                 self.startup_file = self.editor.active().map(|doc| doc.id);
             }
-            StartupView::Terminal => self.opening.terminal = true,
-        }
-    }
-
-    /// 打开 [`App::show_startup_view`] 记下的启动终端；其间打开了内容或随现场恢复了终端时不再
-    /// 打开。
-    pub(in crate::app) fn open_startup_terminal(&mut self) {
-        if !std::mem::take(&mut self.opening.terminal) {
-            return;
-        }
-        let terminals = self.terminal.all_tabs().next().is_some() || !self.terminal.want.is_empty();
-        let empty = self.editor.root().is_none() && self.editor.tab_count() == 0;
-        if empty && !terminals && !self.frame.bench.silent() {
-            self.new_editor_terminal(None);
         }
     }
 

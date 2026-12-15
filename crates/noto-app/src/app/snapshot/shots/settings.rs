@@ -57,14 +57,13 @@ fn snapshot_settings() {
 
 /// 截图：界面缩放为 125%、150%、200% 时的窗口和设置（`zoom-<百分比>`、`zoom-<百分比>-settings`）。
 ///
-/// 窗口的物理尺寸不变，界面、编辑区和终端一同放大。
+/// 窗口的物理尺寸不变，界面和编辑区一同放大。
 #[test]
 #[ignore = "截图，手动运行"]
 fn snapshot_zoom() {
     let dir = search_folder("zoom-shot");
     for zoom in [125, 150, 200] {
         let mut app = app_with(&dir.join("short.rs"), false);
-        app.config.terminal_enabled = Some(true);
         app.set_zoom(zoom);
         app.on_mouse_move(4.0, 4.0);
         shoot(&mut app, &format!("zoom-{zoom}"));

@@ -28,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 pub(crate) fn open_in_browser(path: &Path) -> io::Result<()> {
     if let Some(browser) = associated_string("https", ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID) {
         let path = std::path::absolute(path)?;
-        let url = noto_lsp::file_uri(&path).ok_or(io::ErrorKind::InvalidInput)?;
+        let url = file_url(&path).ok_or(io::ErrorKind::InvalidInput)?;
         return open_with_class(&url, &browser);
     }
 
@@ -109,4 +109,36 @@ fn open_with_class(url: &str, class: &str) -> io::Result<()> {
     // SAFETY: 与本线程中成功的 `CoInitializeEx` 配对。
     unsafe { CoUninitialize() };
     result
+}
+
+/// 将 Windows 的绝对路径转为 `file:` URL；盘符改为大写，百分号编码保留字母、数字和
+/// `/ - . _ ~ :`。去掉 `\\?\` 和 UNC 前缀，UNC 路径以主机名开头。
+fn file_url(path: &Path) -> Option<String> {
+    use std::fmt::Write as _;
+    if !path.is_absolute() {
+        return None;
+    }
+    let path = path.to_str()?;
+    let path = match path.strip_prefix(r"\\?\UNC\") {
+        Some(unc) => format!("//{unc}"),
+        None => path.strip_prefix(r"\\?\").unwrap_or(path).to_owned(),
+    };
+    let path = path.replace('\\', "/");
+    let path = match path.strip_prefix("//") {
+        Some(unc) => unc.to_owned(),
+        None => format!("/{path}"),
+    };
+    let mut bytes = path.into_bytes();
+    if let [b'/', drive, b':', ..] = bytes.as_mut_slice() {
+        drive.make_ascii_uppercase();
+    }
+    let mut url = String::from("file://");
+    for byte in bytes {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'.' | b'_' | b'~' | b':') {
+            url.push(char::from(byte));
+        } else {
+            let _ = write!(url, "%{byte:02X}");
+        }
+    }
+    Some(url)
 }

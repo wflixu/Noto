@@ -8,16 +8,8 @@ use std::path::{Component, Path, PathBuf};
 
 use super::ProjectFolder;
 
-/// VS Code 写成 `uri` 的目录对应的路径：本机的 `file://`，以及 SSH 远端的
-/// `vscode-remote://ssh-remote+主机/路径`（对应的虚拟路径）；其他位置返回 `None`。
+/// VS Code 写成 `uri` 的目录对应的路径：本机的 `file://`；其他位置返回 `None`。
 pub(super) fn folder_uri(uri: &str) -> Option<PathBuf> {
-    if let Some(rest) = uri.strip_prefix("vscode-remote://") {
-        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let host = percent_decode(authority.strip_prefix("ssh-remote+")?)?;
-        let target = noto_backend::Target::new(&host)?;
-        let path = percent_decode(path)?;
-        return Some(noto_backend::virtual_path(&target, path.as_bytes()));
-    }
     let rest = uri.strip_prefix("file://")?;
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
     let path = percent_decode(rest)?;

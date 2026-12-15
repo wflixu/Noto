@@ -3,13 +3,9 @@
 use super::*;
 
 impl App {
-    /// 返回「光标样式」设置项 `setting` 当前的选择：终端页的取终端设置，其余取编辑器设置。
-    pub(in crate::app) fn cursor_style_of(&self, setting: Setting) -> noto_config::CursorStyle {
-        if setting == Setting::TerminalCursorStyle {
-            self.terminal_cursor_style()
-        } else {
-            self.config.cursor_style.unwrap_or_default()
-        }
+    /// 返回「光标样式」设置项 `setting` 当前的选择。
+    pub(in crate::app) fn cursor_style_of(&self, _setting: Setting) -> noto_config::CursorStyle {
+        self.config.cursor_style.unwrap_or_default()
     }
 
     /// 返回点击后弹出菜单的设置项 `setting` 显示的文字，以及是否写成淡色（没有选择时）。
@@ -34,7 +30,7 @@ impl App {
         } else if setting == Setting::AutoSave {
             let choice = self.config.auto_save.unwrap_or_default();
             (crate::layout::auto_save_label(choice).to_owned(), false)
-        } else if matches!(setting, Setting::CursorStyle | Setting::TerminalCursorStyle) {
+        } else if setting == Setting::CursorStyle {
             let choice = self.cursor_style_of(setting);
             (crate::layout::cursor_style_label(choice).to_owned(), false)
         } else if setting == Setting::SmoothCaret {
@@ -52,27 +48,9 @@ impl App {
         } else if setting == Setting::FindInFiles {
             let choice = self.search_style();
             (crate::layout::search_style_label(choice).to_owned(), false)
-        } else if setting == Setting::GitOpenWorktree {
-            let choice = self.config.git_open_worktree.unwrap_or_default();
-            (crate::layout::open_worktree_label(choice).to_owned(), false)
-        } else if setting == Setting::GitLogPlacement {
-            let choice = self.config.git_log_placement.unwrap_or_default();
-            (crate::layout::log_placement_label(choice).to_owned(), false)
         } else if setting == Setting::StartupView {
             let choice = self.startup_view();
             (crate::layout::startup_view_label(choice).to_owned(), false)
-        } else if setting == Setting::GitPullMode {
-            let choice = self.config.git_pull.unwrap_or_default();
-            (crate::layout::pull_mode_label(choice).to_owned(), false)
-        } else if setting == Setting::AiProtocol {
-            (
-                self.config
-                    .ai_protocol
-                    .unwrap_or_default()
-                    .name()
-                    .to_owned(),
-                false,
-            )
         } else if setting == Setting::VimClipboard {
             let choice = self.config.vim_clipboard.unwrap_or_default();
             (crate::layout::vim_clipboard_label(choice).to_owned(), false)
@@ -114,37 +92,6 @@ impl App {
             (
                 name.unwrap_or_else(|| t!("settings-background-none").to_owned()),
                 none,
-            )
-        } else if setting == Setting::AiCommitPrompt {
-            let custom = self.settings.custom_commit_prompt;
-            let text = if custom {
-                t!("settings-ai-commit-prompt-custom")
-            } else {
-                t!("settings-ai-commit-prompt-builtin")
-            };
-            (text.to_owned(), !custom)
-        } else if setting == Setting::TerminalPosition {
-            let text = if self.terminal_right() {
-                t!("settings-terminal-position-right")
-            } else {
-                t!("settings-terminal-position-bottom")
-            };
-            (text.to_owned(), false)
-        } else if setting == Setting::TerminalTabPosition {
-            let text = if self.config.terminal_vertical_tabs == Some(true) {
-                t!("settings-terminal-tab-position-right")
-            } else {
-                t!("settings-terminal-tab-position-top")
-            };
-            (text.to_owned(), false)
-        } else if setting == Setting::TerminalRightClick {
-            let choice = self.config.terminal_right_click.unwrap_or_default();
-            (crate::layout::right_click_label(choice).to_owned(), false)
-        } else if setting == Setting::TerminalOptionAsMeta {
-            let choice = (self.config.option_as_meta).unwrap_or(noto_config::OptionAsMeta::Left);
-            (
-                crate::layout::option_as_meta_label(choice).to_owned(),
-                false,
             )
         } else {
             let none = || t!("settings-skip-on-save-none").to_owned();
@@ -221,14 +168,8 @@ impl App {
     /// 重新找出取值与默认不同的设置项（`SettingsState::changed`）：写在配置文件里，并且去掉
     /// 这一项后取值会变的。
     pub(in crate::app) fn refresh_changed_settings(&mut self) {
-        let modules = crate::layout::Modules {
-            git: true,
-            terminal: true,
-            remote: true,
-            lsp: true,
-        };
         let mut changed = Vec::new();
-        for setting in Setting::all(&self.settings.listed, modules) {
+        for setting in Setting::all(&self.settings.listed) {
             if setting == Setting::Proxy {
                 if self.proxy_mode() != ProxyMode::DEFAULT {
                     changed.push(setting);

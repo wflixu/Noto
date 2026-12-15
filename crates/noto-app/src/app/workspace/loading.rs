@@ -158,16 +158,12 @@ impl App {
             let Some(index) = self.editor.finish_load(loaded) else {
                 continue;
             };
-            self.wake_hex(index);
             // 先回到上次的位置，为它记录的跳转（`run_when_loaded`）在后，以跳转为准。
             self.restore_text_place(index);
-            self.lsp_opened(id);
-            self.run_problems_opened(index);
             // 未读取的标签不参与磁盘同步，读取期间文件可能再次被修改：读完后按路径同步一次元数据。
             if let Some(path) = self.editor.documents[index].path.clone() {
                 self.sync_documents(|p| p == path);
             }
-            self.diff_source_loaded(index);
             // 不是当前标签时记录的动作保留，再次切到该标签时由 `run_when_loaded` 执行。
             if self.editor.active == Some(index) {
                 self.loaded_active();

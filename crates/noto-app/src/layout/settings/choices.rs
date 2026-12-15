@@ -64,15 +64,6 @@ pub fn cursor_style_label(choice: noto_config::CursorStyle) -> &'static str {
     }
 }
 
-/// 返回终端「右键单击」设置中选项 `choice` 的名字。
-pub fn right_click_label(choice: noto_config::TerminalRightClick) -> &'static str {
-    use noto_config::TerminalRightClick::{CopyOrPaste, Menu};
-    match choice {
-        Menu => t!("settings-terminal-right-click-menu"),
-        CopyOrPaste => t!("settings-terminal-right-click-copy-or-paste"),
-    }
-}
-
 /// 返回「光标移动」设置中选项 `choice` 的名字。
 pub fn smooth_caret_label(choice: noto_config::SmoothCaret) -> &'static str {
     use noto_config::SmoothCaret::{Gliding, Off, Snappy};
@@ -123,41 +114,12 @@ pub fn tree_sort_order_label(choice: noto_config::TreeSortOrder) -> &'static str
     }
 }
 
-/// 返回打开工作树的方式 `choice` 在设置中显示的名称。
-pub fn open_worktree_label(choice: noto_config::WorktreeOpen) -> &'static str {
-    use noto_config::WorktreeOpen::{Ask, CurrentWindow, NewWindow};
-    match choice {
-        Ask => t!("settings-git-open-worktree-ask"),
-        NewWindow => t!("settings-git-open-worktree-new"),
-        CurrentWindow => t!("settings-git-open-worktree-current"),
-    }
-}
-
-/// 返回日志位置 `choice` 在设置中显示的名称。
-pub fn log_placement_label(choice: noto_config::LogPlacement) -> &'static str {
-    match choice {
-        noto_config::LogPlacement::Panel => t!("settings-git-log-placement-panel"),
-        noto_config::LogPlacement::Editor => t!("settings-git-log-placement-editor"),
-    }
-}
-
 /// 返回启动页面 `choice` 在设置中显示的名称。
 pub fn startup_view_label(choice: noto_config::StartupView) -> &'static str {
-    use noto_config::StartupView::{NewFile, StartPage, Terminal};
+    use noto_config::StartupView::{NewFile, StartPage};
     match choice {
         StartPage => t!("settings-startup-view-start-page"),
         NewFile => t!("settings-startup-view-new-file"),
-        Terminal => t!("settings-startup-view-terminal"),
-    }
-}
-
-/// 返回拉取方式 `choice` 在设置中显示的名称。
-pub fn pull_mode_label(choice: noto_config::PullMode) -> &'static str {
-    use noto_config::PullMode::{Config, Merge, Rebase};
-    match choice {
-        Config => t!("settings-git-pull-config"),
-        Merge => t!("settings-git-pull-merge"),
-        Rebase => t!("settings-git-pull-rebase"),
     }
 }
 
@@ -191,17 +153,6 @@ pub fn bracket_guides_label(choice: noto_config::BracketGuides) -> &'static str 
         Off => t!("settings-bracket-guides-off"),
         Active => t!("settings-bracket-guides-active"),
         All => t!("settings-bracket-guides-all"),
-    }
-}
-
-/// 返回「Meta 键」设置中选项 `choice` 的名字。
-pub fn option_as_meta_label(choice: noto_config::OptionAsMeta) -> &'static str {
-    use noto_config::OptionAsMeta::{Both, Left, None, Right};
-    match choice {
-        Left => t!("settings-terminal-option-as-meta-left"),
-        Right => t!("settings-terminal-option-as-meta-right"),
-        Both => t!("settings-terminal-option-as-meta-both"),
-        None => t!("settings-terminal-option-as-meta-none"),
     }
 }
 

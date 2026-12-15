@@ -141,24 +141,6 @@ impl LargeText {
         Self::open_with(file, LINE_CAP, progress)
     }
 
-    /// 打开远端的大文件 `remote`：在本机的副本 `copy`（内容已与 `remote` 相同）上建索引和按需
-    /// 读取，界面线程上的读取不等待远端（见 `noto_backend::remote::forbid_blocking`）。`modified`
-    /// 是复制时远端文件的修改时间。耗时与文件大小成正比，应在后台线程调用。
-    ///
-    /// # Errors
-    ///
-    /// 读取副本失败时返回对应的 `std::io::Error`。
-    pub(crate) fn open_mirror(
-        remote: Handle,
-        copy: std::fs::File,
-        modified: Option<Stamp>,
-    ) -> io::Result<Self> {
-        let mut text = Self::open_with(Handle::from(copy.try_clone()?), LINE_CAP, None)?;
-        text.original.mirror = Some(Mirror::new(remote, copy));
-        text.original.mtime = modified;
-        Ok(text)
-    }
-
     fn open_with(
         file: Handle,
         line_cap: usize,
@@ -223,15 +205,12 @@ impl LargeText {
             return Ok((self, decoded_file.encoding));
         };
         let mut decoded = Self::open_with(copy.into(), self.line_cap, progress)?;
-        // 远端文档的外部修改由文档的磁盘同步发现；界面线程只访问本机文件。
-        if source.mirror.is_none() {
-            decoded.decoded_from = Some(Arc::new(EncodedOriginal {
-                file: self.original.file,
-                size: self.original.size,
-                mtime: self.original.mtime,
-                tail: self.original.tail,
-            }));
-        }
+        decoded.decoded_from = Some(Arc::new(EncodedOriginal {
+            file: self.original.file,
+            size: self.original.size,
+            mtime: self.original.mtime,
+            tail: self.original.tail,
+        }));
         Ok((decoded, decoded_file.encoding))
     }
 
@@ -256,12 +235,7 @@ impl LargeText {
     ///
     /// 片段引用原文件中的字节，原文件变化后再保存会写出错误的内容。只在末尾追加（例如日志）
     /// 时，片段引用的部分没有变化，仍然可以写出；追加的内容不在文档中，保存后被文档的内容覆盖。
-    /// 远端的原文：片段引用的是本机的副本，只有本进程能写，总是返回 `false`；远端的文件被修改
-    /// 由文档的磁盘同步发现。
     pub fn original_changed(&self) -> bool {
-        if self.original.mirror.is_some() {
-            return false;
-        }
         let (file, size, mtime) = match self.decoded_from.as_deref() {
             Some(raw) => (&raw.file, raw.size, raw.mtime),
             None => (&self.original.file, self.original.size, self.original.mtime),
@@ -307,11 +281,6 @@ impl LargeText {
         if !o.tail_intact() {
             return None;
         }
-        // 远端的原文：先把追加的部分取回到副本，之后的扫描都在副本上进行。
-        if let Some(mirror) = &o.mirror {
-            mirror.fetch(o.size, size).ok()?;
-        }
-
         // 末尾尚未写完的多字节字符暂不接入，留到下一次。
         let mut tail = [0u8; 4];
         let tail_len = (size - o.base - o.len).min(4) as usize;

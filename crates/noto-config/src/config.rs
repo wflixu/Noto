@@ -5,7 +5,6 @@
 mod auto_pairs;
 mod fields;
 mod proxy;
-mod remote_host;
 mod transfer;
 
 use std::collections::BTreeMap;
@@ -17,8 +16,6 @@ use fields::*;
 use noto_i18n::{LocaleChoice, t};
 
 pub use auto_pairs::{AutoPair, AutoPairs};
-pub use fields::set_settings_sections;
-pub use remote_host::{ForwardPort, RemoteHost};
 pub use transfer::{Imported, export_config, import_config};
 
 /// [`Config::format_commands`]、[`Config::fix_commands`] 中表示这种语言不用工具的值，配置文件中
@@ -40,8 +37,7 @@ pub struct Config {
     ///
     /// 行高为字号乘该值后取整到整像素，随字号一同缩放。可用范围见 [`Config::LINE_HEIGHT_RANGE`]。
     pub editor_line_height: Option<f32>,
-    /// 编辑区等宽文字的字重，默认为 400，与界面字重无关；终端未设置 `terminal.fontWeight` 时
-    /// 同样使用该字重。
+    /// 编辑区等宽文字的字重，默认为 400，与界面字重无关。
     ///
     /// 可用范围见 [`Config::FONT_WEIGHT_RANGE`]。
     pub editor_font_weight: Option<u16>,
@@ -55,13 +51,13 @@ pub struct Config {
     ///
     /// 可用范围见 [`Config::UI_SIZE_RANGE`]。
     pub ui_size: Option<f32>,
-    /// 界面缩放（百分比）：整个窗口（界面、编辑区和终端）按此比例放大或缩小，叠加在系统的
-    /// 显示缩放之上。
+    /// 界面缩放（百分比）：整个窗口（界面和编辑区）按此比例放大或缩小，叠加在系统的显示缩放
+    /// 之上。
     ///
     /// 可用范围见 [`Config::ZOOM_RANGE`]。
     pub ui_zoom: Option<u16>,
     /// 界面文字的字重，默认为 400（各字体自身的字重）；范围见 [`Config::FONT_WEIGHT_RANGE`]。
-    /// 编辑区和终端的字重分别由 `editor.fontWeight`、`terminal.fontWeight` 设置。
+    /// 编辑区的字重由 `editor.fontWeight` 设置。
     pub ui_font_weight: Option<u16>,
     /// 窗口背景图片的路径；没写时没有背景图。
     pub ui_background_image: Option<String>,
@@ -145,16 +141,13 @@ pub struct Config {
     pub whole_lines: Option<bool>,
     /// 在编辑区右侧显示缩略图，默认为否。
     pub minimap: Option<bool>,
-    /// 在行号栏标出未保存的修改（与已保存的版本比较），默认为否；文件在 Git 仓库的 `HEAD` 中
-    /// 时以 Git 的改动标记为准。
-    pub mark_unsaved_changes: Option<bool>,
     /// 鼠标滚轮每滚一格平滑地滑到位，而不是立即跳到，默认为是。
     pub smooth_scrolling: Option<bool>,
     /// 光标移动时滑到新位置的方式，默认为不播放动画。
     pub smooth_caret_movement: Option<SmoothCaret>,
     /// 编辑区和差异视图中光标的形状，默认为竖线；开启 Vim 模式时只用于插入模式。
     pub cursor_style: Option<CursorStyle>,
-    /// 编辑区和输入框的光标是否闪烁，默认为是；终端光标由 `terminal_cursor_blinking` 决定。
+    /// 编辑区和输入框的光标是否闪烁，默认为是。
     pub cursor_blinking: Option<bool>,
     /// 显示大纲（当前文件的函数、类型、标题），默认为是。
     pub outline: Option<bool>,
@@ -167,8 +160,6 @@ pub struct Config {
     pub render_line_endings: Option<bool>,
     /// 在错误和警告所在行的行尾显示说明，并为该行铺一层浅色，默认为否。
     pub inline_diagnostics: Option<bool>,
-    /// 悬停说明和诊断卡片优先放在所在行的上方，上方放不下时放在下方，默认为否。
-    pub hover_above: Option<bool>,
     /// 在颜色字面量（`#rrggbb`、`rgb()`、`hsl()` 等）之前显示该颜色的色块，默认为是。
     pub color_decorators: Option<bool>,
     /// 显示长行参考线的列：每一项 N 在第 N 列之后（距行首 N 个字符宽处）画一条竖线；为空时不显示。
@@ -185,9 +176,7 @@ pub struct Config {
     /// 是否用更深的激活色高亮光标所在的括号对，默认为是。
     pub highlight_active_bracket_pair: Option<bool>,
     /// 差异单栏显示：新旧内容上下排列，默认为否（左右并排）。
-    pub diff_inline: Option<bool>,
     /// 差异中较长的未更改内容折叠为一行，默认为是；关闭后差异打开时就是全部展开的。
-    pub diff_collapse_unchanged: Option<bool>,
     /// 在行号栏显示行号，默认为是；关闭后折叠箭头、书签和改动标记仍然显示。
     pub line_numbers: Option<bool>,
     /// 显示窗口底部的状态栏，默认为是。
@@ -259,16 +248,11 @@ pub struct Config {
     /// 粘贴图片的文件名（不含扩展名），`${filename}` 表示文档主名，`${date}` 表示粘贴时刻，
     /// 未设置时为 `image`。
     pub markdown_image_name: Option<String>,
-    /// 是否定时检查更新（启动后 5 秒、之后每天一次），默认为是。
-    ///
-    /// 关闭后仍可从菜单「检查更新…」手动检查。
-    pub update_auto_check: Option<bool>,
     /// 在文件树里拖动文件或目录时是否先确认，默认为是。
     ///
     /// 提示框上勾选「不再询问」后写成 `false`。
     pub confirm_drag_and_drop: Option<bool>,
-    /// 文件树、Git 改动列表和历史提交的文件列表是否把连续的单子目录合并显示为一行；未设置时
-    /// 合并。
+    /// 文件树是否把连续的单子目录合并显示为一行；未设置时合并。
     pub compact_folders: Option<bool>,
     /// 在文件树中单击文件时是否在预览标签中打开；未设置时为否。
     pub preview_on_click: Option<bool>,
@@ -280,8 +264,6 @@ pub struct Config {
     pub tree_show_details: Option<bool>,
     /// 侧栏中放不下的名称在悬停时是否展开；关闭时改用提示框。未设置时展开。
     pub ui_expand_long_names: Option<bool>,
-    /// 「在外部终端中打开」使用的终端程序；未设置时使用系统默认的终端程序。
-    pub external_terminal: Option<String>,
     /// 是否开启 Vim 模式，默认为否。
     pub vim_enabled: Option<bool>,
     /// Vim 模式下无名寄存器与系统剪贴板的同步方式；未设置时只有 `"+`、`"*` 使用系统剪贴板。
@@ -314,156 +296,15 @@ pub struct Config {
     pub vim_leader: Option<String>,
     /// Vim 模式下的映射，按配置文件中的顺序。
     pub vim_keys: Vec<VimMapping>,
-    /// 是否启用终端模块（编辑区下方的终端面板），默认为否。
-    pub terminal_enabled: Option<bool>,
-    /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
-    pub terminal_font: Option<String>,
-    /// 终端的字号（点）；未设置时用编辑区的默认字号，不随编辑区字号变化。
-    ///
-    /// 可用范围同 [`Config::EDITOR_SIZE_RANGE`]。
-    pub terminal_size: Option<f32>,
-    /// 终端文字的字重；未设置时跟随编辑区字重（[`Config::editor_font_weight`]）。
-    ///
-    /// 可用范围见 [`Config::FONT_WEIGHT_RANGE`]。
-    pub terminal_font_weight: Option<u16>,
-    /// 程序未指定时使用的终端光标形状，默认为方块。
-    pub terminal_cursor_style: Option<CursorStyle>,
-    /// 程序未指定时终端光标是否闪烁，默认为是。
-    pub terminal_cursor_blinking: Option<bool>,
-    /// 终端回滚缓冲的行数。
-    ///
-    /// 可用范围见 [`Config::SCROLLBACK_RANGE`]，默认 10000 行。
-    pub terminal_scrollback: Option<u32>,
-    /// 终端中视为 Meta（按键前加 `ESC`）的 ⌥ 键，默认为左侧；只在 macOS 上生效。
-    pub option_as_meta: Option<OptionAsMeta>,
-    /// 终端的对比度保护：字与底色的对比度低于设定值时把字调亮或调暗，0 表示关闭。
-    ///
-    /// 可用范围见 [`Config::CONTRAST_RANGE`]，默认 3。
-    pub terminal_minimum_contrast: Option<f32>,
-    /// 终端运行的程序和参数，以空白分隔（如 `wsl.exe -d Ubuntu`）。未设置时运行系统默认的 shell；
-    /// 打开的目录位于 WSL 发行版中时进入对应的发行版。
-    pub terminal_shell: Option<String>,
-    /// 没有打开目录时新终端的启动目录：绝对路径，或以 `~` 开头、相对于用户主目录的路径。未设置、
-    /// 写法不符或目录不存在时从用户主目录启动。打开了目录时新终端从该目录启动。
-    pub terminal_start_folder: Option<String>,
-    /// 终端是否自动注入 shell 集成（命令块与项目内 Python 环境），默认为是。
-    pub terminal_shell_integration: Option<bool>,
-    /// 命令失败时是否在输出指向的代码行上标出报错，默认为否。
-    pub terminal_mark_errors: Option<bool>,
-    /// 关闭还有程序在运行的终端标签前是否先确认，默认为是。
-    pub terminal_confirm_close: Option<bool>,
-    /// 重新打开目录时，终端是否先显示上次最近的输出，默认为是。输出保存在状态文件旁。
-    pub terminal_restore_output: Option<bool>,
-    /// 用户自己没设提示符时，终端里换成 winc 的提示符（目录、Git 分支、上一条命令的成败），ls 带
-    /// 颜色，zsh 的补全用菜单；默认为是。
-    pub terminal_prompt: Option<bool>,
-    /// 内置终端中的 `git` 是否在本应用中编辑提交信息等文件（设置 `GIT_EDITOR`），默认为否。
-    pub terminal_git_editor: Option<bool>,
-    /// 终端里选中文字（拖选、双击、三击）松开时自动复制，默认为否。
-    pub terminal_copy_on_select: Option<bool>,
-    /// 在终端里右键单击的作用，默认为弹出菜单。
-    pub terminal_right_click: Option<TerminalRightClick>,
-    /// 终端里把粗体的前 8 种颜色画成对应的亮色，供依赖粗体表示亮色的程序使用，默认为否。
-    pub terminal_bold_is_bright: Option<bool>,
-    /// 默认终端面板是否放在编辑区右边（配置里的 `"position": "right"`）；否则（`"bottom"` 或
-    /// 没写）放在下面。新终端和终端按钮使用默认面板，另一侧面板中的终端位置不变。
-    pub terminal_right: Option<bool>,
-    /// 是否在面板右侧使用竖向列表管理终端，默认为否。
-    pub terminal_vertical_tabs: Option<bool>,
-    /// 暂停终端内容增强的快捷键，保留终端管理和复制、粘贴；默认关闭。
-    pub terminal_application_priority: Option<bool>,
-    /// 是否启用远程模块（经 `ssh` 打开其他主机上的目录），默认为否。
-    pub remote_enabled: Option<bool>,
-    /// 是否允许把远程连接的 SSH 登录密码保存在系统的凭据存储中，默认为否；关闭时清除已保存的。
-    pub remote_remember_passwords: Option<bool>,
-    /// 远端目录挂载在本机的位置（SSHFS、Samba 映射的盘符等）：键是远端目录的显示写法
-    /// `目标:/路径`（如 `devbox:/home/me`），值是本机上对应的目录（如 `Z:\`）。
-    ///
-    /// 远端的文件在这些目录之内时，「在文件管理器中显示」「用默认应用打开」改为对本机上
-    /// 对应的位置执行；默认没有。键已规范：路径中没有空段、`.` 和 `..`。
-    pub remote_local_folders: BTreeMap<String, String>,
-    /// 远端的仓库没有设置提交者的姓名或邮箱时，是否用本机 Git 配置中的补上，默认为否。
-    pub remote_git_identity: Option<bool>,
-    /// 各台远端主机的设置，键是连接时输入的主机写法，见 [`RemoteHost`]。
-    pub remote_hosts: BTreeMap<String, RemoteHost>,
     /// 键位方案：`idea`、`vscode` 或 `eclipse`；没写时用 `idea`。
     pub keymap: Option<String>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
     pub shortcuts: BTreeMap<String, Vec<String>>,
-    /// 是否启用 Git 模块（文件状态、分支、变更视图），默认为否。
-    pub git_enabled: Option<bool>,
-    /// 发布、推送或同步分支前是否先确认目标远程仓库，默认为是。
-    ///
-    /// 提示框上勾选「不再询问」后写成 `false`，可在设置中重新打开。
-    pub git_confirm_push: Option<bool>,
-    /// 是否允许把通过验证的 HTTP(S) 密码保存在系统的凭据存储中，默认为是；关闭时清除已保存的。
-    pub git_remember_credentials: Option<bool>,
-    /// 是否信任所有仓库的配置，默认为否：仓库配置中有会让 `git` 运行命令的设置或钩子时，
-    /// 先询问用户是否信任。
-    pub git_trust_all_repositories: Option<bool>,
-    /// 联网的命令（`git`、检查更新、网络图片）是否跟随系统的代理设置，默认为是；环境里已有代理
-    /// 变量或 `git` 自己配置了代理时以它们为准。
+    /// 联网的命令（网络图片、远端服务进程的下载）是否跟随系统的代理设置，默认为是；
+    /// 环境里已有代理变量时以它们为准。
     pub system_proxy: Option<bool>,
     /// 联网命令使用的自定义代理地址。无效地址只保留供修改，不用于联网。
     pub network_proxy: Option<String>,
-    /// 是否在光标所在行的末尾淡淡地显示最后修改这一行的作者、时间和提交说明，默认为是。
-    pub git_inline_blame: Option<bool>,
-    /// 是否在提交视图的更改下方列出最近的提交和提交图，默认为否。
-    pub git_commit_history: Option<bool>,
-    /// 是否在提交视图中显示各文件和各组的增删行数，默认为是。
-    pub git_line_counts: Option<bool>,
-    /// 是否定时在后台获取远程仓库的更新，默认为否：获取会连接远程，需要认证的远程可能每次都
-    /// 要求操作。
-    pub git_auto_fetch: Option<bool>,
-    /// 自建平台的域名（小写）→ 平台（`github`、`gitlab`、`bitbucket`、`gitea`），决定提交、分支的
-    /// 网页链接怎么写；没写的域名按名字判断。
-    pub git_forges: BTreeMap<String, String>,
-    /// 提交视图是否使用暂存区视图（按暂存区分组，提交暂存区的内容），默认为否，用勾选决定提交的
-    /// 内容。
-    pub git_staging_area: Option<bool>,
-    /// 暂存区视图中没有暂存任何内容时，提交前是否询问暂存全部更改，默认为是。
-    pub git_confirm_commit_all: Option<bool>,
-    /// 点击提交视图中的文件时，是否在「未提交的更改」标签中连续显示所有更改并定位到该文件，默认
-    /// 为否，打开这个文件的差异。
-    pub git_combined_diff: Option<bool>,
-    /// 在打开的目录下查找仓库的层数，默认见 [`Config::REPOSITORY_SCAN_DEPTH`]，可用范围见
-    /// [`Config::REPOSITORY_SCAN_DEPTH_RANGE`]。
-    pub repository_scan_depth: Option<usize>,
-    /// 新建工作树的存放目录，按仓库分开：`<目录>/<仓库名>/<分支名>`。
-    ///
-    /// 开头的 `~/` 指仓库所在系统（本机或 WSL 发行版）中用户的主目录，相对路径相对于主工作树。
-    /// 未设置，或者该目录与仓库不在同一系统中时，存放在仓库旁边的 `<仓库名>.worktrees` 中。
-    pub git_worktree_root: Option<String>,
-    /// `git` 程序：完整路径，或在 `PATH` 里查找的程序名；未设置时在 `PATH` 里找 `git`。只用于
-    /// 本机的仓库。
-    pub git_path: Option<String>,
-    /// 点击工作树时在哪个窗口打开它，默认每次询问。
-    pub git_open_worktree: Option<WorktreeOpen>,
-    /// 拉取、同步时怎样并入上游的提交，默认按 Git 的配置。
-    pub git_pull: Option<PullMode>,
-    /// 日志和文件历史显示在哪里，默认在窗口底部的 Git 面板中。
-    pub git_log_placement: Option<LogPlacement>,
-    /// 新建工作树时复制过去的被忽略的文件（gitignore 写法的 glob，如 `.env*`），默认不复制。
-    pub git_worktree_copy: Vec<String>,
-    /// 是否在提交视图中用模型生成提交信息，默认为否；模型在 `ai` 一节中设置。
-    pub git_generate_commit_message: Option<bool>,
-    /// 调用模型的接口协议，默认 [`AiProtocol::ChatCompletions`]。
-    pub ai_protocol: Option<AiProtocol>,
-    /// 接口地址，包含版本路径（如 `/v1`）；未设置时使用协议的官方地址。
-    pub ai_base_url: Option<String>,
-    /// 模型名；未设置时不调用模型。
-    pub ai_model: Option<String>,
-    /// 随请求发送的推理强度，可用的值由模型决定；未设置时不发送。
-    pub ai_reasoning_effort: Option<String>,
-    /// 接口的密钥；不需要认证的接口（如本地部署的模型）不设置。
-    pub ai_api_key: Option<String>,
-    /// 等待模型响应的最长时间（秒），默认 [`Config::AI_TIMEOUT`]，可用范围见
-    /// [`Config::AI_TIMEOUT_RANGE`]。
-    pub ai_timeout: Option<u64>,
-    /// 是否验证模型服务的证书，默认验证。
-    pub ai_verify_certificate: Option<bool>,
-    /// 请求模型服务时附加的请求头（名称 → 值），名称相同（不分大小写）时代替内置的请求头。
-    pub ai_headers: BTreeMap<String, String>,
     /// 文件树、快速打开、全局搜索和目录监视排除的条目（`files.exclude`），按 `.gitignore`
     /// 的写法；为 `None` 时使用默认的名单（`noto_search::DEFAULT_EXCLUDE`）。项目配置中的规则
     /// 追加在用户配置之后。
@@ -488,81 +329,6 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具，值为 [`NO_TOOL`] 的语言不修复。
     pub fix_commands: BTreeMap<String, String>,
-    /// 是否启用语言服务器模块（为打开的文件提供语言服务器），默认为否。
-    pub lsp_enabled: Option<bool>,
-    /// 是否为所有项目直接启动找到的语言服务器，不再询问，默认为否；为否时只直接启动用户为该
-    /// 项目启用过的服务器。
-    pub lsp_auto_start: Option<bool>,
-    /// 是否显示语言服务器的内联提示（类型、参数名等），默认为是。
-    pub lsp_inlay_hints: Option<bool>,
-    /// 按语言标识指定的语言服务器命令，同时运行的多个服务器按顺序排列。列表为空的语言不启动
-    /// 服务器，配置文件中写作 `false`。
-    ///
-    /// 第一项为主服务器：只能取一个结果的请求先交给它。
-    pub lsp_commands: BTreeMap<String, Vec<String>>,
-    /// 各语言服务器的设置，键是服务器的程序名（不含扩展名，如 `rust-analyzer`）。
-    pub lsp_servers: BTreeMap<String, LspServer>,
-}
-
-/// 一个语言服务器的设置（`lsp.servers` 中的一项）。内容按服务器自己的文档书写，原样交给服务器。
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct LspServer {
-    /// 服务器查询的设置（`workspace/configuration`），按服务器文档中的完整结构书写，例如
-    /// `{"rust-analyzer": {"check": {"command": "clippy"}}}`。修改后通知运行中的服务器。
-    pub settings: Option<Json>,
-    /// 初始化请求中的 `initializationOptions`。修改后重新启动服务器。
-    pub initialization_options: Option<Json>,
-    /// 启动服务器时加上的环境变量。修改后重新启动服务器。
-    pub env: BTreeMap<String, String>,
-}
-
-/// 终端里哪一边的 ⌥ 当 Meta 用；另一边仍然输入 `å`、`∑` 这类字符。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OptionAsMeta {
-    /// 左边的 ⌥。
-    Left,
-    /// 右边的 ⌥。
-    Right,
-    /// 两边都是。
-    Both,
-    /// 两边都不当 Meta 用。
-    None,
-}
-
-impl OptionAsMeta {
-    /// 全部选项，顺序与设置中菜单的顺序一致。
-    pub const ALL: [OptionAsMeta; 4] = [
-        OptionAsMeta::Left,
-        OptionAsMeta::Right,
-        OptionAsMeta::Both,
-        OptionAsMeta::None,
-    ];
-
-    /// 返回该变体在配置文件里的写法。
-    pub fn name(self) -> &'static str {
-        match self {
-            OptionAsMeta::Left => "left",
-            OptionAsMeta::Right => "right",
-            OptionAsMeta::Both => "both",
-            OptionAsMeta::None => "none",
-        }
-    }
-}
-
-/// 在终端里右键单击的作用。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TerminalRightClick {
-    /// 弹出终端的菜单。
-    #[default]
-    Menu,
-    /// 有所选内容时复制并取消选择，否则粘贴；按住 ⌥（Alt）时仍弹出菜单。
-    CopyOrPaste,
-}
-
-impl TerminalRightClick {
-    /// 全部选项，顺序与设置中菜单的顺序一致。
-    pub const ALL: [TerminalRightClick; 2] =
-        [TerminalRightClick::Menu, TerminalRightClick::CopyOrPaste];
 }
 
 /// Vim 模式下无名寄存器与系统剪贴板的同步方式。
@@ -680,124 +446,11 @@ pub enum StartupView {
     StartPage,
     /// 一个未命名文件。
     NewFile,
-    /// 编辑区中的一个终端。
-    Terminal,
 }
 
 impl StartupView {
     /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 3] = [Self::StartPage, Self::NewFile, Self::Terminal];
-}
-
-/// 拉取当前分支时怎样并入上游的提交。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PullMode {
-    /// 按 Git 的配置（`branch.<分支>.rebase`、`pull.rebase`），都没有配置时合并。
-    #[default]
-    Config,
-    /// 合并（`git pull --no-rebase`）。
-    Merge,
-    /// 把本地提交变基到上游之上（`git pull --rebase`）。
-    Rebase,
-}
-
-impl PullMode {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 3] = [Self::Config, Self::Merge, Self::Rebase];
-
-    /// 是否变基；按 Git 配置时为 `None`。
-    pub fn rebase(self) -> Option<bool> {
-        match self {
-            Self::Config => None,
-            Self::Merge => Some(false),
-            Self::Rebase => Some(true),
-        }
-    }
-}
-
-/// 调用模型的接口协议：请求的路径、认证的请求头、请求和响应的写法都随协议而定。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AiProtocol {
-    /// `POST /chat/completions`，`Authorization: Bearer` 认证。
-    #[default]
-    ChatCompletions,
-    /// `POST /responses`，`Authorization: Bearer` 认证。
-    Responses,
-    /// `POST /messages`，`x-api-key` 认证。
-    Messages,
-    /// `POST /interactions`，`x-goog-api-key` 认证。
-    Interactions,
-}
-
-impl AiProtocol {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 4] = [
-        Self::ChatCompletions,
-        Self::Responses,
-        Self::Messages,
-        Self::Interactions,
-    ];
-
-    /// 返回配置文件中的写法。
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::ChatCompletions => "chatCompletions",
-            Self::Responses => "responses",
-            Self::Messages => "messages",
-            Self::Interactions => "interactions",
-        }
-    }
-
-    /// 返回协议的名称，用于设置中的显示。
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::ChatCompletions => "Chat Completions",
-            Self::Responses => "Responses",
-            Self::Messages => "Messages",
-            Self::Interactions => "Interactions",
-        }
-    }
-
-    /// 返回未设置接口地址时使用的官方地址。
-    pub fn default_base_url(self) -> &'static str {
-        match self {
-            Self::ChatCompletions | Self::Responses => "https://api.openai.com/v1",
-            Self::Messages => "https://api.anthropic.com/v1",
-            Self::Interactions => "https://generativelanguage.googleapis.com/v1beta",
-        }
-    }
-}
-
-/// 日志和文件历史显示在哪里。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LogPlacement {
-    /// 窗口底部、侧栏和编辑区下方的 Git 面板。
-    #[default]
-    Panel,
-    /// 编辑区的标签。
-    Editor,
-}
-
-impl LogPlacement {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 2] = [Self::Panel, Self::Editor];
-}
-
-/// 点击工作树时在哪个窗口打开它。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum WorktreeOpen {
-    /// 每次询问。
-    #[default]
-    Ask,
-    /// 在新窗口中打开，当前窗口不变。
-    NewWindow,
-    /// 在当前窗口中打开，替换当前打开的目录。
-    CurrentWindow,
-}
-
-impl WorktreeOpen {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 3] = [Self::Ask, Self::NewWindow, Self::CurrentWindow];
+    pub const ALL: [Self; 2] = [Self::StartPage, Self::NewFile];
 }
 
 /// Vim 模式下映射生效的模式。
@@ -1069,30 +722,6 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上限取自调参，更长的等待与不超时无异。
     pub const VIM_TIMEOUT_LEN_RANGE: std::ops::RangeInclusive<f32> = 0.0..=60_000.0;
-    /// 等待模型响应的默认最长时间（秒）。
-    ///
-    /// 取自调参：提交信息的回答很短，响应时间通常远短于 30 秒；推理较慢的模型可在设置中调大。
-    pub const AI_TIMEOUT: u64 = 30;
-    /// 等待模型响应的最长时间的合法范围（秒）。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限取自调参，更长的等待与服务失去响应无异。
-    pub const AI_TIMEOUT_RANGE: std::ops::RangeInclusive<f32> = 10.0..=600.0;
-    /// 查找仓库的默认层数：覆盖「目录 / 分组 / 项目」这样的常见结构；扫描在后台进行，有目录项总数
-    /// 的上限，较深的层数不会拖慢界面。
-    pub const REPOSITORY_SCAN_DEPTH: usize = 3;
-    /// 查找仓库层数的合法范围。
-    ///
-    /// 超出范围的值在读入时忽略并报告。
-    pub const REPOSITORY_SCAN_DEPTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=8.0;
-    /// 终端回滚缓冲行数的合法范围。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限 1000000 行取自调参，限制回滚缓冲占用的内存。
-    pub const SCROLLBACK_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1_000_000.0;
-    /// 终端最低对比度的合法范围（WCAG 对比度，1 和 0 都表示不保护）。
-    ///
-    /// 上限 21 是 WCAG 对比度的最大值，即黑底白字之比。
-    pub const CONTRAST_RANGE: std::ops::RangeInclusive<f32> = 0.0..=21.0;
-
     /// 读取用户级配置，返回配置和读取过程中发现的问题（可能有多条）。
     ///
     /// 配置文件不存在或无法确定配置路径时返回默认值；内容无法理解的部分同样退回默认值，
@@ -1312,9 +941,9 @@ impl Config {
         (config, problems)
     }
 
-    /// 是否写有可能含凭据的设置：接口密钥、请求头，以及可能带用户名和密码的代理地址。
+    /// 是否写有可能含凭据的设置：可能带用户名和密码的代理地址。
     fn has_credentials(&self) -> bool {
-        self.ai_api_key.is_some() || !self.ai_headers.is_empty() || self.network_proxy.is_some()
+        self.network_proxy.is_some()
     }
 
     /// 把相对 `base`（上次读入或写出该文件时的配置）修改过的项写入指定文件，目录不存在时先创建。

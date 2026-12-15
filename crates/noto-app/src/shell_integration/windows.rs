@@ -198,9 +198,18 @@ fn notify() {
 }
 
 /// 是否由安装程序装在当前用户之下（NSIS 安装包）；进程内只判断一次。
+///
+/// 安装包在主程序旁写入 `noto-installation` 标记，内容为 `nsis` 或 `msi`；没有标记时是便携版。
+#[allow(clippy::disallowed_methods, reason = "只访问本机：安装包写在主程序旁的标记")]
 pub(super) fn per_user() -> bool {
     static PER_USER: OnceLock<bool> = OnceLock::new();
-    *PER_USER.get_or_init(crate::updates::installed_per_user)
+    *PER_USER.get_or_init(|| {
+        std::env::current_exe().ok().is_some_and(|exe| {
+            exe.parent()
+                .and_then(|dir| std::fs::read_to_string(dir.join("noto-installation")).ok())
+                .is_some_and(|marker| marker.trim() == "nsis")
+        })
+    })
 }
 
 pub(super) fn read() -> Integration {

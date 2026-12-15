@@ -131,21 +131,14 @@ fn vs_code_folders_may_be_uris() {
         "folders": [
             { "path": "app" },
             { "uri": "file:///work/%E6%96%87%E6%A1%A3", "name": "Docs" },
-            { "uri": "vscode-remote://ssh-remote+devbox/srv/app" },
         ],
         "settings": { "editor.tabSize": 2 },
     }"#;
     let folders = parse_project(text, Path::new("/work")).unwrap();
     let paths: Vec<_> = folders.iter().map(|f| f.path.clone()).collect();
-    let devbox = noto_backend::Target::new("devbox").unwrap();
-    let remote = noto_backend::virtual_path(&devbox, b"/srv/app");
     assert_eq!(
         paths,
-        [
-            PathBuf::from("/work/app"),
-            PathBuf::from("/work/文档"),
-            remote
-        ]
+        [PathBuf::from("/work/app"), PathBuf::from("/work/文档")]
     );
     assert_eq!(folders[1].name.as_deref(), Some("Docs"));
     assert_eq!(
@@ -159,35 +152,6 @@ fn vs_code_folders_may_be_uris() {
     assert_eq!(foreign::folder_uri("file:///bad%2"), None);
     assert_eq!(foreign::folder_uri("vscode-remote://wsl+Ubuntu/home"), None);
     assert_eq!(foreign::folder_uri("https://example.com/x"), None);
-}
-
-#[test]
-fn folders_of_a_remote_project_stay_on_its_host() {
-    let text = r#"{
-        "folders": [
-            { "path": "./project1" },
-            { "path": "../shared" },
-            { "path": "/home/user/project2" },
-            { "host": "other", "path": "/srv/app" },
-            { "uri": "file:///work/app" },
-        ],
-    }"#;
-    let devbox = noto_backend::Target::new("devbox").unwrap();
-    let other = noto_backend::Target::new("other").unwrap();
-    let dir = noto_backend::virtual_path(&devbox, b"/home/user/dev");
-    let folders = parse_project(text, &dir).unwrap();
-    let paths: Vec<_> = folders.iter().map(|f| f.path.clone()).collect();
-    let on = |target, path: &str| noto_backend::virtual_path(target, path.as_bytes());
-    assert_eq!(
-        paths,
-        [
-            on(&devbox, "/home/user/dev/project1"),
-            on(&devbox, "/home/user/shared"),
-            on(&devbox, "/home/user/project2"),
-            on(&other, "/srv/app"),
-            PathBuf::from("/work/app"),
-        ]
-    );
 }
 
 #[test]
@@ -233,34 +197,3 @@ fn foreign_projects_are_read_by_kind() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 远端主机上的目录写成 `host` 和其上的绝对路径，读回来是同一个虚拟路径。
-#[test]
-fn remote_folders_round_trip_with_their_host() {
-    let dir = scratch("remote");
-    let file = dir.join("ops.noto-project");
-    let devbox = noto_backend::Target::new("deploy@devbox:2222").unwrap();
-    let (app, logs) = (
-        noto_backend::virtual_path(&devbox, b"/srv/app"),
-        noto_backend::virtual_path(&devbox, b"/var/log"),
-    );
-    assert!(write_project(&file, &[app.clone(), logs.clone()]).unwrap());
-    let text = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        text.contains("{ \"host\": \"deploy@devbox:2222\", \"path\": \"/srv/app\" }"),
-        "{text}"
-    );
-    let paths: Vec<_> = read_project(&file)
-        .unwrap()
-        .into_iter()
-        .map(|f| f.path)
-        .collect();
-    assert_eq!(paths, [app, logs]);
-    assert_eq!(
-        parse_project(
-            r#"{ "folders": [ { "host": "bad host", "path": "/x" } ] }"#,
-            &dir
-        ),
-        None
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}

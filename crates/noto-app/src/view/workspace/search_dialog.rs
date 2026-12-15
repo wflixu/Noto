@@ -310,7 +310,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
         return;
     };
     let context = app.search_dialog_context();
-    let card = app.layout.terminal;
+    let card = app.dock_card(app.aux_tab_dock(crate::app::AuxTab::Result(app.search_dialog.pinned)));
     let row = dock.summary;
     match app.search_dialog.places.as_ref() {
         Some(places) if app.search_dialog.pinned.is_some() => {
@@ -382,7 +382,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制底部面板「搜索」标签的顶部一行，与快速打开的输入行相同：放大镜、查询，右端是结果统计和
 /// 搜索选项。
 fn draw_dock_query(app: &mut App, frame: &mut Frame<'_>, dock: &DockParts) {
-    let card = app.layout.terminal;
+    let card = app.dock_card(app.aux_tab_dock(crate::app::AuxTab::Result(app.search_dialog.pinned)));
     let row = dock.summary;
     let glass = (
         row.x + PICKER_ICON_X + icons::FILE_WIDTH / 2.0,
@@ -434,8 +434,6 @@ fn draw_empty(app: &App, frame: &mut Frame<'_>, area: Rect, dialog: bool) {
         t!("editor-bookmark-none-workspace")
     } else if d.query.text().is_empty() {
         t!("workspace-search-empty")
-    } else if !searching && !failed && d.engine.remote_failed() {
-        t!("workspace-search-remote-failed")
     } else if !searching && !failed {
         t!("editor-places-no-match")
     } else {
@@ -529,7 +527,7 @@ fn summary(app: &App) -> (String, Color) {
     if searching && engine.total() == 0 {
         return (t!("workspace-search-searching").to_owned(), p.text_dim);
     }
-    let more = if engine.is_truncated() || engine.gave_up() || engine.remote_failed() {
+    let more = if engine.is_truncated() || engine.gave_up() {
         "+"
     } else {
         ""
@@ -632,7 +630,6 @@ fn draw_context(
             relative: place.relative.clone(),
             line: n,
             col: None,
-            protocol_range: None,
             preview: text.replace('\t', "    "),
             marks,
             tag: None,
@@ -716,7 +713,6 @@ mod tests {
             relative: "a.md".into(),
             line: 5,
             col: Some(col),
-            protocol_range: None,
             preview: "…ue, for example \"Fixes #123\". -->".into(),
             tag: None,
             marks: std::iter::once(25..28).collect(),

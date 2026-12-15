@@ -12,9 +12,36 @@
     reason = "只访问本机：在本机安装命令行入口"
 )]
 
-#[cfg(any(target_os = "macos", all(test, unix)))]
-use crate::app::terminal::shell_quote;
 use crate::cli::Args;
+
+/// 字符 `c` 在 shell 中是否不需要引号。
+pub(crate) fn shell_safe(c: char) -> bool {
+    c.is_alphanumeric()
+        || matches!(
+            c,
+            '/' | '.' | '_' | '-' | '+' | ',' | ':' | '@' | '%' | '=' | '~'
+        )
+}
+
+/// 给 shell 用的路径：只有安全的字符（[`shell_safe`]）时原样，否则用单引号包起来（里面的
+/// 单引号写成 `'\''`）。
+pub(crate) fn shell_quote(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy();
+    if !text.is_empty() && text.chars().all(shell_safe) {
+        return text.into_owned();
+    }
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('\'');
+    for c in text.chars() {
+        if c == '\'' {
+            out.push_str(r"'\''");
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
+}
 
 /// 符号链接的位置和它指向的程序。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,8 +119,8 @@ fn bundle_of(exe: &std::path::Path) -> Option<&std::path::Path> {
 
 /// 返回运行中的 AppImage 文件。
 ///
-/// 只有程序位于 `APPDIR`（AppImage 运行时挂载的目录）内才算：这两个变量会被子进程继承，在 AppImage
-/// 版的内置终端里运行其他安装方式的 `winc` 时同样存在。
+/// 只有程序位于 `APPDIR`（AppImage 运行时挂载的目录）内才算：这两个变量会被子进程继承，运行
+/// 其他安装方式的 `winc` 时同样存在。
 #[cfg(any(all(unix, not(target_os = "macos")), all(test, unix)))]
 fn appimage_of(
     exe: &std::path::Path,
@@ -301,10 +328,6 @@ pub(crate) fn report_unreadable(args: &mut Args) -> bool {
 ///
 /// 只尝试打开目录和普通文件：打开没有写入端的命名管道会一直阻塞。
 fn unreadable(path: &std::path::Path) -> Option<String> {
-    // 远端的路径连接之后才能访问，由打开的流程报告。
-    if noto_backend::is_remote(path) {
-        return None;
-    }
     let result = std::fs::metadata(path).and_then(|meta| {
         if meta.is_dir() {
             std::fs::read_dir(path).map(|_| ())
@@ -421,35 +444,19 @@ fn launch_bundle(args: &Args) -> Option<bool> {
     Some(status.is_ok_and(|status| status.success()))
 }
 
-/// 返回通过 `open` 启动应用包 `bundle` 的参数：各目标按 [`crate::cli::argument`] 写出，要比较的
-/// 文件写成 `--diff` 和两个绝对路径，要合并的文件写成 `--merge` 和四个绝对路径。
-///
-/// 合并的结果文件由 `--merge` 再次列为目标，不另外写出。
+/// 返回通过 `open` 启动应用包 `bundle` 的参数：各目标按 [`crate::cli::argument`] 写出。
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn open_arguments(bundle: &std::path::Path, args: &Args) -> Vec<std::ffi::OsString> {
-    use crate::instance::absolute;
 
     let mut out: Vec<std::ffi::OsString> = vec!["-n".into(), "-a".into(), bundle.into()];
-    if args.targets.is_empty() && args.diffs.is_empty() {
+    if args.targets.is_empty() {
         return out;
     }
     out.push("--args".into());
     if args.add {
         out.push("--add".into());
     }
-    let results: Vec<&std::path::Path> = args.merges.iter().map(|m| m.result.as_path()).collect();
-    let targets = (args.targets.iter()).filter(|t| !results.contains(&t.path.as_path()));
-    out.extend(targets.map(crate::cli::argument));
-    for diff in &args.diffs {
-        out.push("--diff".into());
-        out.push(absolute(&diff.left).into());
-        out.push(absolute(&diff.right).into());
-    }
-    for merge in &args.merges {
-        out.push("--merge".into());
-        let paths = [&merge.ours, &merge.theirs, &merge.base, &merge.result];
-        out.extend(paths.map(|path| absolute(path).into()));
-    }
+    out.extend(args.targets.iter().map(crate::cli::argument));
     out
 }
 

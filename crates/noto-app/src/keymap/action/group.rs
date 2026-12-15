@@ -1,4 +1,4 @@
-//! 命令的分组（[`Group`]）和所属的可选模块（[`Module`]）。
+//! 命令的分组（[`Group`]）。
 
 use super::*;
 
@@ -12,7 +12,6 @@ impl Action {
             | GoToSymbol
             | GoToLine
             | GoToDefinition
-            | GoToImplementation
             | OpenLink
             | FindReferences
             | GoBack
@@ -20,7 +19,6 @@ impl Action {
             | Settings
             | ExportSettings
             | ImportSettings
-            | ReleaseNotes
             | RecentNotices
             | KeyboardShortcuts
             | RecordKeys
@@ -32,9 +30,6 @@ impl Action {
             | OpenProject
             | AddFolder
             | SaveProjectAs
-            | RemoteConnect
-            | RemoteDisconnect
-            | RemoteForwardPort
             | Save
             | SaveWithoutFormatting
             | SaveAs
@@ -67,7 +62,6 @@ impl Action {
             | CopyKeyPath
             | RevealActiveFile
             | RevealActiveInTree
-            | OpenInTerminal
             | Quit => Group::File,
             NewWindow
             | ReloadFromDisk
@@ -202,9 +196,7 @@ impl Action {
             | ClearBookmarks
             | Format
             | FormatSelection
-            | Fix
-            | CompareWithClipboard
-            | CompareWithSaved => Group::Edit,
+            | Fix => Group::Edit,
             Find | Replace | FindNext | FindPrevious | HighlightWord | ClearWordHighlights
             | ReplaceOne | ReplaceAll | SelectAllMatches | ToggleCase | ToggleWord
             | ToggleRegex | FilterLines | FindInFiles | OpenSearchDialog | ReplaceInFiles
@@ -243,107 +235,7 @@ impl Action {
             | ShowPreviewOnly
             | ToggleReadOnly
             | ToggleReadOnlyAll
-            | LspStart
-            | LspStop
-            | LspRestart
-            | LspNextProblem
-            | LspPreviousProblem
-            | LspHover
-            | LspComplete
-            | LspCodeActions
-            | LspRename
-            | NextDifference
-            | PreviousDifference
-            | DiffCopyToLeft
-            | DiffCopyToRight
-            | NextDiffFile
-            | PreviousDiffFile
-            | ToggleDiffLayout
-            | GitShowChanges
-            | GitShowAllChanges
-            | GitToggleCombinedDiff
-            | ChangesShowDiff
-            | ChangesOpenSource
-            | ChangesRollback
-            | GitShowLog
-            | GitGoToRevision
-            | GitRewordCommit
-            | GitGoToChildCommit
-            | GitGoToParentCommit
-            | GitShowOutput
-            | GitGenerateCommitMessage
-            | GitClone
-            | GitInit
-            | GitSwitchRepository
-            | GitAddRepository
-            | GitSwitchWorktree
-            | GitNewWorktree
-            | GitSwitchBranch
-            | GitNewBranch
-            | GitFetch
-            | GitPull
-            | GitPullRebase
-            | GitPullFrom
-            | GitPush
-            | GitPushTo
-            | GitSync
-            | GitStash
-            | GitStageAll
-            | GitUnstageAll
-            | GitStageFile
-            | GitFileHistory
-            | GitCompareWithBranch
-            | GitSelectionHistory
-            | GitBlame
-            | ShowCommit
-            | GitRevertChange
-            | ToggleTerminal
-            | ToggleTerminalPanel
-            | ToggleOtherTerminalPanel
-            | EnableTerminal
-            | RunConfiguration
-            | RunCurrentFile
-            | SelectPythonInterpreter
-            | StopConfiguration
-            | EditRunConfigurations
             | SendHttpRequest
-            | ClearTerminal
-            | TerminalCopy
-            | TerminalPaste
-            | NewTerminal
-            | NewEditorTerminal
-            | CloseTerminal
-            | NextTerminal
-            | PreviousTerminal
-            | SplitTerminal
-            | MoveTerminalToGroup
-            | MoveTerminalToOtherDock
-            | MoveTerminalToEditor
-            | MoveTerminalToPanel
-            | NextTerminalPane
-            | PreviousTerminalPane
-            | FocusTerminal1
-            | FocusTerminal2
-            | FocusTerminal3
-            | FocusTerminal4
-            | FocusTerminal5
-            | FocusTerminal6
-            | FocusTerminal7
-            | FocusTerminal8
-            | FocusTerminal9
-            | FindInTerminal
-            | MaximizeTerminal
-            | ScrollTerminalTop
-            | ScrollTerminalBottom
-            | ToggleTerminalPosition
-            | RenameTerminal
-            | PreviousCommand
-            | NextCommand
-            | FoldOutput
-            | UnfoldOutput
-            | NextError
-            | PreviousError
-            | SendToTerminal
             | SplitRight
             | SplitDown
             | MoveToSplitRight
@@ -353,109 +245,6 @@ impl Action {
             | NextPane
             | PreviousPane
             | ToggleExpandedPane => Group::View,
-        }
-    }
-
-    /// 命令属于哪个可选模块；不属于任何模块的命令总是可用。
-    pub fn module(self) -> Option<Module> {
-        match self {
-            Action::GitShowChanges
-            | Action::GitShowAllChanges
-            | Action::GitToggleCombinedDiff
-            | Action::ChangesShowDiff
-            | Action::ChangesOpenSource
-            | Action::ChangesRollback
-            | Action::GitShowLog
-            | Action::GitGoToRevision
-            | Action::GitRewordCommit
-            | Action::GitGoToChildCommit
-            | Action::GitGoToParentCommit
-            | Action::GitShowOutput
-            | Action::GitGenerateCommitMessage
-            | Action::GitClone
-            | Action::GitInit
-            | Action::GitSwitchRepository
-            | Action::GitAddRepository
-            | Action::GitSwitchWorktree
-            | Action::GitNewWorktree
-            | Action::GitSwitchBranch
-            | Action::GitNewBranch
-            | Action::GitFetch
-            | Action::GitPull
-            | Action::GitPullRebase
-            | Action::GitPullFrom
-            | Action::GitPush
-            | Action::GitPushTo
-            | Action::GitSync
-            | Action::GitStash
-            | Action::GitStageAll
-            | Action::GitUnstageAll
-            | Action::GitStageFile
-            | Action::GitFileHistory
-            | Action::GitCompareWithBranch
-            | Action::GitSelectionHistory
-            | Action::GitBlame
-            | Action::ShowCommit
-            | Action::GitRevertChange => Some(Module::Git),
-            Action::ToggleTerminal
-            | Action::ToggleTerminalPanel
-            | Action::ToggleOtherTerminalPanel
-            | Action::RunConfiguration
-            | Action::RunCurrentFile
-            | Action::SelectPythonInterpreter
-            | Action::StopConfiguration
-            | Action::EditRunConfigurations
-            | Action::ClearTerminal
-            | Action::TerminalCopy
-            | Action::TerminalPaste
-            | Action::NewTerminal
-            | Action::NewEditorTerminal
-            | Action::CloseTerminal
-            | Action::NextTerminal
-            | Action::PreviousTerminal
-            | Action::SplitTerminal
-            | Action::MoveTerminalToGroup
-            | Action::MoveTerminalToOtherDock
-            | Action::MoveTerminalToEditor
-            | Action::MoveTerminalToPanel
-            | Action::NextTerminalPane
-            | Action::PreviousTerminalPane
-            | Action::FocusTerminal1
-            | Action::FocusTerminal2
-            | Action::FocusTerminal3
-            | Action::FocusTerminal4
-            | Action::FocusTerminal5
-            | Action::FocusTerminal6
-            | Action::FocusTerminal7
-            | Action::FocusTerminal8
-            | Action::FocusTerminal9
-            | Action::FindInTerminal
-            | Action::MaximizeTerminal
-            | Action::ScrollTerminalTop
-            | Action::ScrollTerminalBottom
-            | Action::ToggleTerminalPosition
-            | Action::RenameTerminal
-            | Action::PreviousCommand
-            | Action::NextCommand
-            | Action::FoldOutput
-            | Action::UnfoldOutput
-            | Action::NextError
-            | Action::PreviousError
-            | Action::SendToTerminal => Some(Module::Terminal),
-            Action::RemoteConnect | Action::RemoteDisconnect | Action::RemoteForwardPort => {
-                Some(Module::Remote)
-            }
-            Action::GoToImplementation
-            | Action::LspStart
-            | Action::LspStop
-            | Action::LspRestart
-            | Action::LspNextProblem
-            | Action::LspPreviousProblem
-            | Action::LspHover
-            | Action::LspComplete
-            | Action::LspCodeActions
-            | Action::LspRename => Some(Module::Lsp),
-            _ => None,
         }
     }
 }

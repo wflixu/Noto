@@ -1,23 +1,18 @@
-//! 文档的诊断：语言服务器发布的诊断和运行命令得到的诊断分开保存、分别替换，查询时按位置合并。
-//!
-//! 运行命令得到的诊断不属于语言服务器的状态：没有接入服务器的文档同样保存和显示，解除或重置
-//! 服务器时保留。
+//! 运行命令得到的诊断：按运行的标识整体替换，查询时按位置给出。
 
 mod index;
+mod types;
+
+pub use types::{
+    Diagnostic, DiagnosticRange, DiagnosticTags, Position, PositionEncoding, Severity,
+};
 
 use std::cell::OnceCell;
 use std::ops::Range;
 
 use ropey::Rope;
-use noto_lsp::{Diagnostic, PositionEncoding, Severity};
-
 use super::Document;
 pub(crate) use index::Diagnostics;
-
-/// 是否为错误或警告。未标明级别的诊断按警告处理。
-fn is_problem(severity: Option<Severity>) -> bool {
-    matches!(severity, Some(Severity::Error | Severity::Warning) | None)
-}
 
 /// 错误和警告起点所在的行（从 0 起），每组升序且不重复。
 ///
@@ -74,7 +69,7 @@ impl ProblemLines {
 pub(crate) struct RunDiagnostics {
     /// 各次运行的诊断，按运行的标识整体替换。
     index: Diagnostics,
-    /// 错误和警告起点所在的行，首次查询时计算；诊断、服务器的诊断或行的划分改变时清空。
+    /// 错误和警告起点所在的行，首次查询时计算；诊断或行的划分改变时清空。
     problems: OnceCell<ProblemLines>,
 }
 
@@ -150,47 +145,30 @@ pub(super) fn char_span(text: &Rope, lines: &Range<usize>) -> Option<(usize, usi
     Some((start, end, lines.end >= text.len_lines()))
 }
 
-/// 按起点合并两组已按起点排序的诊断，起点相同时 `first` 中的在前。
-fn merge<'a>(
-    first: impl Iterator<Item = (Range<usize>, &'a Diagnostic)>,
-    second: impl Iterator<Item = (Range<usize>, &'a Diagnostic)>,
-) -> impl Iterator<Item = (Range<usize>, &'a Diagnostic)> {
-    let (mut first, mut second) = (first.peekable(), second.peekable());
-    std::iter::from_fn(move || match (first.peek(), second.peek()) {
-        (Some(a), Some(b)) if b.0.start < a.0.start => second.next(),
-        (Some(_), _) => first.next(),
-        (None, _) => second.next(),
-    })
-}
-
 impl Document {
-    /// 返回与行范围 `lines`（从 0 起，末端不含）相交的全部诊断及其当前字符范围：语言服务器发布的
-    /// 和运行命令得到的，按字符起点排序，起点相同时服务器的在前。
+    /// 返回与行范围 `lines`（从 0 起，末端不含）相交的全部诊断及其当前字符范围，按字符起点排序。
     ///
     /// 同一参数下各项的先后在两次编辑之间不变，可按序号指认其中一条。
     pub fn diagnostics(
         &self,
         lines: Range<usize>,
     ) -> impl Iterator<Item = (Range<usize>, &Diagnostic)> {
-        merge(
-            self.lsp_diagnostics(lines.clone()),
-            self.run_diagnostics(lines),
-        )
+        self.run_diagnostics(lines)
     }
 
     /// 是否有任何诊断。为假时 [`Document::diagnostics`] 不返回任何诊断。
     pub fn has_diagnostics(&self) -> bool {
-        self.run.is_some() || (self.lsp.as_ref()).is_some_and(|lsp| lsp.has_diagnostics())
+        self.run.is_some()
     }
 
-    /// 依次返回服务器诊断和运行命令诊断中错误和警告起点所在的行，供概览标尺绘制。两组分别统计和
-    /// 缓存；服务器已报告的行不在运行命令一组中。
+    /// 返回运行命令诊断中错误和警告起点所在的行，供概览标尺绘制；结果首次查询时计算并缓存。
     pub fn problem_lines(&self) -> impl Iterator<Item = &ProblemLines> {
-        let run = (self.run.as_ref().zip(self.text.rope())).map(|(run, text)| {
-            (run.problems)
-                .get_or_init(|| ProblemLines::collect(text, self.run_diagnostics(0..usize::MAX)))
-        });
-        self.lsp_problem_lines().into_iter().chain(run)
+        (self.run.as_ref().zip(self.text.rope()))
+            .map(|(run, text)| {
+                (run.problems)
+                    .get_or_init(|| ProblemLines::collect(text, self.run_diagnostics(0..usize::MAX)))
+            })
+            .into_iter()
     }
 
     /// 返回行范围 `lines`（从 0 起，末端不含）中错误和警告起点所在的行，供行内诊断铺色。起点在
@@ -204,8 +182,7 @@ impl Document {
         ProblemLines::collect(text, items.filter(|(range, _)| range.start >= first))
     }
 
-    /// 返回与行范围相交的运行命令诊断，按字符起点排序。行范围从 0 起，末端不含。语言服务器已在
-    /// 同一行报告错误或警告时不列出，避免同一问题显示两次。
+    /// 返回与行范围相交的运行命令诊断，按字符起点排序。行范围从 0 起，末端不含。
     fn run_diagnostics(
         &self,
         lines: Range<usize>,
@@ -216,32 +193,13 @@ impl Document {
             (visible.into_iter())
                 .flat_map(move |(start, end, eof)| run.index.intersect(start, end, eof))
         });
-        found.filter(|(range, _)| !self.server_reports(range.start))
-    }
-
-    /// 服务器的诊断变化后，运行命令诊断的行需要重新统计：其中哪些让位随之改变。
-    pub(super) fn recount_run_problems(&mut self) {
-        if let Some(run) = &mut self.run {
-            run.problems.take();
-        }
-    }
-
-    /// 语言服务器是否在字符位置 `at` 所在的行报告了错误或警告。
-    fn server_reports(&self, at: usize) -> bool {
-        let Some(text) = self.text.rope().filter(|_| self.lsp.is_some()) else {
-            return false;
-        };
-        let line = text.char_to_line(at.min(text.len_chars()));
-        self.lsp_diagnostics(line..line + 1).any(|(range, item)| {
-            is_problem(item.severity) && text.char_to_line(range.start) == line
-        })
+        found
     }
 
     /// 以 `items` 替换运行 `key` 得到的诊断，其他运行的诊断保留。文档没有文本时返回 `false`。
     ///
     /// `items` 的范围按行和列给出（从 0 起，列按 Unicode 标量计），列超出行尾时取行尾，行超出
-    /// 文本时取文末。此后诊断随编辑移动，与服务器的诊断相同。`items` 为空且没有其他运行的诊断时
-    /// 释放存储。
+    /// 文本时取文末。此后诊断随编辑移动。`items` 为空且没有其他运行的诊断时释放存储。
     pub fn set_run_diagnostics(&mut self, key: u64, items: Vec<Diagnostic>) -> bool {
         let Some(text) = self.text.rope() else {
             return false;

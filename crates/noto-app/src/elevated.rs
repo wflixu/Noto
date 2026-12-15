@@ -213,11 +213,10 @@ fn write_in_place(copy: &Path, target: &Path) -> io::Result<()> {
 
 /// 保存 `path` 失败、原因为 `error` 时能否以管理员身份重试：是本机的文件，且是系统拒绝了写入。
 ///
-/// 文档只读等 winc 自己的拒绝不算；远端主机上和 WSL 发行版中的文件不经本机的管理员权限。
+/// 文档只读等 winc 自己的拒绝不算；WSL 发行版中的文件不经本机的管理员权限。
 pub fn can_retry(path: &Path, error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::PermissionDenied
         && error.raw_os_error().is_some()
-        && !noto_backend::is_remote(path)
         && noto_editor::wsl::locate(path).is_none()
 }
 
@@ -404,7 +403,7 @@ fn quote_argument(arg: &std::ffi::OsStr, out: &mut Vec<u16>) {
 fn run_as_admin(exe: &Path, args: &[OsString], _: Owner, name: &str) -> Result<(), Refusal> {
     /// `osascript` 报告的「用户已取消」错误码（`AppleScript` 的 `userCanceledErr`）。
     const USER_CANCELED: &str = "(-128)";
-    let quote = |text: &std::ffi::OsStr| crate::app::terminal::shell_quote(Path::new(text));
+    let quote = |text: &std::ffi::OsStr| crate::shell_command::shell_quote(Path::new(text));
     let mut command = quote(exe.as_os_str());
     for arg in args {
         command.push(' ');
@@ -543,20 +542,6 @@ mod tests {
         assert!(Identity::parse("file:1".as_ref()).is_none());
         assert!(Identity::parse("link:1:2".as_ref()).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn only_local_files_the_system_refused_can_retry() {
-        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
-        let os_denied = io::Error::from_raw_os_error(if cfg!(windows) { 5 } else { 13 });
-        let local = Path::new("/etc/hosts");
-        assert!(can_retry(local, &os_denied));
-        // winc 自己的拒绝（文档只读）不是系统的拒绝。
-        assert!(!can_retry(local, &denied));
-        assert!(!can_retry(local, &io::Error::other("full")));
-        let target = noto_backend::Target::new("host").unwrap();
-        let remote = noto_backend::virtual_path(&target, b"/etc/hosts");
-        assert!(!can_retry(&remote, &os_denied));
     }
 
     #[test]

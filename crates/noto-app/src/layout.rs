@@ -66,11 +66,6 @@ pub struct Layout {
     /// 标签栏右端「在浏览器中打开」按钮（仅当前文件是网页时有）；没有时为空矩形，由
     /// `App::relayout` 放置。
     pub browser: Rect,
-    /// 标签栏右端「运行当前文件」按钮（仅当前文件能在终端中运行时有）；没有时为空矩形，由
-    /// `App::relayout` 放置。
-    pub run_file: Rect,
-    /// 终端或日志标签在标签栏右端的「移至面板」按钮；当前标签不是两者时为空矩形。
-    pub terminal_return: Rect,
     /// 分栏模式下的预览区域，与源代码所在的编辑区分开。不分栏时为空矩形。
     pub split: Rect,
     /// 分栏预览时左右两半之间可拖动的范围，比分隔线两侧各宽出数个逻辑像素；不分栏时为空矩形。
@@ -93,24 +88,19 @@ pub struct Layout {
     pub picker: Rect,
     /// 窗口底部的状态栏。
     pub status: Rect,
-    /// 编辑区旁边的终端面板：位于下方时从编辑区卡片下部划出，位于右侧时从右部划出；
-    /// 关闭时尺寸为 0。
+    /// 编辑区下方的辅助栏：从编辑区卡片下部划出；关闭时尺寸为 0。
     ///
     /// 由 `App::relayout` 计算。
-    pub terminal: Rect,
-    /// 编辑区和终端面板之间的间距：面板在下方时上下拖动调整高度，在右侧时左右拖动调整宽度。
-    pub terminal_divider: Rect,
-    /// 默认位置另一侧的终端面板卡片，关闭时尺寸为 0。
-    pub other_terminal: Rect,
-    /// 编辑区和另一侧终端面板之间的间距，拖动时调整该面板尺寸。
-    pub other_terminal_divider: Rect,
-    /// 编辑区一栏（顶栏那一行连同下面的编辑区），终端面板最大化时铺满这一栏；面板关闭时尺寸
+    pub dock: Rect,
+    /// 编辑区和下方辅助栏之间的间距：上下拖动调整高度。
+    pub dock_divider: Rect,
+    /// 编辑区右侧的辅助栏卡片，关闭时尺寸为 0。
+    pub other_dock: Rect,
+    /// 编辑区和右侧辅助栏之间的间距，左右拖动调整宽度。
+    pub other_dock_divider: Rect,
+    /// 编辑区一栏（顶栏那一行连同下面的编辑区），辅助栏最大化时铺满这一栏；面板关闭时尺寸
     /// 为 0。
     pub column: Rect,
-    /// 窗口底部、侧栏和编辑区下方的 Git 面板；不显示时尺寸为 0。由 `App::relayout` 计算。
-    pub git_panel: Rect,
-    /// 编辑区和 Git 面板之间的间距：上下拖动调整面板的高度。
-    pub git_divider: Rect,
 }
 
 impl Layout {
@@ -217,7 +207,7 @@ impl Layout {
         };
 
         let picker = if picker_rows > 0 {
-            // 面板在窗口中居中，不随侧栏、终端移动；左右合计至少留出 48 像素，窄窗口下随之收窄。
+            // 面板在窗口中居中，不随侧栏、辅助栏移动；左右合计至少留出 48 像素，窄窗口下随之收窄。
             let w = PICKER_WIDTH.min(window.w - 48.0).max(0.0);
             let h = BAR_HEIGHT + picker_rows as f32 * PICKER_ROW + 2.0 * PICKER_PAD;
             let x = (window.x + (window.w - w) / 2.0).round();
@@ -241,8 +231,6 @@ impl Layout {
             tabs,
             preview: Rect::default(),
             browser: Rect::default(),
-            run_file: Rect::default(),
-            terminal_return: Rect::default(),
             split: Rect::default(),
             split_divider: Rect::default(),
             editor,
@@ -254,13 +242,11 @@ impl Layout {
             search_find_h: search_rows.0,
             picker,
             status,
-            terminal: Rect::default(),
-            terminal_divider: Rect::default(),
-            other_terminal: Rect::default(),
-            other_terminal_divider: Rect::default(),
+            dock: Rect::default(),
+            dock_divider: Rect::default(),
+            other_dock: Rect::default(),
+            other_dock_divider: Rect::default(),
             column: Rect::default(),
-            git_panel: Rect::default(),
-            git_divider: Rect::default(),
         }
     }
 
@@ -384,17 +370,16 @@ pub fn scrollbar_thumb(track: Rect, scroll: f32, content: f32) -> Option<Rect> {
     Some(Rect::new(x, y, SCROLLBAR_THUMB, h))
 }
 
-/// 概览标尺中 Git 改动一列标记的参数（离轨道右边的距离，宽度），逻辑像素。
+/// 概览标尺左侧一列的宽度参数（离轨道右边的距离，宽度），逻辑像素。
 ///
 /// 该列位于滑块左侧、与滑块相隔 1 逻辑像素，既不与滑块重叠，
 /// 也不超出滚动条的可点击区域（[`SCROLLBAR_HIT`]）。
-pub const GIT_LANE: (f32, f32) = (11.0, 3.0);
+pub const RULER_LANE_LEFT: (f32, f32) = (11.0, 3.0);
 
 /// 概览标尺中诊断、查找结果、选中文字出现位置与书签一列标记的参数（离轨道右边的距离，宽度），
 /// 逻辑像素。
 ///
-/// 宽度与 [`GIT_LANE`] 相同，居中于滑块所在的一列；该列绘制为圆头，
-/// [`GIT_LANE`] 绘制为直角细条（与行号栏的标记同形），二者形状可区分。
+/// 宽度与 [`RULER_LANE_LEFT`] 相同，居中于滑块所在的一列；该列绘制为圆头。
 pub const MARK_LANE: (f32, f32) = (5.5, 3.0);
 
 /// 概览标尺上单个标记的最小高度（逻辑像素）。
@@ -435,31 +420,11 @@ impl Ruler {
         self.top + row as f32 / self.total as f32 * self.height
     }
 
-    /// 返回 `lane` 上从 `rows.start` 行到 `rows.end` 行的一段，至少 [`RULER_MIN`] 高；
-    /// `rows` 为空时标记以该行的上沿为中心。
-    pub fn rect(&self, lane: (f32, f32), rows: std::ops::Range<usize>) -> Rect {
-        let (y0, y1) = (self.y(rows.start), self.y(rows.end));
-        let h = (y1 - y0).max(RULER_MIN);
-        let y = if rows.is_empty() { y0 - h / 2.0 } else { y0 };
-        Rect::new(self.right - lane.0, y.round(), lane.1, h.round())
-    }
-
-    /// 在 `lane` 上绘制一段直角标记，形状与行号栏的标记相同（几何同 [`Ruler::rect`]）。
-    pub fn mark(
-        &self,
-        frame: &mut Frame<'_>,
-        lane: (f32, f32),
-        rows: std::ops::Range<usize>,
-        color: Color,
-    ) {
-        frame.rect_clipped(self.rect(lane, rows), 0.0, color, self.clip);
-    }
-
     /// 在第 `row` 个显示行的中间绘制横跨两列标记、高 2 逻辑像素的细线，标出光标所在行。
     pub fn line(&self, frame: &mut Frame<'_>, row: usize, color: Color) {
         let y = (self.y(row) + self.y(row + 1)) / 2.0;
         let (left, right) = (
-            self.right - GIT_LANE.0,
+            self.right - RULER_LANE_LEFT.0,
             self.right - MARK_LANE.0 + MARK_LANE.1,
         );
         let rect = Rect::new(left, (y - 1.0).round(), right - left, 2.0);
@@ -518,10 +483,6 @@ pub enum Scrollbar {
     Editor,
     /// 编辑区的水平滚动条。
     EditorHorizontal,
-    /// 差异标签左侧的水平滚动条。
-    DiffLeftHorizontal,
-    /// 差异标签右侧的水平滚动条；单栏时只有这一条。
-    DiffRightHorizontal,
     /// 文件树的竖直滚动条。
     Tree,
     /// 文件树的水平滚动条。
@@ -532,18 +493,8 @@ pub enum Scrollbar {
     Picker,
     /// 「在文件中查找」对话框或底部「搜索」标签中结果列表的竖直滚动条。
     SearchResults,
-    /// 提交视图改动列表的竖直滚动条。
-    Commit,
     /// 文件视图底部大纲符号列表的竖直滚动条。
     Outline,
-    /// 提交视图中提交历史一组的竖直滚动条。
-    CommitHistory,
-    /// Git 面板中日志提交列表的竖直滚动条。
-    GitPanel,
-    /// Git 日志左侧的分支面板。
-    LogBranches,
-    /// 终端面板的竖直滚动条（回滚缓冲）。
-    Terminal,
     /// Markdown 预览的竖直滚动条。
     Markdown,
     /// Markdown 预览中比正文宽的表格的水平滚动条。

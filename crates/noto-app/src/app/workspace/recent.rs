@@ -13,18 +13,10 @@ use crate::app::input::palette::{matched, needle, rate};
 pub(crate) fn folder_label(folder: &Path) -> (String, String) {
     let name = noto_editor::display_name(folder).into_owned();
     let parent = match folder.parent() {
-        Some(parent) if recent_host(folder).is_some() && recent_host(parent).is_none() => {
-            noto_editor::display_path(folder, None)
-        }
         Some(parent) => noto_editor::display_path(parent, None),
         None => String::new(),
     };
     (name, parent)
-}
-
-/// 返回虚拟路径中保存的主机名称。
-pub(crate) fn recent_host(path: &Path) -> Option<String> {
-    noto_backend::locate(path).map(|location| location.target.as_str().to_owned())
 }
 
 /// 最近目录在列表中淡色显示的上级目录。
@@ -62,11 +54,7 @@ fn recent_parents(folders: &[PathBuf], title: impl Fn(&Path) -> String) -> Vec<P
                 .filter(|&j| j != i && names[j] == names[i])
                 .map(|j| texts[j].as_str())
                 .collect();
-            let keep = if recent_host(&folders[i]).is_some() {
-                Some(0)
-            } else {
-                (!others.is_empty()).then(|| distinct_start(&texts[i], &others))
-            };
+            let keep = (!others.is_empty()).then(|| distinct_start(&texts[i], &others));
             Parent {
                 text: texts[i].clone(),
                 keep,
@@ -232,11 +220,11 @@ impl App {
     }
 
     /// 记下第 `index` 个标签的文件此刻打开，稍后随现场一并写入最近文件（见
-    /// [`Self::take_recent_files`]），切换标签不必每次写状态文件。预览标签、比较和终端不记，
+    /// [`Self::take_recent_files`]），切换标签不必每次写状态文件。预览标签、比较不记，
     /// 设置中停用了记录最近打开的文件时都不记。
     pub(in crate::app) fn queue_recent_file(&mut self, index: usize) {
         let doc = &self.editor.documents[index];
-        let skipped = self.preview_index() == Some(index) || doc.diff.is_some() || doc.terminal;
+        let skipped = self.preview_index() == Some(index);
         if skipped || !self.records_recent_files() {
             return;
         }
@@ -263,10 +251,8 @@ impl App {
         }
         let excluded = self.recent_file_exclusions();
         files.retain(|(path, _)| {
-            noto_backend::locate(path).is_some() || {
-                !excluded.iter().any(|root| path.starts_with(root))
-                    && noto_backend::fs::is_file(path)
-            }
+            !excluded.iter().any(|root| path.starts_with(root))
+                && noto_backend::fs::is_file(path)
         });
         files
     }
@@ -327,11 +313,7 @@ impl App {
         }
         self.finish_name_input();
         self.overlays.picker.places = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
-        self.overlays.picker.remote = None;
         self.overlays.picker.languages = false;
-        self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.recent_files = false;
         self.overlays.picker.folders = true;

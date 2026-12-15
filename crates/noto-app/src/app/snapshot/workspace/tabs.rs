@@ -31,7 +31,7 @@ fn numbered_tab_commands_switch_by_position() {
     app.open_path(&dir.join("Cargo.toml"));
     let active = |app: &App| app.editor.active().map(|d| d.name().into_owned());
 
-    app.focus = Focus::Terminal;
+    app.focus = Focus::Tree;
     app.run_action(Action::FocusTab1);
     assert_eq!(active(&app).as_deref(), Some("main.rs"));
     assert_eq!(app.focus, Focus::Editor);

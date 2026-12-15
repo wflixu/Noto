@@ -6,7 +6,6 @@
 
 use crate::app::workspace::watch::DiskBack;
 use noto_editor::DiskTaken;
-use noto_editor::diff_view::{DiffSide, DiffView};
 use noto_i18n::t;
 
 use super::*;
@@ -14,8 +13,6 @@ use super::*;
 /// 冲突卡片上的按钮。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConflictAction {
-    /// 打开一个只读标签，列出磁盘版本与未保存的修改之间的差异。
-    Compare,
     /// 换成磁盘上的内容。
     TakeDisk,
     /// 保留未保存的修改，保存时覆盖磁盘上的内容。
@@ -24,8 +21,7 @@ pub enum ConflictAction {
 
 impl ConflictAction {
     /// 冲突卡片上从左到右的按钮。
-    pub const ALL: [ConflictAction; 3] = [
-        ConflictAction::Compare,
+    pub const ALL: [ConflictAction; 2] = [
         ConflictAction::TakeDisk,
         ConflictAction::KeepMine,
     ];
@@ -33,7 +29,6 @@ impl ConflictAction {
     /// 按钮上的文字。
     pub fn label(self) -> &'static str {
         match self {
-            ConflictAction::Compare => t!("git-disk-conflict-compare"),
             ConflictAction::TakeDisk => t!("git-disk-conflict-take-disk"),
             ConflictAction::KeepMine => t!("git-disk-conflict-keep-mine"),
         }
@@ -43,8 +38,6 @@ impl ConflictAction {
 /// `⌘S` 保存冲突的文档时，提示框上的选择。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverwriteChoice {
-    /// 先比较两边的差异，不保存。
-    Compare,
     /// 用未保存的内容覆盖磁盘上的文件；为真时原样写出（「保存但不格式化」）。
     Overwrite(bool),
     /// 不保存。
@@ -66,7 +59,6 @@ impl App {
             return;
         };
         match action {
-            ConflictAction::Compare => self.compare_with_disk(id),
             ConflictAction::TakeDisk => self.take_disk_version(id),
             ConflictAction::KeepMine => {
                 if let Some(doc) = self.editor.document_mut(id) {
@@ -77,50 +69,6 @@ impl App {
         }
         self.set_hover(Hover::None);
         self.request_redraw();
-    }
-
-    /// 打开（或刷新）一个并排差异的标签：左边是磁盘上的版本，右边是未保存的内容。
-    ///
-    /// 两边内容相同时（例如别的程序写入的正是这些内容）不打开标签，直接解除冲突。
-    fn compare_with_disk(&mut self, id: DocumentId) {
-        let Some(doc) = self.editor.document(id) else {
-            return;
-        };
-        let name = doc.name().into_owned();
-        let disk = match doc.disk_text() {
-            Ok(text) => text,
-            Err(e) => {
-                let error = e.to_string();
-                self.notify(
-                    NoticeKind::Error,
-                    t!("git-read-file-failed", name = &name, error = error),
-                );
-                return;
-            }
-        };
-        let mine = doc.text_range(0, usize::MAX).unwrap_or_default();
-        let language = doc.highlighter.language();
-        let path = doc.path.clone();
-        let view = DiffView::new(
-            DiffSide::new(
-                t!("git-disk-conflict-side-disk"),
-                &disk,
-                path.clone(),
-                language,
-            ),
-            DiffSide::new(t!("git-disk-conflict-side-unsaved"), &mine, None, language),
-        );
-        if view.is_identical() {
-            self.take_disk_version(id);
-            self.flash(t!("git-disk-conflict-identical", name = name.as_str()));
-            return;
-        }
-
-        self.editor
-            .show_diff(&t!("git-disk-conflict-compare-title", name = name), view);
-        self.focus = Focus::Editor;
-        self.relayout();
-        self.clamp_scroll();
     }
 
     /// 把文档 `id` 换成磁盘上的内容，放弃未保存的修改（`⌘Z` 可以撤回）。
@@ -192,7 +140,6 @@ impl App {
             use crate::app::AlertButton;
 
             let buttons = vec![
-                AlertButton::new(t!("git-disk-conflict-compare")),
                 AlertButton::cancel(t!("common-cancel")),
                 AlertButton {
                     destructive: true,
@@ -204,8 +151,7 @@ impl App {
             // 没有弹出时不保存，并说明原因。
             self.show_alert(&message, detail, buttons, None, move |index, _| {
                 let choice = match index {
-                    0 => OverwriteChoice::Compare,
-                    2 => OverwriteChoice::Overwrite(as_is),
+                    1 => OverwriteChoice::Overwrite(as_is),
                     _ => OverwriteChoice::Cancel,
                 };
                 Some(UserEvent::Overwrite(id, choice))
@@ -224,12 +170,6 @@ impl App {
     /// 处理保存冲突文档时提示框上的选择。
     pub(in crate::app) fn answer_overwrite(&mut self, id: DocumentId, choice: OverwriteChoice) {
         match choice {
-            OverwriteChoice::Compare => {
-                if let Some(index) = self.editor.index_of(id) {
-                    self.editor.active = Some(index);
-                }
-                self.compare_with_disk(id);
-            }
             OverwriteChoice::Overwrite(as_is) => {
                 if let Some(doc) = self.editor.document_mut(id) {
                     doc.keep_mine();

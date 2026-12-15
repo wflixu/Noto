@@ -16,8 +16,7 @@ pub(crate) enum MenuIcon {
     /// 最近打开的一组目录：两个叠放的目录。
     Folders,
     /// 远端主机。
-    Server,
-    /// 标签列表的第几项：标签上的图标（文件类型图标，日志标签为 Git 图标）。
+    /// 标签列表的第几项：标签上的文件类型图标。
     Tab(usize),
     /// 目录菜单中的文件、语言菜单中的语言：文件类型的记号和它在深色、浅色配色下的颜色（同
     /// 文件树）。
@@ -35,7 +34,6 @@ impl MenuIcon {
             MenuIcon::Tab(_) | MenuIcon::File(..) => (TAB_LIST_ICON, TAB_LIST_ICON),
             MenuIcon::Folder
             | MenuIcon::Folders
-            | MenuIcon::Server
             | MenuIcon::Stroke(..)
             | MenuIcon::Writing(..) => MENU_ICON,
         }
@@ -59,7 +57,7 @@ impl App {
                 .get(i)
                 .map(|folder| self.recent_menu_icon(folder)),
             MenuCommand::GroupFolder(..) => Some(MenuIcon::Folder),
-            MenuCommand::ShowTab(i) | MenuCommand::CompareWithTab(i) => {
+            MenuCommand::ShowTab(i) => {
                 self.editor.documents.get(i).map(|_| MenuIcon::Tab(i))
             }
             MenuCommand::UseLanguage(_) | MenuCommand::UsePlainText => {
@@ -77,9 +75,7 @@ impl App {
     }
 
     fn recent_menu_icon(&self, folder: &Path) -> MenuIcon {
-        if crate::app::recent_host(folder).is_some() {
-            MenuIcon::Server
-        } else if self.recent_group(folder).is_some() {
+        if self.recent_group(folder).is_some() {
             MenuIcon::Folders
         } else {
             MenuIcon::Folder
@@ -100,7 +96,7 @@ impl App {
         self.draw_menu_icon_tinted(frame, icon, at, None, clip);
     }
 
-    /// 同 [`App::draw_menu_icon`]，但对单色描边类图标（`Stroke`、`Writing`、`Server`）优先使用
+    /// 同 [`App::draw_menu_icon`]，但对单色描边类图标（`Stroke`、`Writing`）优先使用
     /// 指定的 `tint` 颜色（例如悬停、禁用、危险或激活态）。
     pub(crate) fn draw_menu_icon_tinted(
         &self,
@@ -113,7 +109,6 @@ impl App {
         let (w, h) = icon.size();
         let monochrome = tint.unwrap_or(self.palette.text_muted);
         match icon {
-            MenuIcon::Server => icons::server(frame, (x + w / 2.0, y + h / 2.0), monochrome, clip),
             MenuIcon::Folder => icons::folder(frame, (x, y), false, self.palette.folder, clip),
             MenuIcon::Folders => icons::folders(frame, (x, y), self.palette.folder, clip),
             MenuIcon::File(glyph, [dark, light]) => {
@@ -131,23 +126,11 @@ impl App {
                 let Some(doc) = self.editor.documents.get(i) else {
                     return;
                 };
-                if doc.log.is_some() {
-                    icons::git(
-                        frame,
-                        (x + w / 2.0, y + h / 2.0),
-                        1.0,
-                        self.palette.accent,
-                        clip,
-                    );
-                } else if doc.terminal {
-                    icons::terminal(frame, (x + w / 2.0, y + h / 2.0), monochrome, clip);
-                } else {
-                    let (glyph, color) = self
-                        .palette
-                        .file_icon(&crate::app::workspace::tab_names::tab_icon_name(doc));
-                    // 文件图标 12 × 15。
-                    icons::file(frame, (x + 2.0, y + 0.5), glyph, color, clip);
-                }
+                let (glyph, color) = self
+                    .palette
+                    .file_icon(&crate::app::workspace::tab_names::tab_icon_name(doc));
+                // 文件图标 12 × 15。
+                icons::file(frame, (x + 2.0, y + 0.5), glyph, color, clip);
             }
         }
     }

@@ -144,11 +144,9 @@ impl App {
         self.jumps.navigation.observe(here, revision);
     }
 
-    /// 后退或前进：日志标签中先在选过的提交之间移动，否则按位置历史移动。
+    /// 后退或前进：按位置历史移动。
     pub(in crate::app) fn navigate_history(&mut self, forward: bool) {
-        if !self.log_navigate(forward) {
-            self.navigate(forward);
-        }
+        self.navigate(forward);
     }
 
     /// 后退或前进一项（`forward` 为 `true` 时前进；macOS 上后退为 `⌃-`，前进为 `⌃⇧-`）。

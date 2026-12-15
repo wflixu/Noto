@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use ropey::Rope;
-use noto_search::{Filter, Probe, Scope};
+use noto_search::{Filter, Scope};
 
-use super::listing::probe_remote;
 
 /// 一次最多整理的文件数（个），取自调参：多选一个目录下的源文件时够用，选错时不在后台逐个读取
 /// 整棵树。
@@ -23,24 +22,11 @@ pub const MAX_PROMPT_BYTES: usize = 1 << 20;
 
 /// 按工作区的忽略规则列出 `dir` 内的文件，最多返回 `limit` 个。
 ///
-/// 本机复用文件夹搜索的遍历；远端复用快速打开的文件列表请求。
-///
 /// # Errors
 ///
-/// 远端无法列出目录或连接中断时返回错误。
+/// 包含、排除的规则写错时返回错误。
 pub fn prompt_folder_paths(dir: &Path, limit: usize) -> io::Result<Vec<PathBuf>> {
     let stop = AtomicBool::new(false);
-    if noto_backend::is_remote(dir) {
-        let probes = probe_remote(dir, &[String::new()], None, &stop);
-        let Some(Probe::Dir { files, .. }) = probes.and_then(|mut found| found.pop()) else {
-            return Err(io::Error::other("remote folder listing failed"));
-        };
-        return Ok(files
-            .into_iter()
-            .take(limit)
-            .map(|name| noto_backend::join(dir, &name))
-            .collect());
-    }
     let scope = Scope::Tree {
         dirs: vec![dir.to_path_buf()],
         filter: Filter::new(dir, "", "").map_err(io::Error::other)?,

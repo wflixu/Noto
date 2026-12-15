@@ -137,7 +137,7 @@ fn auto_save_waits_while_the_close_prompt_is_open() {
     app.auto_save_tick(now);
     app.close_tab(0);
     assert!(app.closing_pending());
-    app.focus = Focus::Terminal;
+    app.focus = Focus::Tree;
     app.auto_save_tick(now);
     assert_eq!(std::fs::read_to_string(&a).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
@@ -165,7 +165,7 @@ fn auto_save_writes_when_the_editor_loses_focus_and_after_typing_stops() {
     assert!(!read(&a).starts_with('x'));
     app.focus = Focus::Editor;
     app.auto_save_tick(now);
-    app.focus = Focus::Terminal;
+    app.focus = Focus::Tree;
     app.auto_save_tick(now);
     assert!(read(&a).starts_with('x'));
 

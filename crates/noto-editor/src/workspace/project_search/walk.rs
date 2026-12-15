@@ -1,11 +1,8 @@
-//! 后台搜索：本机的目录由多个线程并行遍历和读取，远端主机上的目录交给远端的服务进程，结果
-//! 一并送回界面线程。
+//! 后台搜索：目录由多个线程并行遍历和读取，结果陆续送回界面线程。
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
-use std::thread;
 
-use noto_backend::remote::Stopper;
 use noto_search::Scope;
 
 use super::*;
@@ -21,7 +18,7 @@ impl ProjectSearch {
         dirty: Arc<HashMap<PathBuf, Rope>>,
         refresh: Option<Refresh>,
     ) {
-        let (Some(matcher), Some(wake), Some(query)) = (&self.matcher, &self.wake, &self.query)
+        let (Some(matcher), Some(wake)) = (&self.matcher, &self.wake)
         else {
             return;
         };
@@ -30,7 +27,6 @@ impl ProjectSearch {
         let walk = Walk {
             root: self.root.clone(),
             extra: Arc::clone(&self.labelled),
-            query: query.clone(),
             matcher: matcher.clone(),
             source,
             dirty,
@@ -64,39 +60,20 @@ pub(super) enum Source {
 pub(super) struct Run {
     /// 匹配数的上限，以及停止标志。
     pub(super) budget: Budget,
-    /// 有远端主机上的搜索没能完成（连接中断、远端出错），结果不全。
-    pub(super) remote_failed: AtomicBool,
-    /// 进行中的远端搜索各自的结束句柄；停止后放进来的立即结束。
-    remote: Mutex<Vec<Stopper>>,
 }
 
 impl Default for Run {
     fn default() -> Self {
         Self {
             budget: Budget::new(MAX_RESULTS),
-            remote_failed: AtomicBool::new(false),
-            remote: Mutex::default(),
         }
     }
 }
 
 impl Run {
-    /// 让搜索尽快停止：本机的线程看到停止标志后退出，远端的搜索由服务进程结束。
+    /// 让搜索尽快停止：线程看到停止标志后退出。
     pub(super) fn stop(&self) {
         self.budget.stop();
-        let remote =
-            std::mem::take(&mut *self.remote.lock().unwrap_or_else(PoisonError::into_inner));
-        remote.iter().for_each(Stopper::stop);
-    }
-
-    /// 登记一个进行中的远端搜索；搜索已经停止时立即结束它。
-    pub(super) fn watch(&self, stopper: Stopper) {
-        let mut remote = self.remote.lock().unwrap_or_else(PoisonError::into_inner);
-        if self.budget.stopped() {
-            stopper.stop();
-        } else {
-            remote.push(stopper);
-        }
     }
 }
 
@@ -105,7 +82,6 @@ pub(super) struct Walk {
     pub(super) root: PathBuf,
     /// 一并搜索的附加目录：相对路径中的前缀和目录。
     pub(super) extra: Arc<[(String, PathBuf)]>,
-    pub(super) query: Query,
     pub(super) matcher: Matcher,
     pub(super) source: Source,
     pub(super) dirty: Arc<HashMap<PathBuf, Rope>>,
@@ -117,37 +93,17 @@ pub(super) struct Walk {
 
 impl Walk {
     /// 搜索全部来源，搜完后告诉界面线程。
-    ///
-    /// 每个远端主机上的部分各用一个线程收取远端送回的结果，本机的部分在当前线程上并行搜索。
     fn run(&self, sender: &Sender<Message>) {
         let dirs = || std::iter::once(&self.root).chain(self.extra.iter().map(|(_, dir)| dir));
-        let (local, remote): (Vec<PathBuf>, Vec<PathBuf>) = dirs()
-            .cloned()
-            .partition(|dir| !noto_backend::is_remote(dir));
-        let (scope, requests) = match &self.source {
-            Source::Tree(filter, ignored) => (
-                Scope::Tree {
-                    dirs: local,
-                    filter: filter.clone(),
-                    ignored: *ignored,
-                },
-                self.tree_requests(&remote, *ignored),
-            ),
-            Source::Dependencies => (
-                Scope::Dependencies(local),
-                self.tree_requests(&remote, false)
-                    .into_iter()
-                    .map(|request| request.dependencies())
-                    .collect(),
-            ),
-            Source::Files(files) | Source::Open(files, _) => {
-                // 有未保存修改的远端文件按内存中的内容搜索，和本机的文件一起处理。
-                let (here, there): (Vec<PathBuf>, Vec<PathBuf>) = (files.iter().cloned())
-                    .partition(|file| {
-                        !noto_backend::is_remote(file) || self.dirty.contains_key(file)
-                    });
-                (Scope::Files(here), self.file_requests(there))
-            }
+        let scope = match &self.source {
+            Source::Tree(filter, ignored) => Scope::Tree {
+                dirs: dirs().cloned().collect(),
+                filter: filter.clone(),
+                ignored: *ignored,
+            },
+            Source::Dependencies => Scope::Dependencies(dirs().cloned().collect()),
+            Source::Files(files) => Scope::Files(files.clone()),
+            Source::Open(files, _) => Scope::Files(files.clone()),
         };
         if let Source::Open(_, untitled) = &self.source
             && self.search_untitled(untitled, sender).is_break()
@@ -157,31 +113,21 @@ impl Walk {
             return;
         }
 
-        thread::scope(|threads| {
-            for request in &requests {
-                threads.spawn(|| self.search_remote(request, sender));
-            }
-            let paths = scope.paths(self.run.budget.stop_flag());
-            noto_search::search_parallel(paths, &self.matcher, &self.run.budget, {
-                |searcher, path| {
-                    let found = match self.dirty.get(path) {
-                        Some(rope) => searcher.text(rope).map(|matches| (matches, false)),
-                        None => searcher.file(path),
-                    };
-                    match found {
-                        Some((matches, lossy)) => {
-                            self.emit(path.to_path_buf(), matches, lossy, sender)
-                        }
-                        None => ControlFlow::Continue(()),
+        let paths = scope.paths(self.run.budget.stop_flag());
+        noto_search::search_parallel(paths, &self.matcher, &self.run.budget, {
+            |searcher, path| {
+                let found = match self.dirty.get(path) {
+                    Some(rope) => searcher.text(rope).map(|matches| (matches, false)),
+                    None => searcher.file(path),
+                };
+                match found {
+                    Some((matches, lossy)) => {
+                        self.emit(path.to_path_buf(), matches, lossy, sender)
                     }
+                    None => ControlFlow::Continue(()),
                 }
-            });
-            // 本机的部分达到上限而停止时，远端的部分也不必再找。
-            if self.run.budget.stopped() {
-                self.run.stop();
             }
         });
-
         let _ = sender.send(Message::Done);
         (self.wake)();
     }

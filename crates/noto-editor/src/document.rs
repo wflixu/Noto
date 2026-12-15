@@ -23,7 +23,6 @@ use noto_i18n::t;
 use noto_syntax::{Highlighter, Token};
 
 use crate::Command;
-use crate::diff_view::DiffView;
 use crate::editing::cursors::others;
 use crate::editing::folding::{Folds, LineWindow, Tracked, WindowKey, WrapKey};
 use crate::editing::long_lines::WholeLines;
@@ -49,7 +48,6 @@ pub mod editorconfig;
 mod edits;
 pub mod encoding;
 mod indentation;
-pub(crate) mod lsp;
 mod parked;
 pub(crate) use parked::Parked;
 pub(crate) mod large;
@@ -358,10 +356,9 @@ use changed::changed_lines;
 pub(crate) use noto_search::OPEN_LIMIT;
 pub use noto_search::{LARGE_FILE, looks_binary};
 
-/// 本机上的文件 `path` 是否超过 [`LARGE_FILE`]、按大文件打开；远端的文件不查询，返回 `false`。
+/// 文件 `path` 是否超过 [`LARGE_FILE`]、按大文件打开。
 pub fn opens_as_large(path: &Path) -> bool {
-    !noto_backend::is_remote(path)
-        && noto_backend::fs::metadata(path).is_ok_and(|m| m.len > LARGE_FILE)
+    noto_backend::fs::metadata(path).is_ok_and(|m| m.len > LARGE_FILE)
 }
 /// 一次复制的最大字节数（字节，64 MiB）。
 ///
@@ -452,18 +449,8 @@ pub struct Document {
     pub picture: Option<PictureState>,
     /// 编辑区显示的表格：xlsx 工作簿，或仅预览的 csv、tsv；分栏时表格显示在右侧。
     pub table: Option<Box<TableView>>,
-    /// 编辑区显示并排差异而不是文本，差异由 `DiffView` 管理。
-    ///
-    /// 此类文档只读，没有对应的文件。
-    pub diff: Option<Box<DiffView>>,
-    /// 编辑区显示 Git 日志而不是文本，日志由 `LogView` 管理。
-    ///
-    /// 只读、没有对应的文件。
-    pub log: Option<Box<crate::git::log::LogView>>,
     /// 编辑区按十六进制显示文件的字节，而不是文本；只读，文本为空。
     pub hex: Option<Box<crate::hex::HexView>>,
-    /// 编辑区显示终端而不是文本；会话由界面层管理，没有对应的文件。
-    pub terminal: bool,
     /// 切换到预览之前的 `readonly`：SVG 的预览期间强制只读，切回源代码时恢复该值。
     readonly_before_preview: bool,
     /// 分栏预览（`PreviewMode::Split`）：文本仍然显示，右侧的预览由界面管理。
@@ -483,16 +470,14 @@ pub struct Document {
     pub reading: Option<Reading>,
     /// 文本每变化一次加 1，搜索结果等缓存据此判断是否失效。
     pub revision: u64,
-    /// 接入语言服务器时的待同步改动与诊断。未接入时为 `None`。
-    pub(crate) lsp: Option<Box<lsp::Attached>>,
-    /// 语言服务器的内联提示与颜色色块，随修改移动。
-    pub(crate) inlays: lsp::Inlays,
+    /// 颜色字面量之前的色块，随修改移动。
+    pub(crate) swatches: swatches::Swatches,
     /// 颜色色块已扫描的行及当时的版本号。
     pub(crate) swatch_scan: swatches::SwatchScan,
-    /// 运行命令得到的诊断，与语言服务器的状态分开保存。没有时为 `None`。
+    /// 运行命令得到的诊断。没有时为 `None`。
     pub(crate) run: Option<Box<diagnostics::RunDiagnostics>>,
-    /// 内联提示每变化一次加 1：提示改变行宽而不改变文本，按版本号缓存的行宽据此一并失效。
-    inlay_epoch: u64,
+    /// 颜色色块每变化一次加 1：色块改变行宽而不改变文本，按版本号缓存的行宽据此一并失效。
+    swatch_epoch: u64,
     /// 滚动位置的首行（行，从 0 起，可以是小数，用于平滑滚动）。
     pub scroll_line: f64,
     /// 横向滚动的偏移（像素）。
@@ -612,10 +597,7 @@ impl Document {
             unsupported: None,
             picture: None,
             table: None,
-            diff: None,
-            log: None,
             hex: None,
-            terminal: false,
             readonly_before_preview: false,
             split: false,
             rendered: false,
@@ -624,11 +606,10 @@ impl Document {
             empty_origin: text.rope().is_some_and(|rope| rope.len_chars() == 0),
             reading: None,
             revision: 0,
-            lsp: None,
-            inlays: Default::default(),
+            swatches: Default::default(),
             swatch_scan: Default::default(),
             run: None,
-            inlay_epoch: 0,
+            swatch_epoch: 0,
             scroll_line: 0.0,
             scroll_x: 0.0,
             extra: Default::default(),
@@ -721,7 +702,7 @@ impl Document {
     ///
     /// 当前内容作为保存基线：不修改时关闭不询问是否保存。不是输出标签时不做处理。
     pub fn make_untitled(&mut self) {
-        if self.reading.is_some() || self.diff.is_some() || self.log.is_some() || self.terminal {
+        if self.reading.is_some() {
             return;
         }
         if let Some(title) = self.title.take() {
@@ -754,38 +735,6 @@ impl Document {
     pub fn snapshot(id: DocumentId, text: Rope) -> Self {
         let mut document = Document::from_content(id, Content::Rope(text));
         document.readonly = true;
-        document
-    }
-
-    /// 创建并排差异的标签，标签上显示 `title`。
-    ///
-    /// 文本是右侧的内容，与差异视图共用同一份 `rope`（克隆只增加引用计数，不复制文本）。文档
-    /// 只读，没有对应的文件。
-    pub fn diff(id: DocumentId, title: &str, view: DiffView) -> Self {
-        let mut document = Document::from_content(id, Content::Rope(view.new.text.clone()));
-        document.title = Some(title.to_owned());
-        document.readonly = true;
-        document.diff = Some(Box::new(view));
-        document
-    }
-
-    /// 创建 Git 日志的标签，标签上显示 `title`。
-    ///
-    /// 没有文本，只读。
-    pub fn log(id: DocumentId, title: &str, view: crate::git::log::LogView) -> Self {
-        let mut document = Document::from_text(id, "");
-        document.title = Some(title.to_owned());
-        document.readonly = true;
-        document.log = Some(Box::new(view));
-        document
-    }
-
-    /// 创建终端标签，标题为 `title`；没有文本和文件，会话由界面层管理。
-    pub fn terminal(id: DocumentId, title: &str) -> Self {
-        let mut document = Self::empty(id);
-        document.title = Some(title.to_owned());
-        document.readonly = true;
-        document.terminal = true;
         document
     }
 
@@ -847,7 +796,7 @@ impl Document {
     }
 
     /// 把第 `line` 行的行内列 `col`（字符偏移，从 0 起）换算为显示列；
-    /// 按列对齐的 CSV 返回对齐后的位置，有内联提示的行计入该列之前的提示宽度。
+    /// 按列对齐的 CSV 返回对齐后的位置，有色块的行计入该列之前的提示宽度。
     ///
     /// # Panics
     ///
@@ -872,7 +821,7 @@ impl Document {
             return cells;
         }
         let content = self.text.line_content(line);
-        let gaps = self.inlay_gaps(line);
+        let gaps = self.swatch_gaps(line);
         match columns {
             Some(columns) => Aligned { columns, tab_width }.col_to_cell(content.slice(), col),
             None => noto_core::text::col_to_cell_gapped(content.slice(), col, tab_width, gaps),
@@ -880,7 +829,7 @@ impl Document {
     }
 
     /// 把第 `line` 行的显示列 `cell` 换算为行内列；按列对齐的 CSV 按列起点查找，其余按 Tab 宽度，
-    /// 落在内联提示上时取提示之后字符的列。
+    /// 落在色块上时取提示之后字符的列。
     ///
     /// # Panics
     ///
@@ -904,7 +853,7 @@ impl Document {
             return col;
         }
         let content = self.text.line_content(line);
-        let gaps = self.inlay_gaps(line);
+        let gaps = self.swatch_gaps(line);
         match columns {
             Some(columns) => Aligned { columns, tab_width }.cell_to_col(content.slice(), cell),
             None => noto_core::text::cell_to_col_gapped(content.slice(), cell, tab_width, gaps),
@@ -1380,8 +1329,7 @@ impl Document {
             whole: &mut self.whole,
             marks: &mut self.marks,
             parked: &mut self.parked,
-            lsp: &mut self.lsp,
-            inlays: &mut self.inlays,
+            swatches: &mut self.swatches,
             run: &mut self.run,
         });
         self.selection = transaction.after.clamped(self.text.end_pos());
@@ -1432,10 +1380,3 @@ pub(crate) fn starts_quoted(highlighter: &mut Highlighter, text: &Content, line:
     highlighter.known_quoted(line).unwrap_or(false)
 }
 
-/// 同 [`starts_quoted`]，文本为整体载入内存的 `rope`。
-pub(crate) fn rope_starts_quoted(highlighter: &mut Highlighter, rope: &Rope, line: usize) -> bool {
-    if highlighter.known_quoted(line).is_none() {
-        highlighter.prepare(rope, line);
-    }
-    highlighter.known_quoted(line).unwrap_or(false)
-}

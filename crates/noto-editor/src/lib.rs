@@ -1,19 +1,17 @@
-//! 无界面编辑器：管理打开的文档与工作区，并提供编辑命令、查找、格式化、Git 操作和跳转。
+//! 无界面编辑器：管理打开的文档与工作区，并提供编辑命令、查找、格式化和跳转。
 //!
 //! 核心类型是 [`Editor`]（打开的 [`Document`] 与可选的 [`Workspace`]），界面层通过它的方法读写
 //! 状态，本 crate 不做绘制。所有位置都是 `char` 偏移（从 0 起），行号、列号从 0 起。
 //!
-//! 模块分工见各模块的 `//!`：`document`、`editing`、`workspace`、`navigation`、`git`、`tools`。
+//! 模块分工见各模块的 `//!`：`document`、`editing`、`workspace`、`navigation`、`tools`。
 
 // 测试直接在本机的临时目录中准备和检查文件。
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod background;
 pub mod backup;
-pub mod diff_view;
 mod document;
 mod editing;
-pub mod git;
 pub mod hex;
 mod navigation;
 pub mod panes;
@@ -25,14 +23,16 @@ mod workspace;
 mod test_util;
 
 pub use document::content::Content;
-pub use document::diagnostics::ProblemLines;
+pub use document::diagnostics::{
+    Diagnostic, DiagnosticRange, DiagnosticTags, Position, PositionEncoding, ProblemLines,
+    Severity,
+};
 pub use document::disk::{
     DiskRead, DiskSync, DiskTake, DiskTaken, EncodingRead, EncodingReread, HandedSave, Opened,
     Reread, SaveJob, Saved, saved_text,
 };
 pub use document::encoding::Encoding;
 pub use document::large::LargeText;
-pub use document::lsp::Inlay;
 pub use document::progress::ReadProgress;
 pub use document::swatches::SWATCH_CELLS;
 pub use document::{
@@ -52,7 +52,7 @@ pub use editing::search::{
 pub use editing::{paste, scopes};
 pub use navigation::bookmarks::{BookmarkMap, Bookmarks};
 pub use navigation::{bookmarks, definition, goto, keypath, links, symbols, usages};
-pub use tools::{ai, format, host, http, latex, remote_env, shell, wsl};
+pub use tools::{format, host, http, latex, shell, wsl};
 pub use noto_search::{DEFAULT_EXCLUDE, rules_for, set_exclude};
 pub use workspace::copying::Copying;
 pub use workspace::picker::{FileIndex, IndexedFile, MAX_RESULTS as PICKER_MAX_RESULTS};
@@ -93,10 +93,6 @@ pub struct Editor {
     /// 只作用于未设置制表符宽度的文档；文档可经状态栏或 `.editorconfig` 覆盖，见
     /// [`Self::active_tab_width`]。
     pub tab_width: usize,
-    /// 新打开的差异是否单栏显示。
-    pub diff_unified: bool,
-    /// 新打开的差异是否折叠较长的未更改内容。
-    pub diff_collapse: bool,
     /// 未打开文件的书签，键为文件的规范路径。
     ///
     /// 打开文件时移入对应文档，关闭标签时从文档取回。无法打开的文件（占位标签）没有文本，
@@ -120,8 +116,6 @@ impl Default for Editor {
             all_locked: false,
             align_columns: true,
             tab_width: 4,
-            diff_unified: false,
-            diff_collapse: true,
             bookmarks: BookmarkMap::new(),
             folds: FoldMap::new(),
             preview_defaults: [PreviewMode::Source; PreviewKind::ALL.len()],
@@ -353,11 +347,7 @@ impl Editor {
         let Some(doc) = self.documents.get_mut(index).filter(|d| d.hex.is_none()) else {
             return false;
         };
-        let Some(path) = doc
-            .path
-            .clone()
-            .filter(|_| doc.log.is_none() && doc.diff.is_none())
-        else {
+        let Some(path) = doc.path.clone() else {
             return false;
         };
         replace_document(doc, Document::pending_hex(doc.id, path));
@@ -392,7 +382,7 @@ impl Editor {
     /// 用于输出在标签开着的时候有了新内容：标签已经关闭时不再打开。
     pub fn refresh_output(&mut self, title: &str, more: Option<&str>, text: &str) -> bool {
         let found = (self.documents.iter_mut())
-            .find(|d| !d.terminal && d.path.is_none() && d.title.as_deref() == Some(title));
+            .find(|d| d.path.is_none() && d.title.as_deref() == Some(title));
         let Some(slot) = found else {
             return false;
         };
@@ -413,14 +403,6 @@ impl Editor {
         self.show_readonly(title, None, |id| Document::reading(id, title, reading))
     }
 
-    /// 新建终端标签并切换过去，返回标签序号；同名终端仍各占一个标签。
-    pub fn new_terminal(&mut self, title: &str) -> usize {
-        let id = self.allocate_id();
-        let index = self.insert_tab(Document::terminal(id, title));
-        self.active = Some(index);
-        index
-    }
-
     /// 把阅读标签 `id` 的内容换成 `reading`，标题不变，不切换标签；返回是否有这个标签。
     ///
     /// 用于后台取回的内容到达时：标签在此期间已经关闭时不再打开。
@@ -435,67 +417,6 @@ impl Editor {
         true
     }
 
-    /// 在标签 `slot` 中显示并排差异（替换原有内容）并切换到该标签，返回标签序号（从 0 起）。
-    ///
-    /// `slot` 不可用时按标题查找或新建。查找标签时跳过 `except`。
-    pub fn show_diff_in(
-        &mut self,
-        slot: Option<DocumentId>,
-        title: &str,
-        mut view: diff_view::DiffView,
-        except: Option<DocumentId>,
-    ) -> usize {
-        view.set_unified(self.diff_unified);
-        view.set_collapse(self.diff_collapse, 0);
-        let index = slot.filter(|&id| Some(id) != except).and_then(|id| {
-            self.documents
-                .iter()
-                .position(|d| d.id == id && d.diff.is_some())
-        });
-        let Some(index) = index else {
-            return self.show_readonly(title, except, |id| Document::diff(id, title, view));
-        };
-        let doc = &mut self.documents[index];
-        let fresh = Document::diff(doc.id, title, view);
-        replace_document(doc, fresh);
-        self.active = Some(index);
-        index
-    }
-
-    /// 把差异标签 `id` 的内容替换为差异 `view`（标题改为 `title`），返回其序号，不切换标签。
-    ///
-    /// 滚动位置保持不变，折叠状态与光标是否在右侧沿用原差异。
-    /// 标签已经关闭或不是差异标签时返回 `None`。
-    pub fn replace_diff(
-        &mut self,
-        id: DocumentId,
-        title: &str,
-        view: diff_view::DiffView,
-    ) -> Option<usize> {
-        let index = self
-            .documents
-            .iter()
-            .position(|d| d.id == id && d.diff.is_some())?;
-        let doc = &mut self.documents[index];
-        let (scroll, scroll_x) = (doc.scroll_line, doc.scroll_x);
-        let mut view = view;
-        if let Some(old) = doc.diff.as_deref() {
-            view.inherit(old);
-        }
-        let fresh = Document::diff(id, title, view);
-        replace_document(doc, fresh);
-        doc.scroll_line = scroll;
-        doc.scroll_x = scroll_x;
-        Some(index)
-    }
-
-    /// 在只读标签中显示并排差异，标签标题为 `title`，并切换到该标签。
-    ///
-    /// 已存在标题相同、没有对应文件的标签时，替换为新的差异而不新开标签。返回标签序号（从 0 起）。
-    pub fn show_diff(&mut self, title: &str, view: diff_view::DiffView) -> usize {
-        self.show_diff_in(None, title, view, None)
-    }
-
     /// 在没有对应文件、标题为 `title` 的标签中显示 `make` 创建的文档并切换到该标签。
     ///
     /// 已有这样的标签时替换内容、保留文档标识，没有时新建。返回标签序号（从 0 起）。
@@ -507,7 +428,6 @@ impl Editor {
     ) -> usize {
         let existing = self.documents.iter().position(|d| {
             Some(d.id) != except
-                && !d.terminal
                 && d.path.is_none()
                 && d.title.as_deref() == Some(title)
         });
@@ -527,25 +447,6 @@ impl Editor {
         index
     }
 
-    /// 切换到标题为 `title` 的日志标签，没有时新建，返回标签序号与是否新建。
-    ///
-    /// 新建的日志标签内容为空（`LogView::new()`），提交记录由调用方读取。
-    pub fn show_log(&mut self, title: &str) -> (usize, bool) {
-        if let Some(index) = self
-            .documents
-            .iter()
-            .position(|d| d.log.is_some() && d.title.as_deref() == Some(title))
-        {
-            let index = self.bring(index);
-            self.active = Some(index);
-            return (index, false);
-        }
-        let id = self.allocate_id();
-        let index = self.insert_tab(Document::log(id, title, git::log::LogView::new()));
-        self.active = Some(index);
-        (index, true)
-    }
-
     /// 把已有的文档 `document`（例如从编辑区以外移回来的日志）作为前台窗格的最后一个标签并设为
     /// 当前标签，返回它的标签序号（从 0 起）。
     pub fn insert_document(&mut self, document: Document) -> usize {
@@ -555,13 +456,12 @@ impl Editor {
     }
 
     /// 接过另一个窗口交来的文档 `document`（由 [`Self::close_everywhere`] 取出）：重新编号，丢掉
-    /// 它在原窗口各窗格里的视图状态和语言服务器的同步状态，再按 [`Self::insert_document`] 放入。
+    /// 它在原窗口各窗格里的视图状态，再按 [`Self::insert_document`] 放入。
     ///
     /// 文本、未保存的修改、撤销记录、光标和书签随文档保留。
     pub fn adopt_document(&mut self, mut document: Document) -> usize {
         document.id = self.allocate_id();
         document.parked = document::Parked::default();
-        document.detach_all_lsp();
         self.insert_document(document)
     }
 
@@ -943,9 +843,6 @@ fn replace_document(slot: &mut Document, mut fresh: Document) {
     if let Some(language) = slot.chosen_language() {
         fresh.choose_language(language);
     }
-    if let (Some(old), Some(new)) = (slot.diff.as_deref(), fresh.diff.as_deref_mut()) {
-        new.keep_blame(old);
-    }
     fresh.set_locked(slot.is_locked());
     fresh.set_all_locked(slot.all_locked());
     fresh.set_align_columns(slot.aligns_columns());
@@ -953,37 +850,24 @@ fn replace_document(slot: &mut Document, mut fresh: Document) {
     *slot = fresh;
 }
 
-/// 返回路径的最后一段（文件名或目录名），远端路径按远端的写法；没有最后一段（如根目录）时
-/// 返回 `None`。
+/// 返回路径的最后一段（文件名或目录名）；没有最后一段（如根目录）时返回 `None`。
 pub fn file_name(path: &Path) -> Option<Cow<'_, str>> {
-    if let Some(remote) = noto_backend::locate(path) {
-        let name = remote.name();
-        return (!name.is_empty()).then(|| String::from_utf8_lossy(name).into_owned().into());
-    }
     path.file_name().map(|name| name.to_string_lossy())
 }
 
-/// 返回用于显示的名称：路径的最后一段（见 [`file_name`]）；没有最后一段时返回整个路径，
-/// 远端的根目录显示为 `目标:/`。
+/// 返回用于显示的名称：路径的最后一段（见 [`file_name`]）；没有最后一段时返回整个路径。
 pub fn display_name(path: &Path) -> Cow<'_, str> {
-    file_name(path).unwrap_or_else(|| match noto_backend::locate(path) {
-        Some(_) => noto_backend::display(path).unwrap_or_default().into(),
-        None => path.to_string_lossy(),
-    })
+    file_name(path).unwrap_or_else(|| path.to_string_lossy())
 }
 
 /// 返回用于显示的路径。
 ///
 /// 位于 `root` 之下时返回相对路径；位于用户主目录（环境变量 `HOME`）之下时返回 `~/…`；
-/// 其余情况返回完整路径。远端主机上的路径不在 `root` 之下时写成 `目标:/路径`。
+/// 其余情况返回完整路径。
 pub fn display_path(path: &Path, root: Option<&Path>) -> String {
     if let Some(relative) = root.and_then(|root| noto_backend::relative_lossy(path, root)) {
         return relative;
     }
-    if let Some(remote) = noto_backend::display(path) {
-        return remote;
-    }
-
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
         && let Ok(relative) = path.strip_prefix(&home)
     {
@@ -995,11 +879,8 @@ pub fn display_path(path: &Path, root: Option<&Path>) -> String {
 
 /// 返回 `path` 打开时记录的写法：绝对路径，按字面消去 `.` 和 `..`，不解开符号链接。
 ///
-/// 相对路径相对于进程的当前目录；远端主机上的路径原样返回。不访问文件系统。
+/// 相对路径相对于进程的当前目录。不访问文件系统。
 pub fn given_path(path: &Path) -> PathBuf {
-    if noto_backend::is_remote(path) {
-        return path.to_path_buf();
-    }
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let mut out = PathBuf::new();
     for part in path.components() {

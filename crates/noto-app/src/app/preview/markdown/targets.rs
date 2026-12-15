@@ -178,9 +178,6 @@ pub(crate) fn local_target(doc: &Path, url: &str) -> Option<PathBuf> {
     if noto_backend::names_host(&path) {
         return None;
     }
-    if noto_backend::is_remote(doc) {
-        return noto_backend::resolve(doc.parent()?, &path);
-    }
     let path = match path.strip_prefix('/') {
         Some(drive) if cfg!(windows) && drive_path(&path) => Path::new(drive),
         _ => Path::new(&path),

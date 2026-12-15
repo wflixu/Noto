@@ -1,4 +1,4 @@
-//! Vim 模式与编辑区之外的部分的配合：列表中的移动、焦点在侧栏、编辑区与终端之间的移动、
+//! Vim 模式与编辑区之外的部分的配合：列表中的移动、焦点在侧栏、编辑区与辅助栏之间的移动、
 //! 上一个活动的文档、跨文件的大写标记，以及由命令表生成的帮助页。
 
 use std::fmt::Write as _;
@@ -73,10 +73,6 @@ enum Listed {
     Results,
     /// 大纲。
     Outline,
-    /// 改动列表。
-    Changes,
-    /// Git 日志与文件历史：在标签页中或 Git 面板中。
-    Log,
     /// 普通模式中的「在文件中查找」对话框：字母键在结果中移动，不输入查询。
     Dialog,
     /// 辅助栏的「搜索」标签中的查找结果。
@@ -93,21 +89,16 @@ impl App {
             Focus::Tree => Some(Listed::Tree),
             Focus::Results => Some(Listed::Results),
             Focus::Outline => Some(Listed::Outline),
-            Focus::CommitList => Some(Listed::Changes),
             Focus::SearchDialog | Focus::SearchMask if self.search_dialog_normal() => {
                 Some(Listed::Dialog)
             }
             Focus::SearchDock => Some(Listed::Dock),
-            Focus::GitPanel if self.log_active() => Some(Listed::Log),
-            Focus::Editor if self.log_active() && !self.git.panel.docked => Some(Listed::Log),
             Focus::Editor
                 if self
                     .editor
                     .active()
-                    .is_some_and(|doc| !doc.shows_text() && !doc.terminal)
-                    && !self.vim_applies()
-                    && !self.diff_active()
-                    && !self.combined_active() =>
+                    .is_some_and(|doc| !doc.shows_text())
+                    && !self.vim_applies() =>
             {
                 Some(Listed::View)
             }
@@ -221,8 +212,6 @@ impl App {
             Listed::Tree => self.on_key_tree(&key),
             Listed::Results => self.results_key(&key),
             Listed::Outline => self.outline_key(&key),
-            Listed::Changes => self.commit_list_key(&key),
-            Listed::Log => self.log_key(&key),
             Listed::Dialog | Listed::Dock => self.search_list_key(&key),
             Listed::View => {
                 let event = crate::app::input::keyboard::EditorKey {
@@ -280,9 +269,9 @@ impl App {
         true
     }
 
-    /// 把焦点移到侧栏、编辑区或终端。
+    /// 把焦点移到侧栏、编辑区或辅助栏。
     pub(super) fn vim_focus(&mut self, focusing: Focusing) {
-        use crate::app::terminal::Dock;
+        use crate::app::dock::Dock;
 
         let editor = self.editor.active.is_some();
         let to_editor = |app: &mut App| {
@@ -290,29 +279,34 @@ impl App {
                 app.focus = Focus::Editor;
             }
         };
-        let in_terminal = self.focus.in_terminal();
         let in_editor = self.focus == Focus::Editor;
+        let in_dock = matches!(self.focus, Focus::Outline | Focus::SearchDock);
+        let focus_dock = |app: &mut App, dock: Dock| {
+            match app.shown_aux_tab_in(dock) {
+                Some(crate::app::AuxTab::Outline) => app.focus = Focus::Outline,
+                Some(crate::app::AuxTab::Result(_)) => app.focus = Focus::SearchDock,
+                None => {}
+            }
+        };
         match focusing {
             Focusing::Left => {
                 self.run_action(Action::FocusSidebar);
             }
             Focusing::Right | Focusing::Up => to_editor(self),
-            Focusing::Down if !in_terminal => {
-                self.run_action(Action::ToggleTerminal);
+            Focusing::Down if in_editor && self.docks.dock_visible(Dock::Primary) => {
+                focus_dock(self, Dock::Primary);
             }
             Focusing::Down => {}
             // 依次轮换：侧栏、编辑区、可见的默认面板和另一侧面板。
-            Focusing::Next if in_editor && self.terminal.dock_visible(Dock::Primary) => {
-                self.run_action(Action::ToggleTerminal);
+            Focusing::Next if in_editor && self.docks.dock_visible(Dock::Primary) => {
+                focus_dock(self, Dock::Primary);
             }
             Focusing::Next
-                if self.terminal.dock_visible(Dock::Other)
-                    && (in_editor
-                        || (in_terminal && self.terminal_action_dock() == Dock::Primary)) =>
+                if self.docks.dock_visible(Dock::Other) && (in_editor || in_dock) =>
             {
-                self.focus_terminal_dock(Dock::Other);
+                focus_dock(self, Dock::Other);
             }
-            Focusing::Next if in_editor || in_terminal => {
+            Focusing::Next if in_editor || in_dock => {
                 self.run_action(Action::FocusSidebar);
             }
             Focusing::Next => to_editor(self),

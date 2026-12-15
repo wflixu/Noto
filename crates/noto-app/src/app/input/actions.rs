@@ -9,7 +9,7 @@ use noto_preview::markdown::paragraph::Kind;
 use winit::keyboard::NamedKey;
 
 use super::*;
-use crate::keymap::{Action, Context, Group};
+use crate::keymap::{Action, Context};
 use crate::layout::{PanelButton, SearchButton, SettingsPage, SidebarView};
 
 impl App {
@@ -23,26 +23,9 @@ impl App {
         if !self.action_available(action) {
             return false;
         }
-        // 就地重命名期间，编辑名称的命令由 `run` 限制在名称之内，其余命令先确认重命名。
-        if self.lsp_renaming() && !renames_inline(action) {
-            self.commit_lsp_rename();
-        }
         if self.run_field_action(action) {
             return true;
         }
-        // 「未提交的更改」中编辑的命令（复制、粘贴、撤销等）交给当前段，按差异标签处理。
-        if action.group() == crate::keymap::Group::Edit
-            && let Some(done) = self.in_combined_current(|app| app.run_action(action))
-        {
-            return done;
-        }
-        if action == Copy && self.vim_side_copy() {
-            return true;
-        }
-        if let Some(done) = self.diff_edit_action(action) {
-            return done;
-        }
-
         let editing = |app: &mut App, command: Command| {
             if app.editor.active.is_some() {
                 app.focus = Focus::Editor;
@@ -50,23 +33,8 @@ impl App {
             }
         };
         let panel = self.key_context() == Context::Panel;
-        // 焦点在终端里：复制、全选作用于终端的选区（粘贴见 `paste`）。
-        if self.focus == Focus::Terminal {
-            match action {
-                Copy => {
-                    self.terminal_copy(false);
-                    return true;
-                }
-                SelectAll => {
-                    self.terminal_select_all();
-                    return true;
-                }
-                _ => {}
-            }
-        }
-
         // Vim 的普通与可视模式下，撤销、重做、复制、剪切、粘贴由 Vim 层按对应的命令执行。
-        let vim_keys = if self.vim.is_some() && self.focus == Focus::Editor && !self.lsp_renaming()
+        let vim_keys = if self.vim.is_some() && self.focus == Focus::Editor
         {
             self.vim_equivalent(action)
         } else {
@@ -93,7 +61,6 @@ impl App {
             GoToSymbol => self.open_symbols(),
             GoToLine => self.open_goto(),
             GoToDefinition => self.go_to_definition(),
-            GoToImplementation => self.go_to_implementation(),
             OpenLink => self.open_caret_link(),
             FindReferences => self.find_references(),
             GoBack => self.navigate_history(false),
@@ -101,7 +68,6 @@ impl App {
             Settings => self.open_settings(),
             ExportSettings => self.pick(Pick::ExportSettings),
             ImportSettings => self.pick(Pick::ImportSettings),
-            ReleaseNotes => self.open_release_notes(crate::release_notes::Scope::All),
             RecentNotices => self.open_notice_history(),
             KeyboardShortcuts => {
                 self.open_settings();
@@ -118,9 +84,6 @@ impl App {
             AddFolder => self.ask_add_folder(),
             SaveProjectAs => self.ask_save_project(),
             OpenProject => self.pick(Pick::OpenProject),
-            RemoteConnect => self.open_remote_picker(),
-            RemoteDisconnect => self.remote_disconnect(),
-            RemoteForwardPort => self.open_forward_port_dialog(),
             OpenRecent => self.open_recent_folders(),
             ClearRecent => self.ask_clear_recent(),
             OpenRecentFile => self.open_recent_files(),
@@ -128,18 +91,9 @@ impl App {
             SaveWithoutFormatting => self.save_active_as_is(),
             SaveAll => self.save_all(),
             SaveAs => {
-                if let Some(id) = self
-                    .editor
-                    .active()
-                    .filter(|doc| !doc.terminal)
-                    .map(|doc| doc.id)
-                {
+                if let Some(id) = self.editor.active().map(|doc| doc.id) {
                     self.pick(Pick::SaveAs(id));
                 }
-            }
-            // Git 面板（日志或筛选输入框）获得焦点时关闭面板中显示的日志，不关闭编辑区的标签。
-            CloseTab if self.git_panel_focused() => {
-                self.close_panel_log(self.git.panel.at);
             }
             CloseTab => {
                 if let Some(index) = self.editor.active {
@@ -166,13 +120,6 @@ impl App {
             NextPane => self.cycle_pane(true),
             PreviousPane => self.cycle_pane(false),
             ToggleExpandedPane => self.toggle_expanded_pane(),
-            SplitTerminal => self.split_terminal(),
-            MoveTerminalToGroup => self.move_terminal_to_new_group(),
-            MoveTerminalToOtherDock => self.move_terminal_to_other_dock(),
-            MoveTerminalToEditor => self.move_terminal_to_editor(),
-            MoveTerminalToPanel => self.move_terminal_to_panel(),
-            NextTerminalPane => self.cycle_terminal_pane(true),
-            PreviousTerminalPane => self.cycle_terminal_pane(false),
             NextTab => self.cycle_tab(true),
             PreviousTab => self.cycle_tab(false),
             FocusTab1 | FocusTab2 | FocusTab3 | FocusTab4 | FocusTab5 | FocusTab6 | FocusTab7
@@ -204,10 +151,6 @@ impl App {
             CopyKeyPath => self.copy_key_path(),
             CopyReference => self.copy_reference(false),
             CopyAbsoluteReference => self.copy_reference(true),
-            OpenInTerminal => {
-                let target = self.shortcut_target();
-                self.open_in_terminal(target.as_deref());
-            }
             RevealActiveInTree => self.locate_active_in_tree(),
             Restart => self.restart(),
             Quit => self.ask_quit(),
@@ -215,8 +158,6 @@ impl App {
             Undo | Redo | Cut | Copy | Paste if vim_keys.is_some() => {
                 self.vim_feed(vim_keys.unwrap_or_default());
             }
-            // 两个文件的比较只读：撤销、重做作用于从这里复制过去的改动。
-            Undo | Redo if self.file_pair_active() => self.step_file_copy(action == Redo),
             Undo => editing(self, Command::Undo),
             Redo => editing(self, Command::Redo),
             // 文件树中剪切选中的文件或目录：粘贴到文件树时移过去。
@@ -239,11 +180,6 @@ impl App {
             }
             Copy => self.copy(false),
             Paste => self.paste(),
-            // 焦点在列表上时全选留在所在的面板，不切换到编辑区。
-            SelectAll if self.focus == Focus::CommitList => {
-                let files = self.commit_files();
-                self.select_commit_files(files);
-            }
             SelectAll if self.focus == Focus::Results => {
                 self.focus = Focus::GlobalQuery;
                 self.run_field_action(SelectAll);
@@ -430,29 +366,9 @@ impl App {
                 }
             }
             Fix => self.fix_active(),
-            CompareWithClipboard => self.compare_with_clipboard(),
-            CompareWithSaved => self.compare_with_saved(),
-
-            // 日志里 `⌘F` 是提交筛选输入框，不进入分支、标签搜索。
-            Find if self.log_find_target() => {
-                self.focus = Focus::LogFilter;
-                self.git.log.filter.select_all();
-                self.request_redraw();
-            }
             // 文件树中 `⌘F` 是文件树的过滤框。
             Find if matches!(self.focus, Focus::Tree | Focus::TreeFilter) => {
                 self.open_tree_filter()
-            }
-            // 焦点在终端、终端查找框或终端标签的改名框中时，查找命令作用于终端，改名先提交。
-            Find | FindNext | FindPrevious
-                if self.key_context() == Context::Terminal && self.terminal.tab().is_some() =>
-            {
-                self.finish_terminal_rename(true);
-                if action == Find || self.terminal.find.is_none() {
-                    self.open_terminal_find();
-                } else {
-                    self.terminal_find_step(action == FindPrevious);
-                }
             }
             Find => self.open_search(false),
             Replace => self.open_search(true),
@@ -558,214 +474,32 @@ impl App {
                 self.set_render_whitespace(if all { None } else { All });
             }
             ToggleMinimap => self.settings_toggle(crate::layout::Setting::Minimap),
-            // 差异标签里在两侧的改动之间跳；普通文件里在行号栏标出的改动之间跳。
-            LspHover => self.show_lsp_hover(),
-            LspComplete => self.show_lsp_completion(),
-            LspCodeActions => self.show_lsp_actions(),
-            LspRename => self.show_lsp_rename(),
-            LspNextProblem | LspPreviousProblem => self.step_lsp_problem(action == LspNextProblem),
-            LspStart | LspStop | LspRestart => {
-                let Some(id) = self.editor.active().map(|doc| doc.id) else {
-                    return false;
-                };
-                let command = match action {
-                    LspStart => crate::app::MenuCommand::LspStart,
-                    LspStop => crate::app::MenuCommand::LspStop,
-                    _ => crate::app::MenuCommand::LspRestart,
-                };
-                self.run_lsp_command(command, id);
-            }
-            NextDifference | PreviousDifference => {
-                let forward = action == NextDifference;
-                if self.combined_active() {
-                    self.step_combined_change(forward);
-                } else if self.editor.active().is_some_and(|d| d.diff.is_some()) {
-                    self.jump_difference(forward);
-                } else if self.jump_conflict(forward) {
-                    // 有合并冲突的文件里先在冲突之间跳。
-                } else if !self.jump_change(forward) {
-                    return false;
-                }
-            }
-            NextDiffFile | PreviousDiffFile if self.combined_active() => {
-                self.step_combined_file(action == NextDiffFile);
-            }
-            NextDiffFile | PreviousDiffFile => {
-                if !self.editor.active().is_some_and(|d| d.diff.is_some()) {
-                    return false;
-                }
-                self.step_diff_file(action == NextDiffFile);
-            }
-            DiffCopyToLeft | DiffCopyToRight => {
-                use noto_editor::diff_view::{LEFT, RIGHT};
-                let side = if action == DiffCopyToLeft {
-                    LEFT
-                } else {
-                    RIGHT
-                };
-                self.copy_file_hunk_here(side);
-            }
-            ToggleDiffLayout => {
-                if !self.diff_active() && !self.combined_active() {
-                    return false;
-                }
-                self.settings_toggle(crate::layout::Setting::DiffInline);
-            }
-            GitShowChanges => self.git_show_changes(),
-            GitShowAllChanges => self.open_combined(None),
-            GitToggleCombinedDiff => self.toggle_combined_diff(),
-            ChangesShowDiff | ChangesOpenSource | ChangesRollback => {
-                return self.run_changes_action(action);
-            }
-            GitShowLog => {
-                let selected = self
-                    .editor
-                    .workspace
-                    .as_ref()
-                    .filter(|ws| self.focus == Focus::Tree && !ws.multi_selected())
-                    .and_then(|ws| ws.current_path())
-                    .and_then(|path| self.git_root_at(path));
-                if let Some(root) = selected {
-                    self.git_show_log_for(root);
-                } else if self.git.panel.docked {
-                    self.toggle_git_panel();
-                } else {
-                    self.git_show_log();
-                }
-            }
-            GitGoToRevision => self.open_go_to_revision(),
-            GitRewordCommit => self.reword_selected_commit(),
-            GitGoToChildCommit => self.go_to_log_relative(false),
-            GitGoToParentCommit => self.go_to_log_relative(true),
-            GitShowOutput => self.show_git_output(),
-            GitGenerateCommitMessage => {
-                // 生成的信息填入提交视图的信息框，提交视图未显示时先打开。
-                if !self.commit_shown() {
-                    self.show_commit();
-                }
-                self.generate_commit_message();
-            }
-            GitClone => self.open_clone_dialog(),
-            GitInit => self.git_init(),
-            GitSwitchRepository => self.switch_location(true),
-            GitAddRepository => self.open_add_repository_dialog(),
-            GitSwitchWorktree => self.switch_location(false),
-            GitNewWorktree => self.open_worktree_dialog(),
-            // 这几个命令要在仓库里：不在时说明，不弹空的选择器、不跑注定失败的 `git`。
-            GitSwitchBranch | GitNewBranch | GitStash | GitSync | GitFetch | GitPull
-            | GitPullRebase | GitPullFrom | GitPush | GitPushTo | GitStageAll | GitUnstageAll
-            | GitStageFile
-                if self.git.root.is_none() =>
-            {
-                self.flash(noto_i18n::t!("git-not-a-repository"));
-            }
-            // 拉取自…、推送到…按当前分支选目标：游离的 `HEAD` 上没有分支可用。
-            GitPullFrom | GitPushTo if !self.on_branch() => {
-                self.flash(noto_i18n::t!("git-not-on-branch"));
-            }
-            GitSwitchBranch => self.switch_branch_from_command(),
-            GitNewBranch => self.open_branch_dialog(None, None),
-            GitStash => self.open_stash_prompt(),
-            GitSync => self.git_sync(),
-            GitPullFrom => self.open_pull_dialog(),
-            GitPushTo => self.push_to(),
-            GitStageAll => self.stage_all(true),
-            GitUnstageAll => self.stage_all(false),
-            GitStageFile => self.stage_current_file(),
-            GitFetch | GitPull | GitPullRebase | GitPush => {
-                use crate::app::input::context_menu::MenuCommand;
-                let command = match action {
-                    GitFetch => MenuCommand::GitFetch,
-                    GitPull => MenuCommand::GitPull,
-                    GitPullRebase => MenuCommand::GitPullRebase,
-                    _ => MenuCommand::GitPush,
-                };
-                self.run_branch_command(command);
-            }
-            GitFileHistory => self.git_current_file_history(),
-            GitCompareWithBranch => self.git_compare_active_with_branch(),
-            GitSelectionHistory => self.git_selection_history(),
-            GitBlame => self.toggle_blame(),
-            GitRevertChange if self.combined_active() => {
-                if self.in_combined_current(App::revert_caret_hunk) != Some(true) {
-                    self.flash(noto_i18n::t!("git-diff-none-at-caret"));
-                }
-            }
-            GitRevertChange if self.editor.active().is_some_and(|d| d.diff.is_some()) => {
-                self.revert_diff_hunk_here();
-            }
-            GitRevertChange => self.revert_change_at_caret(),
-            ShowCommit => self.show_commit(),
             ShowOutline => self.show_outline(),
-            ToggleTerminal => self.toggle_terminal(),
-            ToggleTerminalPanel => self.click_terminal_button(),
-            ToggleOtherTerminalPanel => self.toggle_other_terminal_dock(),
-            EnableTerminal => self.settings_toggle(crate::layout::Setting::TerminalModule),
-            RunConfiguration => self.run_current_config(),
-            RunCurrentFile => self.run_active_file(),
-            SelectPythonInterpreter => self.open_python_picker(),
-            StopConfiguration => self.stop_current_config(),
-            EditRunConfigurations => self.edit_run_configs(),
             SendHttpRequest => return self.send_http_request(None),
-            ClearTerminal => self.clear_terminal(),
-            TerminalCopy => self.terminal_copy(false),
-            TerminalPaste => self.terminal_paste(),
-            NewTerminal => self.new_default_terminal_tab(),
-            NewEditorTerminal => self.new_editor_terminal(None),
-            CloseTerminal => self.close_terminal_pane(),
-            NextTerminal => self.cycle_terminal_tab(true),
-            PreviousTerminal => self.cycle_terminal_tab(false),
-            FocusTerminal1 | FocusTerminal2 | FocusTerminal3 | FocusTerminal4 | FocusTerminal5
-            | FocusTerminal6 | FocusTerminal7 | FocusTerminal8 | FocusTerminal9 => {
-                if let Some(index) = action.terminal_index() {
-                    self.focus_terminal_number(index);
-                }
-            }
-            // 焦点在查找框里时关闭；否则打开，或者回到开着的查找框。
-            FindInTerminal if self.focus == Focus::TerminalFind => self.close_terminal_find(),
-            FindInTerminal if self.terminal.tab().is_some() => self.open_terminal_find(),
-            FindInTerminal => return false,
-            MaximizeTerminal => self.toggle_terminal_maximized(),
-            ScrollTerminalTop => self.scroll_terminal(isize::MAX),
-            ScrollTerminalBottom => self.scroll_terminal(isize::MIN),
-            ToggleTerminalPosition => self.toggle_terminal_position(),
             InstallShellCommand => self.install_shell_command(),
             UninstallShellCommand => self.uninstall_shell_command(),
-            RenameTerminal => self.open_terminal_rename(self.terminal.active),
-            PreviousCommand => self.jump_terminal_command(false),
-            NextCommand => self.jump_terminal_command(true),
-            FoldOutput => self.fold_terminal_output(true),
-            UnfoldOutput => self.fold_terminal_output(false),
-            NextError => self.step_terminal_error(true),
-            PreviousError => self.step_terminal_error(false),
-            SendToTerminal => self.send_to_terminal(),
         }
         self.request_redraw();
         true
     }
 
-    /// 复制路径、相对路径或文件名：文件树、搜索结果和更改列表有焦点时取其中选中的各项，
+    /// 复制路径、相对路径或文件名：文件树和搜索结果有焦点时取其中选中的各项，
     /// 否则（以及「复制当前文件路径」）取当前标签所代表的文件。
     fn copy_path_action(&mut self, action: Action) {
         let active_only = action == Action::CopyActivePath;
         let from_editor =
-            active_only || !matches!(self.focus, Focus::Tree | Focus::Results | Focus::CommitList);
-        let paths = if from_editor {
+            active_only || !matches!(self.focus, Focus::Tree | Focus::Results);
+        let paths: Vec<PathBuf> = if from_editor {
             self.editor
                 .active()
                 .and_then(|doc| self.document_file_target(doc.id))
                 .map(Path::to_owned)
                 .into_iter()
                 .collect()
-        } else if self.focus == Focus::CommitList {
-            self.selected_commit_paths()
         } else {
             self.shortcut_target().into_iter().collect()
         };
         match paths.as_slice() {
-            [] if from_editor && self.combined_active() => {
-                self.flash(noto_i18n::t!("git-combined-select-file"));
-            }
             [] if active_only => self.flash(noto_i18n::t!("cmd-no-file-for-tab")),
             [] => self.flash(noto_i18n::t!("cmd-no-selected-file")),
             paths if action == Action::CopyFileName => self.copy_file_names(paths),
@@ -773,22 +507,13 @@ impl App {
         }
     }
 
-    /// 「在文件管理器中显示」所指的文件：文件树、搜索结果和更改列表有焦点时取其中选中的一项，
+    /// 「在文件管理器中显示」所指的文件：文件树和搜索结果有焦点时取其中选中的一项，
     /// 否则取当前标签所代表的文件；没有时返回提示文字。
     fn reveal_action_path(&self, action: Action) -> Result<PathBuf, &'static str> {
         match (action, self.focus) {
             (Action::RevealInFinder, Focus::Tree | Focus::Results) => self
                 .shortcut_target()
                 .ok_or(noto_i18n::t!("cmd-no-selected-file")),
-            (Action::RevealInFinder, Focus::CommitList) => {
-                let paths = self.selected_commit_paths();
-                let [path] = paths.as_slice() else {
-                    return Err(noto_i18n::t!("cmd-reveal-select-one-file"));
-                };
-                self.local_entry_type(path)
-                    .map(|_| path.clone())
-                    .ok_or(noto_i18n::t!("cmd-no-local-file-to-reveal"))
-            }
             _ => {
                 if let Some(path) = self
                     .editor
@@ -797,13 +522,7 @@ impl App {
                 {
                     return Ok(path.to_path_buf());
                 }
-                if self.combined_active()
-                    && self.combined_tab().and_then(|tab| tab.current).is_none()
-                {
-                    Err(noto_i18n::t!("git-combined-select-file"))
-                } else if self.diff_active() || self.combined_active() {
-                    Err(noto_i18n::t!("cmd-no-local-file-to-reveal"))
-                } else if action == Action::RevealActiveFile {
+                if action == Action::RevealActiveFile {
                     Err(noto_i18n::t!("cmd-no-file-for-tab"))
                 } else {
                     Err(noto_i18n::t!("cmd-no-selected-file"))
@@ -812,18 +531,9 @@ impl App {
         }
     }
 
-    /// 命令当前是否可用：属于某个模块的命令只在模块开着时可用。
+    /// 命令当前是否可用。
     pub(in crate::app) fn action_available(&self, action: Action) -> bool {
         match action {
-            Action::Save | Action::SaveWithoutFormatting | Action::SaveAs
-                if self.editor.active().is_some_and(|doc| doc.terminal) =>
-            {
-                return false;
-            }
-            Action::DiffCopyToLeft | Action::DiffCopyToRight if !self.file_pair_active() => {
-                return false;
-            }
-            Action::RunConfiguration if self.editor.root().is_none() => return false,
             Action::ToggleAlwaysOnTop => return self.can_toggle_always_on_top(),
             // 焦点不在文件树或没有选中项时不可用：快捷键不被占用，交给其他控件处理。
             Action::CopyAsPrompt => {
@@ -834,84 +544,9 @@ impl App {
                         .as_ref()
                         .is_some_and(|ws| ws.current_path().is_some());
             }
-            Action::RunCurrentFile if !self.may_run_active_file() => return false,
             Action::ShowPreviewSource | Action::ShowPreviewSplit | Action::ShowPreviewOnly => {
                 return self.editor.active().is_some_and(|doc| doc.can_preview());
             }
-            Action::ToggleOtherTerminalPanel
-                if !self
-                    .terminal
-                    .dock_has_tabs(crate::app::terminal::Dock::Other) =>
-            {
-                return false;
-            }
-            // 两侧面板都在用时，各终端分别移到另一侧，不再整体换位置。
-            Action::ToggleTerminalPosition if self.terminal.other_dock_in_use() => return false,
-            Action::MoveTerminalToEditor | Action::MoveTerminalToOtherDock
-                if self.terminal.editor_at(self.terminal.group_at).is_some()
-                    || self.terminal.tab().is_none() =>
-            {
-                return false;
-            }
-            Action::MoveTerminalToPanel
-                if !self.terminal_in_editor()
-                    || !self.editor.active().is_some_and(|doc| doc.terminal) =>
-            {
-                return false;
-            }
-            // 编辑提交说明只在日志里可用；其余位置同一个键执行其他命令。
-            Action::GitRewordCommit if !self.log_focused() => return false,
-            // 日志中的 F2 只编辑提交说明，不重命名符号。
-            Action::LspRename if self.log_focused() => return false,
-            // 差异里没有语言服务器的问题：同一个键（Eclipse 方案的「下一处标注」）转到下一处改动。
-            Action::LspNextProblem | Action::LspPreviousProblem
-                if self.combined_active()
-                    || self.editor.active().is_some_and(|d| d.diff.is_some()) =>
-            {
-                return false;
-            }
-            // 语言服务器作用于编辑区文档的命令在 Git 面板中不可用，同一个键交给面板处理。
-            Action::LspNextProblem
-            | Action::LspPreviousProblem
-            | Action::LspHover
-            | Action::LspComplete
-            | Action::LspCodeActions
-            | Action::LspRename
-                if self.focus == Focus::GitPanel =>
-            {
-                return false;
-            }
-            // 没有支持代码操作的服务器时不可用：IDEA 方案中同一个键 `⌥↩` 选中全部匹配。
-            Action::LspCodeActions if !self.lsp_code_actions_available() => return false,
-            // 没有支持查找实现的服务器时不可用，命令面板中不列出。
-            Action::GoToImplementation if !self.lsp_implementation_available() => return false,
-            // Git 面板中的日志获得焦点时，编辑、查找文字的命令不作用于编辑区的文档；复制和查找
-            // 按日志处理（复制提交号、筛选），日志自己的命令照常执行。
-            _ if self.focus == Focus::GitPanel
-                && matches!(action.group(), Group::Edit | Group::Find)
-                && !matches!(
-                    action,
-                    Action::Copy
-                        | Action::Find
-                        | Action::GitRewordCommit
-                        | Action::GitGoToChildCommit
-                        | Action::GitGoToParentCommit
-                        | Action::GitGoToRevision
-                ) =>
-            {
-                return false;
-            }
-            // 转到子提交、父提交只在日志的提交列表上可用：文件列表里 `←` 是返回。
-            Action::GitGoToChildCommit | Action::GitGoToParentCommit
-                if !self.log_list_focused() =>
-            {
-                return false;
-            }
-            // 只有打开的目录还不是仓库时才能初始化。
-            Action::GitInit if self.editor.root().is_none() || self.git.root.is_some() => {
-                return false;
-            }
-            Action::StopConfiguration if !self.run_config_running() => return false,
             // 可编辑的预览中 `⇧↩`、`⌘↩` 另有用途（段内换行、勾选任务项、表格加行），交给预览。
             Action::InsertLineBelow | Action::InsertLineAbove if self.markdown_live() => {
                 return false;
@@ -927,10 +562,9 @@ impl App {
                 return false;
             }
             action if action.markdown_only() && !self.markdown_keys() => return false,
-            Action::EditRunConfigurations if self.editor.root().is_none() => return false,
             // 只在 `.http` 请求文件中可用；其余文件中同一个键执行其他命令。
             Action::SendHttpRequest if !self.active_is_http() => return false,
-            // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令或交给终端。
+            // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令。
             Action::SplitRight | Action::SplitDown if self.editor.active.is_none() => {
                 return false;
             }
@@ -955,21 +589,6 @@ impl App {
             {
                 return false;
             }
-            Action::NextTerminalPane | Action::PreviousTerminalPane
-                if self.terminal.tab().is_none_or(|t| t.pane_count() < 2) =>
-            {
-                return false;
-            }
-            // 只有打开的目录在远端主机上时才有连接可断开。
-            Action::RemoteDisconnect
-                if !self.editor.root().is_some_and(noto_backend::is_remote) =>
-            {
-                return false;
-            }
-            // 转发端口要用到打开的目录所在主机的连接。
-            Action::RemoteForwardPort if self.port_host().is_none() => return false,
-            // 模块已经启用时没有要启用的；启用后内置终端的各条命令列出。
-            Action::EnableTerminal if self.terminal_enabled() => return false,
             // Windows 安装包、deb 包已经把 `winc` 放进 `PATH`，没有要安装的。
             Action::InstallShellCommand | Action::UninstallShellCommand
                 if crate::shell_command::placement().is_none() =>
@@ -978,20 +597,7 @@ impl App {
             }
             _ => {}
         }
-        // 终端报错标记同样产生问题：语言服务器模块关闭时仍可在问题之间移动。
-        let problem = matches!(action, Action::LspNextProblem | Action::LspPreviousProblem);
-        problem && self.marks_terminal_errors() || self.module_enabled(action.module())
-    }
-
-    /// 模块 `module` 是否开着；不属于任何模块（`None`）时总是开着。
-    pub(in crate::app) fn module_enabled(&self, module: Option<crate::keymap::Module>) -> bool {
-        match module {
-            Some(crate::keymap::Module::Git) => self.git_enabled(),
-            Some(crate::keymap::Module::Terminal) => self.terminal_enabled(),
-            Some(crate::keymap::Module::Remote) => self.remote_enabled(),
-            Some(crate::keymap::Module::Lsp) => self.lsp_enabled(),
-            None => true,
-        }
+        true
     }
 
     /// 打开文件树中选中的条目：目录切换展开状态，文件在编辑区打开，选中了多项时打开其中的
@@ -1030,32 +636,7 @@ impl App {
         self.focus = match self.panels.sidebar.view {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
-            SidebarView::Commit => self.commit_view_focus(),
             SidebarView::Calendar => Focus::Tree,
         };
     }
-}
-
-/// 命令 `action` 在就地重命名期间是否只编辑名称或在名称内移动光标，不必先确认重命名。
-fn renames_inline(action: Action) -> bool {
-    use Action::*;
-    matches!(
-        action,
-        LspRename
-            | Copy
-            | Cut
-            | Paste
-            | MarkdownPastePlain
-            | Undo
-            | Redo
-            | SelectAll
-            | CursorLeft
-            | CursorRight
-            | CursorHome
-            | CursorEnd
-            | DeleteLeft
-            | DeleteRight
-            | DeleteAllLeft
-            | DeleteAllRight
-    )
 }

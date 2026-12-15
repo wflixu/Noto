@@ -1,8 +1,8 @@
 //! 按目录补全链接地址：已输入的地址含 `/` 时，列出最后一个 `/` 之前所指目录中的各项（目录在前，
 //! 隐藏规则与文件树相同），按其后已输入的文字筛选；选中目录时写入目录名和 `/`，继续列出其中的各项。
 //!
-//! 相对地址从文档所在的目录起算，`/` 开头的为绝对路径，与预览打开链接时的解析相同。目录在后台经
-//! `noto_backend` 读取，远端主机上的目录同样适用；本次补全中读过的目录不再重复读取。
+//! 相对地址从文档所在的目录起算，`/` 开头的为绝对路径，与预览打开链接时的解析相同。目录在后台
+//! 读取，本次补全中读过的目录不再重复读取。
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -37,9 +37,6 @@ fn typed_folder(doc: Option<&Path>, typed: &str) -> Option<PathBuf> {
         return None;
     }
     let dir = doc.and_then(Path::parent);
-    if let Some(dir) = dir.filter(|dir| noto_backend::is_remote(dir)) {
-        return noto_backend::resolve(dir, &typed);
-    }
     let path = Path::new(&typed);
     let joined = match path.is_absolute() {
         true => path.to_path_buf(),
@@ -104,17 +101,11 @@ impl App {
         let suggest = &mut self.preview.markdown.suggest;
         suggest.folder = Some((dir.clone(), None));
         let listed = Arc::clone(&suggest.listed);
-        let remote = noto_backend::is_remote(&dir);
-        let job = move || {
+        self.spawn_then(UserEvent::LinkFolderListed, move || {
             let entries = noto_editor::list_dir(&dir).unwrap_or_default();
             let mut listed = listed.lock().unwrap_or_else(PoisonError::into_inner);
             listed.push((dir, entries));
-        };
-        // 远端的目录要等待网络，不占线程池中的线程。
-        match remote {
-            true => self.spawn_blocking_then(UserEvent::LinkFolderListed, job),
-            false => self.spawn_then(UserEvent::LinkFolderListed, job),
-        }
+        });
     }
 
     /// 收下后台读好的目录：正是补全在等的目录时换上其中的各项，按已输入的地址重新筛选。

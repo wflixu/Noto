@@ -5,21 +5,6 @@ use noto_config::RenderWhitespace;
 use super::*;
 use crate::view::shaped::{self, SHAPED_RUN};
 
-/// 标出删除位置：在 `(x, y)` 所在的行间分界上绘制一个朝右的小三角，`lit` 为真时尺寸大一号。
-pub(super) fn draw_deleted_mark(
-    frame: &mut Frame<'_>,
-    (x, y): (f32, f32),
-    color: Color,
-    lit: bool,
-    clip: Rect,
-) {
-    let half = if lit { 6.0 } else { 5.0 };
-    for i in 0..half as usize {
-        let h = (half - i as f32) * 2.0;
-        let column = Rect::new(x + i as f32, y - h / 2.0, 1.0, h);
-        frame.rect_clipped(column, 0.0, color, clip);
-    }
-}
 
 /// 返回代码中 `kind` 类文字的等宽字体，按设置为注释使用斜体。
 pub(in crate::view) fn token_font(kind: TokenKind, size: f32, italic_comments: bool) -> Font {
@@ -57,7 +42,7 @@ impl<'a> Fade<'a> {
 
 /// 绘制自动换行时一行中的一段（`range` 范围内的字符），从第 `start` 格开始（后续各段先留出缩进），
 /// 基线为 `baseline`，返回绘制结束时的格数。`faded` 中的列改用 [`Palette::text_dim`]；各字符之前
-/// 留出虚拟宽度 `gaps`（内联提示另行绘制）。
+/// 留出虚拟宽度 `gaps`（色块另行绘制）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_glyph_run(
     app: &App,
@@ -251,7 +236,7 @@ pub(in crate::view) fn draw_glyphs(
 }
 
 /// 绘制一行的字符，按 `tokens` 着色，`faded`（升序且互不重叠的列范围）中的列改用
-/// [`Palette::text_dim`]；各字符之前留出虚拟宽度 `gaps`（内联提示另行绘制）。返回本行占用的格数，
+/// [`Palette::text_dim`]；各字符之前留出虚拟宽度 `gaps`（色块另行绘制）。返回本行占用的格数，
 /// 含行尾的虚拟宽度。
 pub(in crate::view) fn draw_faded_glyphs(
     app: &App,
@@ -306,7 +291,7 @@ pub(in crate::view) fn draw_faded_glyphs(
         let color = if dim { p.text_dim } else { p.token(kind) };
         let at = (x, baseline);
         // 连字只在同一种颜色之内：到所在记号的末尾，或到下一个记号的开头；也不跨过变淡的边界和
-        // 内联提示。
+        // 色块。
         let limit = match current {
             Some(t) => t.end,
             None => tokens.get(token).map_or(chars.len(), |t| t.start),

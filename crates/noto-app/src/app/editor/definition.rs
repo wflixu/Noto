@@ -1,6 +1,6 @@
 //! 转到定义（`F12`、`⌘` 单击、右键菜单）和查找引用（`⇧F12`）。
 //!
-//! 文本查找作为语言服务器的回退：定义按常见的声明写法在文本中查找（见 `noto_editor::definition`），
+//! 文本查找：定义按常见的声明写法在文本中查找（见 `noto_editor::definition`），
 //! 先查当前文件，没有再在后台搜索整个项目；查找引用是全字匹配、区分大小写的全局搜索。
 //! 光标原本就在定义上时，转到定义改为列出该名字的用法：局部变量只在当前文件中找，
 //! 其余在项目中全字搜索后，再在后台按词法分析剔除注释、字符串、
@@ -32,8 +32,6 @@ pub struct Place {
     pub line: usize,
     /// 名字在该行的列（字符偏移，从 0 起）；为 `None` 时打开后按定义的写法在该行里找。
     pub col: Option<usize>,
-    /// 语言服务器返回的范围及其编码，打开目标文档后换算为字符偏移。
-    pub protocol_range: Option<(noto_lsp::PositionEncoding, noto_lsp::Range)>,
     /// 该行的内容（去掉行首空白）。
     pub preview: String,
     /// 名字在 `preview` 中出现的各个范围（字符偏移），浮窗中铺上底色；书签没有。
@@ -49,8 +47,6 @@ pub struct Place {
 pub enum PlacesKind {
     /// 多处定义。
     Definitions,
-    /// 多处实现（语言服务器查找的接口、抽象方法等的实现）。
-    Implementations,
     /// 一个名字的多处用法（在定义上转到定义时）。
     Usages,
     /// 整个工作区的书签。
@@ -66,7 +62,6 @@ impl PlacesKind {
     pub fn title(self) -> &'static str {
         match self {
             PlacesKind::Definitions => t!("editor-places-definitions"),
-            PlacesKind::Implementations => t!("editor-places-implementations"),
             PlacesKind::Usages => t!("editor-places-usages"),
             PlacesKind::Bookmarks => t!("editor-places-bookmarks"),
             PlacesKind::Search => t!("workspace-search-dock-tab"),
@@ -78,7 +73,6 @@ impl PlacesKind {
     pub fn count(self, n: usize) -> String {
         match self {
             PlacesKind::Definitions => t!("editor-places-definitions-count", count = n),
-            PlacesKind::Implementations => t!("editor-places-implementations-count", count = n),
             PlacesKind::Usages => t!("editor-places-usages-count", count = n),
             PlacesKind::Bookmarks => t!("editor-places-bookmarks-count", count = n),
             PlacesKind::Search => t!("editor-places-search-count", count = n),
@@ -286,15 +280,8 @@ impl App {
     /// 时取第一处；没有定义时在项目中后台搜索，只有一处就直接跳转，有多处则列出供选择。光标原本就在
     /// 定义上时改为列出用法：局部变量只在当前文件中找（见 [`Self::show_local_usages`]），其余在项目
     /// 中找（见 [`Self::show_usages`]）；重新赋值（之前已有同名的定义）时不算在定义上。
-    ///
-    /// 在差异中时按光标所在的一侧查找（见 [`App::navigate_in_diff`]）。
     pub(in crate::app) fn go_to_definition(&mut self) {
-        if self.navigate_in_diff(false) {
-            return;
-        }
-        if !self.lsp_navigate(false) {
-            self.text_definition();
-        }
+        self.text_definition();
     }
 
     /// 按语言的声明写法查找定义。
@@ -383,14 +370,6 @@ impl App {
         self.search_definition((name, language, filter), from, at_caret, receiver);
     }
 
-    /// 在项目中查找名字 `name` 的定义，不看当前文件（差异中只读的一侧没有对应的文档）；
-    /// `language` 决定声明的写法。
-    pub(in crate::app) fn definition_by_name(&mut self, name: String, language: &'static Language) {
-        let Some(filter) = Filter::new(&name, language) else {
-            return;
-        };
-        self.search_definition((name, language, filter), PathBuf::new(), false, None);
-    }
 
     /// 在项目中后台查找名字 `name`（语言 `language`，判断器 `filter`）的定义：`from` 是发起查找的
     /// 文件，`at_caret` 为该文件中是否有这个名字的定义，`receiver` 见
@@ -534,7 +513,7 @@ impl App {
             false => search.engine.start(root, query, dirty, wake),
         }
         search.scope = Some((root.to_path_buf(), query.clone()));
-        search.origin = self.navigation_here();
+        search.origin = self.editor.active().map(|d| (d.id, d.selection.head));
         self.jumps.definitions = Some(search);
         // 测试中没有事件循环，同步等待搜索结束。
         if self.link.proxy.is_none()
@@ -592,14 +571,7 @@ impl App {
 
     /// 列出搜索并剔除后的结果，或跳转、提示，见 [`Self::poll_definitions`]。
     fn finish_place_search(&mut self, search: DefinitionSearch) {
-        if self.navigation_here() != search.origin {
-            return;
-        }
-        // 从差异右侧的文件发起：结果在该文件的文档中处理，见 `App::in_diff_navigation`。
-        if self.diff_navigation_doc().is_some() {
-            self.in_active_diff(|app| {
-                app.in_diff_navigation(|app| app.finish_place_search(search))
-            });
+        if self.editor.active().map(|d| (d.id, d.selection.head)) != search.origin {
             return;
         }
 
@@ -622,8 +594,7 @@ impl App {
                         relative: file.relative.clone(),
                         line: m.line,
                         col: usages.map(|_| m.cols.start),
-                        protocol_range: None,
-                        preview: m.preview.clone(),
+                                        preview: m.preview.clone(),
                         tag: None,
                         marks: name_in_preview(&m.preview, m.highlight.clone(), &name)
                             .into_iter()
@@ -730,41 +701,9 @@ impl App {
         });
     }
 
-    /// 打开 `place` 所在的文件，并选中其中的名字 `name`；服务器给出的范围跨行时只放光标。
+    /// 打开 `place` 所在的文件，并选中其中的名字 `name`。
     ///
-    /// 当前是差异、`place` 在其右侧的文件中时，光标移到该处，差异随之滚动，不离开差异。
     pub(in crate::app) fn open_place(&mut self, place: &Place, name: &str) {
-        if self.diff_shows(&place.path) {
-            let (here, name) = (place.clone(), name.to_owned());
-            let moved = self
-                .in_active_diff(|app| app.in_diff_navigation(|app| app.open_place(&here, &name)));
-            if moved.flatten().is_some() {
-                return;
-            }
-        }
-        if let Some((encoding, range)) = place.protocol_range {
-            self.open_path_then(&place.path, move |app| {
-                let Some(rope) = app.editor.active().and_then(|doc| doc.text().rope()) else {
-                    return;
-                };
-                // 目标在请求发出或生成预览后可能已改变，按读入后的文本检查起始行。
-                let line = range.start.line;
-                if line >= rope.len_lines() {
-                    return;
-                }
-                if let Some(chars) = encoding.char_range(rope, range) {
-                    let col = chars.start - rope.line_to_char(line);
-                    // 跨行的范围是整个文件或整段声明，不是名字：只把光标放到开头。
-                    let len = if range.end.line == line {
-                        chars.len()
-                    } else {
-                        0
-                    };
-                    app.jump_to(line, col, len);
-                }
-            });
-            return;
-        }
         let (line, col, name) = (place.line, place.col, name.to_owned());
         self.open_path_then(&place.path, move |app| {
             let col = col.or_else(|| {
@@ -821,15 +760,11 @@ impl App {
         self.jumps.name_hint = None;
         self.overlays.picker.places_wheel = 0.0;
         self.overlays.picker.places_in = self.clock(POPUP_IN);
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.recent_files = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.vim_list = None;
-        self.overlays.picker.remote = None;
         self.overlays.picker.places = Some(Places {
             kind,
             name,
@@ -896,14 +831,8 @@ impl App {
     ///
     /// 结果显示在侧栏的搜索面板中。没有打开目录时在状态栏提示。
     ///
-    /// 在差异中时按光标所在的一侧查找（见 [`App::navigate_in_diff`]）。
     pub(in crate::app) fn find_references(&mut self) {
-        if self.navigate_in_diff(true) {
-            return;
-        }
-        if !self.lsp_navigate(true) {
-            self.text_references();
-        }
+        self.text_references();
     }
 
     /// 在侧栏中查找全字匹配。
@@ -1040,7 +969,6 @@ pub(in crate::app) fn local_place(
         relative: relative.to_owned(),
         line,
         col: Some(col),
-        protocol_range: None,
         preview,
         tag: None,
         marks: vec![mark],
@@ -1089,8 +1017,7 @@ impl App {
                 relative: link.rel.clone(),
                 line: link.line,
                 col: None,
-                protocol_range: None,
-                preview: link.text.clone(),
+                        preview: link.text.clone(),
                 tag: None,
                 marks: Vec::new(),
             })
@@ -1139,8 +1066,7 @@ impl App {
                 relative: format!("#{tag}"),
                 line: count,
                 col: None,
-                protocol_range: None,
-                preview: format!("出现在 {count} 处"),
+                        preview: format!("出现在 {count} 处"),
                 marks: Vec::new(),
                 tag: Some(tag),
             })

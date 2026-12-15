@@ -257,15 +257,10 @@ impl Workspace {
             || root.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
-        // 远端主机上和 WSL 发行版中的目录在名称后标出所在的位置：标题栏和状态栏上可以看出
-        // 不是本机的目录。
-        let name = match noto_backend::locate(&root) {
-            None => match crate::wsl::locate_here(&root) {
-                Some(place) => in_distro(&name, &place),
-                None => name,
-            },
-            Some(at) if at.path == b"/" => format!("/ [SSH: {}]", at.target.as_str()),
-            Some(at) => format!("{name} [SSH: {}]", at.target.as_str()),
+        // WSL 发行版中的目录在名称后标出所在的位置：标题栏和状态栏上可以看出不是本机的目录。
+        let name = match crate::wsl::locate_here(&root) {
+            Some(place) => in_distro(&name, &place),
+            None => name,
         };
 
         let mut workspace = Workspace {
@@ -500,9 +495,7 @@ impl Workspace {
         self.expanded.insert(folder.clone());
         let mut current = folder;
 
-        // 远端的目录由后台读取：各级上级目录的路径已经知道，一起要，不必等上一级读好才发现
-        // 下一级。
-        let remote = noto_backend::is_remote(&self.root) || self.missing.deferring;
+        let remote = self.missing.deferring;
         for component in relative.parent().into_iter().flat_map(Path::components) {
             current.push(component);
             self.expanded.insert(current.clone());
@@ -1074,8 +1067,8 @@ pub fn create_at(
         ));
     }
 
-    // 名字是用户输入的：经 `join` 换成路径，远端的名字按需转义。
-    let path = noto_backend::join(dir, name);
+    // 名字是用户输入的：接到目录后面。
+    let path = dir.join(name);
     if below(dir, &path).is_none() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -1145,7 +1138,7 @@ pub fn rename_at(root: &Path, path: &Path, name: &str) -> io::Result<PathBuf> {
     }
 
     let parent = path.parent().unwrap_or(root);
-    let target = noto_backend::join(parent, name);
+    let target = parent.join(name);
     // 改名不换目录：新路径必须是同一目录下的一项。
     if below(parent, &target) != Some(1) {
         return Err(io::Error::new(
@@ -1259,7 +1252,6 @@ pub fn copy_entry(
     let Some(name) = source.file_name() else {
         return invalid(t!("workspace-tree-cannot-copy"));
     };
-    let name = noto_backend::carry_name(name, source, dir);
     let target = free_name(dir, Path::new(&name));
     let links: copying::Links = |from, to| noto_backend::fs::copy_symlink(from, to);
     copying::copy_item(source, &target, links, copying)?;
@@ -1340,8 +1332,8 @@ pub fn list_dir(dir: &Path) -> io::Result<Vec<DirEntry>> {
 
 /// 按 `listing` 读取目录的直接子项：跳过排除的条目，目录始终在前。
 ///
-/// 要用元数据时（[`Listing::metadata`]）批量查询各项的修改时间和文件的大小，远端的目录只需
-/// 一次往返；读不到元数据的项仍保留，按修改时间排序时排在有修改时间的同类项之后。
+/// 要用元数据时（[`Listing::metadata`]）批量查询各项的修改时间和文件的大小；读不到元数据的项
+/// 仍保留，按修改时间排序时排在有修改时间的同类项之后。
 ///
 /// # Errors
 ///
@@ -1352,8 +1344,6 @@ pub fn list_dir_with(dir: &Path, listing: Listing) -> io::Result<Vec<DirEntry>> 
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let path = entry.path();
-            // 远端的名字在虚拟路径中经过转义（见 `noto_backend::join`）：显示、排序和排除规则都按
-            // 远端的写法。
             let name = (crate::file_name(&path)).map_or_else(
                 || entry.name.to_string_lossy().into_owned(),
                 Cow::into_owned,

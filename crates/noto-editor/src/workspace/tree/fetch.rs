@@ -4,9 +4,6 @@
 //! 交给后台（[`DirFetch::run`]），读好后放进缓存（[`Workspace::adopt`]）再展开或定位：这一步
 //! 只用缓存，不访问磁盘。
 
-use noto_backend::remote::Exec;
-use noto_search::host::{self, Descent};
-
 use super::scan::read_together;
 use super::*;
 
@@ -71,21 +68,13 @@ impl DirFetch {
             }
         }
 
-        // 一轮读完队列中的目录，读到的子目录中要显示的放进下一轮。远端的各个目录互不依赖，
-        // 每个要等一次往返，同一轮的一起读。
-        let remote = noto_backend::is_remote(&fetched.root) && noto_backend::remote::may_block();
+        // 一轮读完队列中的目录，读到的子目录中要显示的放进下一轮。
         let mut seen: HashSet<PathBuf> = HashSet::new();
         while !queue.is_empty() {
             let round: Vec<PathBuf> = (queue.drain(..))
                 .filter(|dir| seen.insert(dir.clone()))
                 .collect();
-            let read = match remote {
-                true => read_together(&round, &|dir| list_dir_with(dir, listing)),
-                false => round
-                    .iter()
-                    .map(|dir| list_dir_with(dir, listing))
-                    .collect(),
-            };
+            let read = read_together(&round, &|dir| list_dir_with(dir, listing));
             for (dir, children) in round.into_iter().zip(read) {
                 let Ok(children) = children else {
                     continue;
@@ -104,34 +93,15 @@ impl DirFetch {
 }
 
 /// 返回递归展开 `path` 时要展开的各级目录（含它自己），以及是否因超过上限只找了一部分；规则见
-/// [`noto_search::descend`]。远端的目录由远端的服务进程一次找出；没能找出时返回空，只展开这一行。
+/// [`noto_search::descend`]。
 fn descend(path: &Path, dirs: usize, entries: usize) -> (Vec<PathBuf>, bool) {
-    let Some(at) = noto_backend::locate(path) else {
-        return noto_search::descend(path, dirs, entries);
-    };
-    let descent = Descent {
-        path: at.path,
-        dirs,
-        entries,
-        exclude: host::Exclusion::of(path),
-    };
-    let exec = Exec::this_server().arg(host::DIRS).stdin(descent.encode());
-    let found = noto_backend::remote::spawn(path, &exec)
-        .and_then(|running| host::read_dirs(&mut std::io::BufReader::new(running)));
-    match found {
-        Ok((found, limited)) => {
-            let found = (found.iter()).map(|dir| noto_backend::virtual_path(&at.target, dir));
-            (found.collect(), limited)
-        }
-        Err(_) => (Vec::new(), false),
-    }
+    noto_search::descend(path, dirs, entries)
 }
 
 impl Workspace {
     /// 返回展开第 `index` 行之前要在后台读的目录；`all` 为真时是递归展开。
     ///
-    /// 这一行不是目录、下标越界，或不递归而它的内容已经读过时返回 `None`：直接展开即可。远端
-    /// 的目录不递归时也返回 `None`，展开后由 [`Workspace::take_missing`] 补入内容。
+    /// 这一行不是目录、下标越界，或不递归而它的内容已经读过时返回 `None`：直接展开即可。
     pub fn fetch_to_expand(&self, index: usize, all: bool) -> Option<DirFetch> {
         self.fetch_within(index, all.then_some((EXPAND_DIRS, EXPAND_ENTRIES)))
     }
@@ -144,7 +114,7 @@ impl Workspace {
     ) -> Option<DirFetch> {
         let entry = self.rows.get(index).filter(|e| e.kind == EntryKind::Dir)?;
         let known = self.children.contains_key(&entry.path);
-        if limits.is_none() && (known || noto_backend::is_remote(&self.root)) {
+        if limits.is_none() && known {
             return None;
         }
         Some(DirFetch {
@@ -159,12 +129,8 @@ impl Workspace {
 
     /// 返回在树中定位 `path` 之前要在后台读的目录：它的各级上级目录中还没有读过的。
     ///
-    /// 都已读过、`path` 不在工作区内，或工作区在远端（定位后由 [`Workspace::take_missing`] 补入
-    /// 内容）时返回 `None`：直接调用 [`Workspace::reveal`] 即可。
+    /// 都已读过或 `path` 不在工作区内时返回 `None`：直接调用 [`Workspace::reveal`] 即可。
     pub fn fetch_to_reveal(&self, path: &Path) -> Option<DirFetch> {
-        if noto_backend::is_remote(&self.root) {
-            return None;
-        }
         let folder = self.folder_of(path)?;
         let dirs: Vec<PathBuf> = (path.ancestors().skip(1))
             .take_while(|dir| dir.starts_with(folder))

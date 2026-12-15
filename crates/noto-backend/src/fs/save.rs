@@ -14,7 +14,6 @@ use std::path::Path;
 
 use super::Metadata;
 use crate::local::{create_temporary, is_desktop, replace_file, sync_dir, sync_file};
-use crate::{locate, remote};
 
 /// UTF-8 的字节序标记。
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
@@ -87,19 +86,13 @@ impl From<io::Error> for SaveError {
 ///
 /// # Errors
 ///
-/// 见 [`SaveError`]；`path` 是虚拟路径时还有以 [`SaveError::Io`] 返回的连接的错误。
+/// 见 [`SaveError`]。
 pub fn save(
     path: impl AsRef<Path>,
     options: &SaveOptions<'_>,
     write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
 ) -> Result<Metadata, SaveError> {
     let path = path.as_ref();
-    // 远端：内容传给服务进程，由它在文件所在的机器上执行下面的同一套流程。两个只用于 WSL
-    // 的选项不传递。
-    if let Some(at) = locate(path) {
-        let connection = remote::connection(&at.target)?;
-        return connection.save(&at.path, options.bom, options.in_memory, write);
-    }
     // 符号链接写入其指向的文件，不替换链接本身。调用方已把能解析的路径换成了真实路径；到这里
     // 仍是符号链接的，指向的文件尚不存在，在它指向的位置新建。
     let linked = link_target(path);

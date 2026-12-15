@@ -10,13 +10,7 @@
 )]
 
 pub(crate) mod environment;
-mod lsp;
 pub(crate) mod process;
-
-pub use lsp::{
-    LspCheck, LspPlace, VersionCheck, lsp_local_path, lsp_native_path, lsp_path, lsp_uri,
-    validate_lsp_command,
-};
 pub use process::Cancel;
 
 use std::ffi::{OsStr, OsString};
@@ -154,13 +148,6 @@ impl Shell {
     }
 }
 
-/// 命令名是否按路径解析：含路径分隔符，或在 Windows 上含盘符前缀。
-///
-/// Windows 上的 `C:server` 相对于 C 盘的当前目录，不能作为程序名在 `PATH` 中查找。
-fn names_a_path(name: &str, windows: bool) -> bool {
-    name.contains('/') || (windows && (name.contains('\\') || name.contains(':')))
-}
-
 /// 返回环境 `vars` 中 `PATH` 的值。
 ///
 /// Windows 上环境变量名不区分大小写，系统默认写作 `Path`；`ignore_case` 为真时按此比较。
@@ -270,13 +257,7 @@ fn windows_names(name: &str, pathext: &str) -> Vec<String> {
 }
 
 /// 是否为可执行文件：Unix 上要求是普通文件且设置了执行权限位，其他平台只要求是普通文件。
-/// 远端主机上的路径按那台主机上的权限位判断，要等远端应答。
 pub(crate) fn is_executable(path: &Path) -> bool {
-    if noto_backend::is_remote(path) {
-        return noto_backend::fs::metadata(path).is_ok_and(|metadata| {
-            metadata.kind.is_file() && metadata.unix.is_some_and(|unix| unix.mode & 0o111 != 0)
-        });
-    }
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };

@@ -29,36 +29,9 @@ pub struct Listed {
     pub theme_import: Option<bool>,
     /// 「修复工具」一组列出的语言 id。
     pub fix: Vec<&'static str>,
-    /// 「服务器」一组列出的各行：（语言 id，该语言的第几个服务器）。语言包括配置了命令的、内置
-    /// 服务器已安装的，以及在设置中加入的。
-    pub lsp: Vec<(&'static str, usize)>,
     /// 「快捷键冲突」一组列出的键：与 `Ctrl` 组合、Vim 有命令、编辑区也有快捷键的字符；Vim 模式
     /// 关闭时为空，不列出这一组。
     pub vim_keys: Vec<char>,
-    /// 「请求头」一组列出的请求头名称，即 `ai.headers` 中的各项，按名称排列。
-    pub ai_headers: Vec<&'static str>,
-    /// 打开的目录所在的远端主机（连接时输入的写法），在本机时为 `None`。为 `Some` 时远程页列出
-    /// 这台主机的设置，格式化页和语言服务器页编辑这台主机的命令。
-    pub remote_host: Option<&'static str>,
-    /// 「环境变量」一组列出的变量名，即 `remote_host` 的 `env` 中的各项，按名称排列。
-    pub host_env: Vec<&'static str>,
-}
-
-/// 设置项和组标题只保存 `&'static str`，[`kept`] 交出的文字记在这里，同一文字只保留一份。
-static KEPT: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-
-/// 返回与 `text` 相同、在程序运行期间一直有效的文字。用于随配置变化的名称（请求头、环境变量、
-/// 主机），数量以用户填写过的文字为限。
-pub(crate) fn kept(text: &str) -> &'static str {
-    let mut known = KEPT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(&found) = known.iter().find(|&&found| found == text) {
-        return found;
-    }
-    let found: &'static str = text.to_owned().leak();
-    known.push(found);
-    found
 }
 
 /// 一页中的一组设置项，共用一块底色，可以带标题。
@@ -155,26 +128,18 @@ pub enum Setting {
     ColorDecorators,
     /// 在错误和警告所在行的行尾显示说明并为该行着色（`editor.inlineDiagnostics`）。
     InlineDiagnostics,
-    /// 悬停说明和诊断卡片优先显示在所在行的上方（`editor.hoverAbove`）。
-    HoverAbove,
     /// CSV、TSV 按列对齐显示。
     AlignColumns,
     /// 超长行显示全部内容（`wholeLines`）。
     WholeLines,
     /// 编辑区右侧的缩略图。
     Minimap,
-    /// 在行号栏标出未保存的修改（`editor.markUnsavedChanges`）。
-    UnsavedChanges,
     /// 大纲：当前文件的符号列表。
     Outline,
     /// 大纲的位置：侧栏文件视图的底部，或编辑区右侧（`editor.outlinePosition`）。
     OutlinePosition,
     /// 显示行号。
     LineNumbers,
-    /// 差异单栏显示。
-    DiffInline,
-    /// 差异中折叠较长的未更改内容。
-    DiffCollapse,
     /// 何时显示空格和制表符。
     RenderWhitespace,
     /// 竖向括号对引导线（`editor.bracketPairGuides`）。
@@ -257,16 +222,10 @@ pub enum Setting {
     LatexPath,
     /// 编辑 LaTeX 时淡化光标所在段落以外的文字（`latex.focusMode`）。
     LatexFocus,
-    /// 定时检查更新。
-    CheckUpdates,
     /// 联网命令的代理方式和地址（`network.systemProxy`、`network.proxy`）。
     Proxy,
     /// 「关于」页的版本号，只读。
     Version,
-    /// 「关于」页的更新状态和「检查更新」按钮。
-    Updates,
-    /// 「关于」页的「更新日志」：在阅读标签中打开，列出各版的更改。
-    ReleaseNotes,
     /// 「关于」页的官网链接。
     Website,
     /// 「关于」页的源代码仓库（GitHub）链接。
@@ -299,14 +258,6 @@ pub enum Setting {
     SkipOnSave,
     /// 某种语言（语言 id）的格式化命令。
     FormatCommand(&'static str),
-    /// 为所有项目直接启动语言服务器，不再询问。
-    LspAutoStart,
-    /// 显示语言服务器的内联提示。
-    LspInlayHints,
-    /// 某种语言（语言 id）的第几个语言服务器（从 0 起，0 为主服务器）的命令。
-    LspCommand(&'static str, usize),
-    /// 语言服务器一组下面的「添加语言…」。
-    AddLspLanguage,
     /// 某种语言（语言 id）的修复命令。
     FixCommand(&'static str),
     /// 格式化工具一组下面的「添加语言…」。
@@ -325,123 +276,10 @@ pub enum Setting {
     ReplaceTheme,
     /// 放弃预览。
     CancelTheme,
-    /// 新建终端时运行的 shell（`terminal.shell`）。
-    TerminalShell,
-    /// 没有打开目录时新终端的启动目录（`terminal.startFolder`）。
-    TerminalStartFolder,
-    /// 终端面板的位置：编辑区下方或右侧。
-    TerminalPosition,
-    /// 终端标签的位置：顶部或右侧。
-    TerminalTabPosition,
-    /// 终端字体。
-    TerminalFont,
-    /// 终端字号。
-    TerminalSize,
-    /// 终端字重（`terminal.fontWeight`）。
-    TerminalFontWeight,
-    /// 终端默认光标形状（`terminal.cursorStyle`）。
-    TerminalCursorStyle,
-    /// 终端默认光标是否闪烁（`terminal.cursorBlinking`）。
-    TerminalCursorBlinking,
-    /// 终端中选中文字时自动复制。
-    TerminalCopyOnSelect,
-    /// 在终端里右键单击的作用（`terminal.rightClick`）。
-    TerminalRightClick,
-    /// 关闭仍有程序运行的终端标签前确认。
-    TerminalConfirmClose,
-    /// 重新打开目录时终端先显示上次的输出（`terminal.restoreOutput`）。
-    TerminalRestoreOutput,
-    /// 用户未设置提示符时使用 winc 的提示符。
-    TerminalPrompt,
-    /// 内置终端中的 `git` 在本应用中编辑提交信息（`terminal.gitEditor`）。
-    TerminalGitEditor,
-    /// 注入 shell 集成，按命令分块。
-    TerminalShellIntegration,
-    /// 命令失败时标出输出指向的代码行（`terminal.markErrors`）。
-    TerminalMarkErrors,
-    /// 暂停内容增强的快捷键，保留终端管理和复制、粘贴。
-    TerminalApplicationPriority,
-    /// 终端中用作 Meta 键的 ⌥（只在 macOS 上列出）。
-    TerminalOptionAsMeta,
-    /// Git 模块的开关。
-    GitModule,
-    /// 发布、推送或同步分支前确认（`git.confirmPush`）。
-    GitConfirmPush,
-    /// 允许记住 HTTP(S) 密码（`git.rememberCredentials`）。
-    GitRememberCredentials,
-    /// 信任所有仓库的配置（`git.trustAllRepositories`）。
-    GitTrustAllRepositories,
-    /// 光标所在行末尾的追溯提示（`git.inlineBlame`）。
-    GitInlineBlame,
-    /// 提交视图中的提交历史（`git.commitHistory`）。
-    GitCommitHistory,
-    /// 提交视图中的增删行数（`git.lineCounts`）。
-    GitLineCounts,
-    /// 定时在后台获取（`git.autoFetch`）。
-    GitAutoFetch,
-    /// 提交视图的更改列表按目录排成树；记在状态文件里，与「⋯」菜单中的是同一个开关。
-    GitTree,
-    /// 提交视图显示暂存区（`git.stagingArea`）；关闭时用勾选决定提交的内容。
-    GitStagingArea,
-    /// 暂存区为空时，提交全部更改前确认（`git.confirmCommitAll`）。
-    GitConfirmCommitAll,
-    /// 点击提交视图中的文件时在「未提交的更改」标签中查看（`git.combinedDiff`）；与差异标题栏
-    /// 和「未提交的更改」工具栏上的按钮是同一个开关。
-    GitCombinedDiff,
-    /// 点击工作树时在哪个窗口打开它（`git.openWorktree`）。
-    GitOpenWorktree,
-    /// 日志和文件历史显示在 Git 面板中还是编辑区的标签中（`git.logPlacement`）。
-    GitLogPlacement,
-    /// 在打开的目录下查找仓库的层数（`git.repositoryScanDepth`）。
-    GitScanDepth,
-    /// 拉取、同步时合并还是变基（`git.pull`）。
-    GitPullMode,
     /// 把目录拖进已打开目录的窗口时怎样处理（`dropFolder`）。
     DropFolder,
     /// 「在文件中查找」打开在侧栏还是对话框中。
     FindInFiles,
-    /// `git` 程序的路径（`git.path`）；未设置时在 `PATH` 里查找。
-    GitPath,
-    /// 是否在提交视图中用模型生成提交信息（`git.generateCommitMessage`）。
-    GitGenerateCommitMessage,
-    /// 模型服务的地址（`ai.baseUrl`）；未设置时使用协议的官方地址。
-    AiBaseUrl,
-    /// 模型服务的密钥（`ai.apiKey`）。
-    AiApiKey,
-    /// 模型服务的接口协议（`ai.protocol`）。
-    AiProtocol,
-    /// 调用的模型（`ai.model`）；未设置时无法调用模型。
-    AiModel,
-    /// 推理强度（`ai.reasoningEffort`）；未设置时使用模型的默认值。
-    AiReasoningEffort,
-    /// 生成提交信息的提示词：内置的，或配置目录中的自定义文件。
-    AiCommitPrompt,
-    /// 等待模型响应的最长时间（`ai.timeout`，秒）。
-    AiTimeout,
-    /// 验证模型服务的证书（`ai.verifyCertificate`）。
-    AiVerifyCertificate,
-    /// 「请求头」一组中名为该值的请求头（`ai.headers` 中的一项），右侧填写值。
-    AiHeader(&'static str),
-    /// 「请求头」一组末尾的「添加请求头…」：按「名称: 值」填写一项。
-    AddAiHeader,
-    /// 终端模块的开关。
-    TerminalModule,
-    /// 远程模块的开关。
-    RemoteModule,
-    /// 语言服务器模块的开关（`lsp.enabled`）。
-    LspModule,
-    /// 允许记住远程连接的 SSH 登录密码（`remote.rememberPasswords`）。
-    RemoteRememberPasswords,
-    /// 在远端主机上提交时，主机上没有的 Git 用户名和邮箱取本机的设置（`remote.gitIdentity`）。
-    RemoteGitIdentity,
-    /// 打开的目录所在主机上终端默认使用的 shell（`remote.hosts` 中这台主机的 `shell`）。
-    HostShell,
-    /// 打开的目录所在主机上服务程序的安装目录（这台主机的 `serverDir`）。
-    HostServerDir,
-    /// 「环境变量」一组中名为该值的变量（这台主机的 `env` 中的一项），右侧填写值。
-    HostEnv(&'static str),
-    /// 「环境变量」一组末尾的「添加变量…」：按「名称=值」填写一项。
-    AddHostEnv,
     /// 资源管理器的右键菜单（Windows），记在注册表里。
     ExplorerMenu,
     /// 把 Winc 列为各文件类型的候选程序（Windows 上由安装程序装在当前用户之下时）。
@@ -464,18 +302,13 @@ impl Setting {
     /// 名称或说明中是否含有 `query`；`query` 须已去掉首尾空白并转为小写，比较时不区分大小写。
     pub fn matches(self, query: &str) -> bool {
         let has = |text: &str| text.to_lowercase().contains(query);
-        // 语言服务器的一行同样按内置服务器的名称查找。
-        let server = match self {
-            Setting::LspCommand(id, _) => noto_lsp::servers_for(id).any(|server| has(server.name)),
-            _ => false,
-        };
-        server || has(self.label()) || self.description().is_some_and(|text| has(&text))
+        has(self.label()) || self.description().is_some_and(|text| has(&text))
     }
 
     /// 返回搜索 `query` 时列出的设置项，顺序与搜索结果中从上到下的顺序相同（见
     /// [`search_sections`]）；键盘上下移动按此顺序进行。
-    pub fn found(query: &str, listed: &Listed, modules: Modules) -> Vec<Setting> {
-        (search_sections(query, listed, modules).into_iter())
+    pub fn found(query: &str, listed: &Listed) -> Vec<Setting> {
+        (search_sections(query, listed).into_iter())
             .flat_map(|section| section.items)
             .collect()
     }
@@ -484,8 +317,8 @@ impl Setting {
     /// 每页从上到下。
     ///
     /// 键盘上下移动按此顺序进行，越过一页的首尾时切换到相邻页。
-    pub fn all(listed: &Listed, modules: Modules) -> Vec<Setting> {
-        SettingsPage::listed(modules)
+    pub fn all(listed: &Listed) -> Vec<Setting> {
+        SettingsPage::listed()
             .flat_map(|page| match page {
                 // 「快捷键」页没有设置项，移动到该页即选中该页的搜索框。
                 SettingsPage::Keys => vec![Setting::KeySearch],
@@ -581,15 +414,6 @@ pub struct SettingsView<'a> {
     pub query: &'a str,
     /// 随状态列出的行（格式化页的语言、Vim 的冲突键）。
     pub listed: &'a Listed,
-    /// 分类栏中「终端」一项的显示比例（0 到 1，开关终端模块时渐变，见
-    /// [`SettingsPage::listed`]）。
-    pub terminal: f32,
-    /// 分类栏中「Git」一项的显示比例，同 [`Self::terminal`]。
-    pub git: f32,
-    /// 分类栏中「远程」一项的显示比例，同 [`Self::terminal`]。
-    pub remote: f32,
-    /// 分类栏中「语言服务器」一项的显示比例，同 [`Self::terminal`]。
-    pub lsp: f32,
     /// 正在输入的设置项：输入格式化命令时换成更宽的输入框。
     pub editing: Option<Setting>,
     /// 分类列表的滚动量（像素）。
@@ -626,12 +450,11 @@ pub fn settings_card(window: Rect, (dx, dy): (f32, f32)) -> Rect {
 ///
 /// 各组按页的顺序排列，组内按页内的顺序；组下方的文字按钮不参与搜索。「快捷键」页列出键位方案
 /// （[`Setting::Keymap`]），以及有命令的名称或按键与 `query` 相符时的 [`Setting::KeyMatches`]。
-/// `modules` 为各模块是否开启（见 [`SettingsPage::listed`]）。
-pub fn search_sections(query: &str, listed: &Listed, modules: Modules) -> Vec<Section> {
+pub fn search_sections(query: &str, listed: &Listed) -> Vec<Section> {
     let query = query.trim().to_lowercase();
     let query = query.as_str();
     let named = move |title: &str| title.to_lowercase().contains(query);
-    let found = SettingsPage::listed(modules).map(|page| {
+    let found = SettingsPage::listed().map(|page| {
         let whole = named(page.title());
         let items: Vec<Setting> = if page == SettingsPage::Keys {
             let keymap = (whole || Setting::Keymap.matches(query)).then_some(Setting::Keymap);
@@ -732,10 +555,6 @@ impl SettingsLayout {
             page,
             query,
             listed,
-            terminal,
-            git,
-            remote,
-            lsp,
             editing,
             nav_scroll,
             scroll,
@@ -747,20 +566,13 @@ impl SettingsLayout {
         let nav = Rect::new(card.x, card.y, SETTINGS_NAV_W.min(card.w), card.h);
         let right = Rect::new(nav.right(), card.y, (card.w - nav.w).max(0.0), card.h);
         let (header, close, search_x) = header::parts(card, right, close_on_left);
-        // 「语言服务器」「Git」「终端」「远程」四项的高度按显示比例收放，下方各项随之滑动。
         let nav::NavParts {
             search,
             list: nav_body,
             scroll: nav_scroll,
             max_scroll: nav_max_scroll,
             pages,
-        } = nav::NavParts::compute(nav, search_x, nav_scroll, |page| match page {
-            SettingsPage::Terminal => terminal,
-            SettingsPage::Git => git,
-            SettingsPage::Remote => remote,
-            SettingsPage::LanguageServices => lsp,
-            _ => 1.0,
-        });
+        } = nav::NavParts::compute(nav, search_x, nav_scroll, |_| 1.0);
         let body = Rect::new(
             right.x,
             header.bottom(),
@@ -779,13 +591,7 @@ impl SettingsLayout {
         let mut rows = Vec::new();
 
         let sections = if searching {
-            let modules = Modules {
-                git: git > 0.0,
-                terminal: terminal > 0.0,
-                remote: remote > 0.0,
-                lsp: lsp > 0.0,
-            };
-            search_sections(query, listed, modules)
+            search_sections(query, listed)
         } else {
             page.sections(listed)
         };
@@ -967,18 +773,13 @@ fn row_height(
             let count = themes.list(setting == Setting::DarkTheme).len();
             theme_grid_height(count, (row.w - SETTINGS_INSET * 2.0).max(0.0))
         }
-        SettingControl::Command
-            if !matches!(setting, Setting::TerminalShell | Setting::HostShell)
-                && !setting.is_text_field() =>
-        {
-            SETTINGS_ROW_TALL
-        }
+        SettingControl::Command if !setting.is_text_field() => SETTINGS_ROW_TALL,
         SettingControl::Preview => 104.0,
         SettingControl::Product => SETTINGS_PRODUCT_H,
         _ => match setting.description().filter(|_| described) {
             Some(text) => {
                 let room = description_room(row, control_rect(setting, row, editing));
-                let lines = description_lines(setting, &text, room, measure).len();
+                let lines = description_lines(&text, room, measure).len();
                 SETTINGS_ROW_TALL + lines.saturating_sub(1) as f32 * SETTINGS_DESC_LINE
             }
             None => SETTINGS_ROW,

@@ -15,10 +15,6 @@ pub enum StartAction {
     Open,
     /// 打开目录（`Ctrl+K Ctrl+O`）；只在选择器不能同时选文件和目录的平台上显示。
     OpenFolder,
-    /// 打开克隆仓库的对话框；只在 Git 模块开着时显示。
-    CloneRepository,
-    /// 连接到 SSH 主机；只在远程模块开着时显示。
-    Remote,
     /// 打开最近列表中的目录，参数为列表下标（从 0 起）。
     Recent(usize),
     /// 打开最近列表中的文件，参数为文件列表下标。
@@ -37,8 +33,6 @@ pub enum StartAction {
     Appearance(noto_config::ThemeChoice),
     /// 「首次设置」：弹出当前外观的「主题」菜单。
     Theme,
-    /// 「首次设置」：开启或关闭一个可选模块。
-    Module(crate::keymap::Module),
     /// 「首次设置」第一页底部的「继续」：进入快捷键一页。
     SetupNext,
     /// 「首次设置」快捷键一页底部的「返回」。
@@ -56,29 +50,12 @@ impl App {
     ///
     /// 窗口里已经开着另一个目录时，按 `editor.openFolderInNewWindow` 在新窗口或此窗口打开；
     /// 没有设置时弹出提示框询问。其余情况同 [`Self::switch_folder`]。
-    /// `path` 可以是项目文件（见 [`super::project`]），按其第一个目录判断；该目录位于未连接的
-    /// 远端主机时先连接，再打开项目。
+    /// `path` 可以是项目文件（见 [`super::project`]），按其第一个目录判断。
     pub(in crate::app) fn open_folder(&mut self, path: &Path) {
         let Some((root, project)) = self.folder_target(path) else {
             return;
         };
         migrate_vault_dir(&root);
-        // 连接成功后远端模块打开的是项目的第一个目录，此处改为打开项目。
-        if project.is_none()
-            && let Some(file) = self.remote.project.take()
-            && self.project_of(&file).is_ok_and(|p| p.root == root)
-        {
-            self.open_folder(&file);
-            return;
-        }
-        if let Some(project) = &project
-            && let Some(at) = noto_backend::locate(&root)
-            && !noto_backend::remote::is_connected(&at.target)
-        {
-            self.remote.project = Some(project.file.clone());
-            self.reopen_remote(&root);
-            return;
-        }
         let target = project.map_or(root.clone(), |project| project.file);
         let other = self.editor.root().is_some_and(|open| open != root);
         // 开在另一个窗口里时由 `switch_folder` 切到该窗口。
@@ -163,8 +140,7 @@ impl App {
 
     /// 打开目录 `path`。
     ///
-    /// 已经打开了其他目录时先记录其现场，备份或询问未保存的修改，再关闭原目录的标签和终端。
-    /// 终端有程序在运行时先确认。`path` 就是当前目录时只显示文件树；已在
+    /// 已经打开了其他目录时先记录其现场，备份或询问未保存的修改，再关闭原目录的标签。`path` 就是当前目录时只显示文件树；已在
     /// 另一个 winc 窗口里打开时切到该窗口。
     ///
     /// `path` 为项目文件时打开项目；其第一个目录已在当前窗口打开时就地载入项目。
@@ -187,18 +163,11 @@ impl App {
                 }
                 self.show_files();
             }
-            // 终端随原目录一起关掉（标签记入原目录的现场），有程序在运行时先确认。
             Some(_) => {
                 let request = CloseRequest::Switch(target);
-                if !self.confirm_terminal_quit(request.clone()) {
-                    self.request_close(request);
-                }
+                self.request_close(request);
             }
-            // 没有打开目录时启动、尚未输入过内容的终端由该目录的终端替换，用过的保留。
             None => {
-                if self.terminals_untouched() {
-                    self.close_all_terminal_tabs();
-                }
                 self.open_folder_now(&target);
             }
         }
@@ -211,14 +180,6 @@ impl App {
         let Some((folder, project)) = self.folder_target(path) else {
             return;
         };
-        if let Some(project) = &project
-            && let Some(at) = noto_backend::locate(&folder)
-            && !noto_backend::remote::is_connected(&at.target)
-        {
-            self.remote.project = Some(project.file.clone());
-            self.reopen_remote(&folder);
-            return;
-        }
         let path = folder.as_path();
         if let Some(index) = self.startup_file_index() {
             self.discard_tab(self.editor.documents[index].id);
@@ -261,7 +222,6 @@ impl App {
         self.focus = match self.panels.sidebar.view {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
-            SidebarView::Commit => self.commit_view_focus(),
             SidebarView::Calendar => Focus::Tree,
         };
 
@@ -317,7 +277,7 @@ impl App {
         self.disk.restoring.is_some()
     }
 
-    /// 后台读好了恢复标签要用的内容：恢复该目录上次的标签、终端和运行配置。期间换了目录时丢弃。
+    /// 后台读好了恢复标签要用的内容：恢复该目录上次的标签。期间换了目录时丢弃。
     ///
     /// 期间打开的文件仍是当前标签，不被现场里当时的当前标签取代。
     pub(in crate::app) fn poll_prepared_tabs(&mut self) {
@@ -353,16 +313,10 @@ impl App {
             self.focus = Focus::Editor;
             self.note_recent_file();
         }
-        self.switch_terminal(session.as_ref().and_then(|s| s.terminal.as_ref()));
         // 恢复的面板直接到位，没有打开动画。
-        self.terminal.primary.motion = None;
-        self.terminal.other.motion = None;
+        self.docks.primary.motion = None;
+        self.docks.other.motion = None;
         self.restore_aux_session(session.as_ref().and_then(|s| s.aux.as_ref()));
-        let run = session
-            .as_ref()
-            .map(|s| (s.run.clone(), s.run_folder.clone()));
-        let (run, folder) = run.unwrap_or_default();
-        self.switch_run_configs(run, folder);
 
         self.relayout();
         self.clamp_scroll();
@@ -375,7 +329,6 @@ impl App {
     /// 清除与上一个目录相关的状态，展开侧栏，把窗口标题改为目录名，并记入最近列表。不恢复标签。
     ///
     /// 侧栏停在原来的视图上（在「搜索」里换目录还在「搜索」，查的内容不变、在新目录里重新搜），
-    /// 不跳回文件树；新目录不是 Git 仓库时「提交」视图没有了，由 `git_folder_changed` 回到文件树。
     pub(super) fn folder_opened(&mut self) {
         self.reset_folder_views();
         self.watch_folder();
@@ -432,12 +385,7 @@ impl App {
         self.panels.global.selected = None;
         self.panels.global.due = None;
         self.panels.global.rebuild_rows();
-        // Git 面板中的日志属于旧目录，与编辑区的标签一同关闭。
-        self.close_panel_logs();
         // 提交视图的滚动位置、选中的文件、收起的目录是旧仓库的。
-        self.git.commit.scroll = 0.0;
-        self.git.commit.clear_selection();
-        self.git.commit.forget_dirs();
         self.overlays.picker.index.cancel();
         self.overlays.picker.index = FileIndex::default();
         self.jumps.definitions = None;
@@ -552,7 +500,7 @@ impl App {
         if self.session_key().is_some() {
             return None;
         }
-        let tabs = self.session_tabs(false);
+        let tabs = self.session_tabs();
         (!tabs.tabs.is_empty()).then(|| Session {
             tabs: tabs.tabs,
             active: tabs.active,
@@ -563,17 +511,14 @@ impl App {
     }
 
     /// 返回记入现场的标签（见 [`Self::session_tab`]）、当前标签在其中的位置、各文档对应的
-    /// 位置，以及标签上手动选过的语言和编码；`remote` 为假时不含远端主机上的文件。
-    fn session_tabs(&self, remote: bool) -> SessionTabs {
+    /// 位置，以及标签上手动选过的语言和编码。
+    fn session_tabs(&self) -> SessionTabs {
         let mut out = SessionTabs::default();
         for (i, doc) in self.editor.documents.iter().enumerate() {
             let Some(tab) = self.session_tab(doc) else {
                 continue;
             };
             if let noto_config::Tab::File(path) = &tab {
-                if !remote && noto_backend::is_remote(path) {
-                    continue;
-                }
                 // 未命名文档的语言记在备份中。
                 if let Some(language) = doc.chosen_language() {
                     out.languages.push((path.clone(), language.id.to_owned()));
@@ -624,12 +569,10 @@ impl App {
             slots,
             languages,
             encodings,
-        } = self.session_tabs(true);
+        } = self.session_tabs();
         let panes = self.session_panes(&slots);
 
-        let terminal = self.terminal_session_with_tabs(&slots);
         let aux = self.aux_session();
-        let (run, run_folder) = self.session_run();
         let mut folders = self.extra_folders();
         let workspace = self.editor.workspace.as_ref();
         let mut project = workspace.and_then(|ws| ws.project().map(Path::to_path_buf));
@@ -658,13 +601,7 @@ impl App {
         self.update_state(move |state| {
             places::record(state, &places);
             state.remember_files(&files);
-            // 仓库列表的调整在做出时已写入（`App::change_repository_edits`），可能来自其他窗口：
-            // 沿用状态文件中的记录。
-            let repositories = (state.session_for(&folder)).map(|s| s.repositories.clone());
-            let repositories = repositories.unwrap_or_default();
-            // 选择的 Python 解释器在选择时已写入（`App::choose_python`），同样沿用。
             let previous = state.session_for(&folder);
-            let python = previous.and_then(|s| s.python.clone());
             // 组名在起名时已写入（`State::set_recent_alias`），同样沿用；只剩一个目录或有项目
             // 文件时不再是组名。
             let grouped = project.is_none() && !folders.is_empty();
@@ -676,10 +613,6 @@ impl App {
                 bookmarks,
                 outline,
                 folds,
-                terminal,
-                run,
-                run_folder,
-                python,
                 folders,
                 name,
                 project,
@@ -690,7 +623,6 @@ impl App {
                 sidebar_hidden,
                 window,
                 panes,
-                repositories,
                 aux,
             });
         });
@@ -789,14 +721,8 @@ impl App {
     /// 把最近打开的目录和文件交给系统：macOS 的最近文档列表（程序坞菜单）、Windows 的任务栏
     /// 跳转列表。没有状态文件（测试、测量）时不做任何事，其他平台没有对应的入口。
     pub(in crate::app) fn sync_system_recents(&self) {
-        // 远端主机上的目录和文件不交给系统：系统的最近列表只能打开本机路径。
         #[cfg(any(target_os = "macos", windows))]
-        let local = |paths: &[PathBuf]| -> Vec<PathBuf> {
-            let local = paths.iter().filter(|path| !noto_backend::is_remote(path));
-            local.cloned().collect()
-        };
-        #[cfg(any(target_os = "macos", windows))]
-        let (folders, files) = (local(&self.state.recent), local(&self.state.recent_files));
+        let (folders, files) = (self.state.recent.clone(), self.state.recent_files.clone());
         #[cfg(target_os = "macos")]
         if self.store.state_path.is_some() {
             let exists = |path: &Path| noto_backend::fs::exists(path);
@@ -843,9 +769,6 @@ impl App {
 
     /// 打开指定的最近目录或项目，缺失时更新最近列表。
     pub(in crate::app) fn open_recent_folder(&mut self, folder: &Path, new_window: bool) {
-        if self.reopen_remote(folder) {
-            return;
-        }
         let project = super::project::is_project(folder);
         let directory = noto_backend::fs::is_dir(folder);
         if new_window && (directory || project) {
@@ -866,8 +789,6 @@ impl App {
             StartAction::NewFile => self.new_file(),
             StartAction::Open => self.pick(Pick::Open),
             StartAction::OpenFolder => self.pick(Pick::OpenFolder),
-            StartAction::CloneRepository => self.open_clone_dialog(),
-            StartAction::Remote => self.open_remote_picker(),
             StartAction::Language | StartAction::Theme => {
                 use crate::app::input::context_menu::{MenuTarget, menu_below};
                 // 菜单从被点击的控件下方弹出，右端与控件对齐。
@@ -888,15 +809,6 @@ impl App {
             StartAction::FinishSetup => self.finish_setup(),
             StartAction::Command(action) => {
                 self.run_action(action);
-            }
-            StartAction::Module(module) => {
-                use crate::keymap::Module;
-                self.settings_toggle(match module {
-                    Module::Git => Setting::GitModule,
-                    Module::Terminal => Setting::TerminalModule,
-                    Module::Remote => Setting::RemoteModule,
-                    Module::Lsp => Setting::LspModule,
-                });
             }
             StartAction::Recent(index) => {
                 let Some(folder) = self.state.recent.get(index).cloned() else {
@@ -962,4 +874,43 @@ fn migrate_vault_dir(root: &Path) {
         return;
     }
     let _ = std::fs::rename(&old, &new);
+}
+
+
+impl App {
+    /// 顶栏里各视图切换图标的位置：总是有文件、搜索和日历。
+    pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
+        use crate::layout::{BASE_VIEWS, view_tabs};
+        let views: Vec<_> = BASE_VIEWS.iter().copied().map(|view| (view, 1.0)).collect();
+        view_tabs(self.layout.sidebar_button, self.layout.sidebar, &views)
+    }
+
+    /// 上下文栏上的项目名：用户给这一组起的名字，没有时用打开的目录名；没有打开目录时为 `None`。
+    pub(crate) fn project_name(&self) -> Option<String> {
+        let folder = self.editor.workspace.as_ref()?;
+        if let Some(alias) = self
+            .session_path()
+            .and_then(|path| self.state.recent_alias(path))
+        {
+            return Some(alias.to_owned());
+        }
+        Some(folder.name.clone())
+    }
+
+    /// 按打开的目录设置窗口标题（程序坞、「窗口」菜单里的名字）：目录名或用户起的名字。
+    pub(in crate::app) fn update_window_title(&self) {
+        let Some(name) = self.editor.workspace.as_ref().map(|ws| ws.name.as_str()) else {
+            return;
+        };
+        let name = self
+            .session_path()
+            .and_then(|path| self.state.recent_alias(path))
+            .unwrap_or(name);
+        let name = if self.project_unsaved() {
+            noto_i18n::t!("workspace-title-unsaved", name = name)
+        } else {
+            name.to_owned()
+        };
+        self.set_window_title(&name);
+    }
 }

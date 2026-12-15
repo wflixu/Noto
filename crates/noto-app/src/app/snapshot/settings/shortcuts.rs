@@ -206,7 +206,7 @@ fn copy_as_prompt_shortcut_stays_in_the_file_tree() {
     ws.toggle_selected(folder);
 
     // 编辑区和输入框不应消耗快捷键或覆盖剪贴板。
-    for focus in [Focus::Editor, Focus::Prompt, Focus::Terminal] {
+    for focus in [Focus::Editor, Focus::Prompt] {
         app.focus = focus;
         assert!(!app.run_action(action));
         assert!(!app.on_shortcut(stroke));
@@ -259,26 +259,6 @@ fn saving_a_key_takes_it_from_changed_commands() {
         "{rect:?} {:?}",
         keys.list
     );
-}
-
-/// 终端专用的命令录入编辑区改过的键时不提示冲突，保存后两者都保留该键。
-#[test]
-fn terminal_paste_binding_keeps_a_custom_editor_paste() {
-    let mut app = keys_page();
-    let paste = key(KeyCode::F(7), Mods::CTRL | Mods::ALT);
-    app.change_shortcuts(|custom| custom.set(Action::Paste, vec![(paste, None)]));
-
-    app.start_key_edit(Action::TerminalPaste, true);
-    app.key_edit_stroke(paste);
-    assert!(app.key_edit_conflicts().is_empty());
-    app.key_edit_stroke(key(KeyCode::Enter, Mods::NONE));
-
-    assert_eq!(app.current_keys(Action::Paste), [(paste, None)]);
-    assert!(
-        app.current_keys(Action::TerminalPaste)
-            .contains(&(paste, None))
-    );
-    assert_eq!(runs(paste), Some(Action::Paste));
 }
 
 /// 回归：修改快捷键后保存或放弃，键盘焦点回到页内的搜索框，接着打字、`↓` 不跳去设置的搜索框

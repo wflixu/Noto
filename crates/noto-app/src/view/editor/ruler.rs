@@ -5,9 +5,8 @@ use crate::layout::hscrollbar_thumb;
 
 /// 绘制编辑区的滚动条，同时是概览标尺。
 ///
-/// 左侧一列（[`GIT_LANE`]）标出与 `HEAD` 比较得到的改动，右侧一列（[`MARK_LANE`]）标出错误和
-/// 警告、查找结果、选中文字或重命名符号的其他出现，以及书签；半透明的滑块绘制在标记之上，
-/// 可滚动时还标出光标所在的行。
+/// 右侧一列（[`MARK_LANE`]）标出错误和警告、查找结果、选中文字的其他出现，以及书签；半透明的
+/// 滑块绘制在标记之上，可滚动时还标出光标所在的行。
 ///
 /// # Panics
 ///
@@ -15,13 +14,9 @@ use crate::layout::hscrollbar_thumb;
 pub(super) fn draw_editor_scrollbar(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     let searched = app.bars.search.document() == Some(app.editor.documents[index].id);
     let show_matches = (app.layout.search.h > 0.0 || app.vim_highlights()) && searched;
-    // 重命名时标注服务器给出的各处出现，不标注选中文字的其他出现。
-    let renamed = app.lsp_rename_marks(&app.editor.documents[index]);
-    let occurrences = match renamed {
-        _ if show_matches => None,
-        Some(marks) => Some(Arc::clone(&marks.lines)),
-        None => occurrence_lines(app, index),
-    };
+    let occurrences = (!show_matches)
+        .then(|| occurrence_lines(app, index))
+        .flatten();
 
     let palette = std::sync::Arc::clone(&app.palette);
 
@@ -34,25 +29,8 @@ pub(super) fn draw_editor_scrollbar(app: &mut App, frame: &mut Frame<'_>, index:
     let track = layout.editor;
     let ruler = Ruler::new(track, total);
 
-    // Git 改动：标记高度与改动所占的行数成比例，鼠标所指的一处向左加宽 1 逻辑像素。
-    // 三栏合并中改动由连接带表示，不再标出与 `HEAD` 的差别。
-    let hunks = if app.merge_panes_placed() {
-        Default::default()
-    } else {
-        app.git.changes.hunks(doc.id)
-    };
-    for (i, h) in hunks.iter().enumerate() {
-        let color = crate::view::diff::hunk_shade(p, h).mark;
-        let lane = if app.pointer.hover == Hover::RulerChange(i) {
-            (GIT_LANE.0 + 1.0, GIT_LANE.1 + 1.0)
-        } else {
-            GIT_LANE
-        };
-        ruler.mark(frame, lane, ruler_rows(doc, h), color);
-    }
-
     // 诊断绘制在查找结果和书签之下：查找是当前的操作，书签由用户设置。错误绘制在警告之上。
-    // 服务器和运行命令的诊断分组统计：先画各组的警告，再画各组的错误。
+    // 先画警告，再画错误。
     let step = ruler.rows_per_pixel();
     for problems in doc.problem_lines() {
         ruler.runs(

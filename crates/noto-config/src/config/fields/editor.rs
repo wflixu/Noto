@@ -108,7 +108,6 @@ pub(super) const EDITOR: &[Field] = &[
             config.startup_view = match value {
                 Json::String(view) if view == "startPage" => Some(StartupView::StartPage),
                 Json::String(view) if view == "newFile" => Some(StartupView::NewFile),
-                Json::String(view) if view == "terminal" => Some(StartupView::Terminal),
                 // 旧键 `newFileOnStartup` 的开关值。
                 Json::Bool(true) => Some(StartupView::NewFile),
                 Json::Bool(false) => Some(StartupView::StartPage),
@@ -122,7 +121,6 @@ pub(super) const EDITOR: &[Field] = &[
             let value = match config.startup_view? {
                 StartupView::StartPage => "startPage",
                 StartupView::NewFile => "newFile",
-                StartupView::Terminal => "terminal",
             };
             Some(Json::String(value.into()))
         },
@@ -195,10 +193,8 @@ pub(super) const EDITOR: &[Field] = &[
     bool_field!("alignColumns", align_columns),
     bool_field!("wholeLines", whole_lines),
     bool_field!("minimap", minimap),
-    bool_field!("markUnsavedChanges", mark_unsaved_changes),
     bool_field!("renderLineEndings", render_line_endings),
     bool_field!("inlineDiagnostics", inline_diagnostics),
-    bool_field!("hoverAbove", hover_above),
     bool_field!("colorDecorators", color_decorators),
     Field {
         key: "bracketPairGuides",
@@ -277,8 +273,6 @@ pub(super) const EDITOR: &[Field] = &[
     },
     cursor_style_field!(cursor_style),
     bool_field!("cursorBlinking", cursor_blinking),
-    bool_field!("diffInline", diff_inline),
-    bool_field!("diffCollapseUnchanged", diff_collapse_unchanged),
     bool_field!("lineNumbers", line_numbers),
     bool_field!("statusBar", status_bar),
     bool_field!("fullTabNames", full_tab_names),

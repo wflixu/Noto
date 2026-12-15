@@ -16,22 +16,21 @@ impl App {
 
     /// 焦点在输入框中时，由输入框执行编辑命令 `action`，返回是否已处理。
     ///
-    /// 从菜单栏选取命令与按快捷键的目标相同。终端的输入框沿用终端键位，复制、粘贴键对应终端的
-    /// 复制、粘贴命令。
+    /// 从菜单栏选取命令与按快捷键的目标相同。
     pub(super) fn run_field_action(&mut self, action: Action) -> bool {
         use Action::*;
 
         let edits = matches!(
             action,
-            Copy | Cut | Paste | TerminalCopy | TerminalPaste | SelectAll | Undo | Redo
+            Copy | Cut | Paste | SelectAll | Undo | Redo
         );
         if !edits || self.focused_field().is_none() {
             return false;
         }
         match action {
-            Copy | TerminalCopy => self.copy_field(false),
+            Copy => self.copy_field(false),
             Cut => self.copy_field(true),
-            Paste | TerminalPaste => self.paste(),
+            Paste => self.paste(),
             SelectAll => self.edit_field(|field| {
                 field.select_all();
                 false
@@ -49,7 +48,6 @@ impl App {
             Focus::Replace => Some(&mut self.bars.find.replace_input),
             Focus::Prompt => self.prompt_field_mut(),
             Focus::GlobalQuery => Some(&mut self.panels.global.query),
-            Focus::CommitMessage => Some(&mut self.git.commit.message),
             Focus::GlobalReplace => Some(&mut self.panels.global.replace),
             Focus::GlobalInclude => Some(&mut self.panels.global.include),
             Focus::GlobalExclude => Some(&mut self.panels.global.exclude),
@@ -59,25 +57,14 @@ impl App {
             Focus::Setting => self.settings.editing.as_mut().map(|(_, field)| field),
             Focus::KeySearch => Some(&mut self.settings.keys_query),
             Focus::SettingsSearch => Some(&mut self.settings.search),
-            Focus::LogFilter => Some(&mut self.git.log.filter),
             Focus::TreeFilter => self.panels.tree.filter.as_mut(),
-            Focus::LogBranchSearch => Some(&mut self.git.log.branch_filter),
-            Focus::Dialog => self.overlays.form_dialog.as_mut().map(|d| match d.focus {
-                crate::layout::DialogPart::Second => &mut d.second,
-                crate::layout::DialogPart::Third => &mut d.third,
-                _ => &mut d.name,
-            }),
-            Focus::TerminalFind => self.terminal.find.as_mut().map(|f| &mut f.field),
-            Focus::TerminalRename => self.terminal.rename.as_mut().map(|(_, field)| field),
+            Focus::Dialog => self.overlays.form_dialog.as_mut().map(|d| &mut d.name),
             Focus::Editor
-            | Focus::GitPanel
             | Focus::Tree
             | Focus::Results
             | Focus::SearchDock
             | Focus::Settings
-            | Focus::CommitList
-            | Focus::Outline
-            | Focus::Terminal => None,
+            | Focus::Outline => None,
         }
     }
 
@@ -110,15 +97,9 @@ impl App {
                     self.preview_goto(target);
                 }
                 Focus::Setting => self.settings_live_font(),
-                Focus::LogFilter => self.log_filter_changed(),
                 Focus::TreeFilter => self.tree_filter_changed(),
-                Focus::LogBranchSearch => self.log_branch_search_changed(),
-                Focus::TerminalFind => self.terminal_find_changed(),
                 Focus::SettingsSearch => self.settings_search_changed(),
-                Focus::Dialog => {
-                    self.refresh_transfer_list();
-                    self.refresh_clone_check();
-                }
+                Focus::Dialog => {}
                 // 筛选后列表变短，滚动位置回到顶部。
                 Focus::KeySearch => {
                     self.settings.scroll = 0.0;

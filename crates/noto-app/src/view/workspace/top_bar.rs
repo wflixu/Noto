@@ -1,6 +1,5 @@
 //! 顶栏绘制：标签栏和新建标签按钮，由应用绘制标题栏时两端还有窗口按钮。
 
-use super::sidebar::git_color;
 use super::*;
 use crate::app::TabHit;
 
@@ -14,7 +13,7 @@ pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制顶栏两端的窗口按钮（最小化、最大化或还原、关闭），由应用绘制标题栏时才有。
 ///
 /// 按钮在哪一端、按什么顺序由桌面的设置决定（见 `crate::gnome`），默认都在右端。和顶栏上其他
-/// 按钮一样，悬停时铺浅色；关闭按钮悬停时铺错误色、图标换成白色，提示点击会关掉窗口。终端面板在
+/// 按钮一样，悬停时铺浅色；关闭按钮悬停时铺错误色、图标换成白色，提示点击会关掉窗口。辅助栏在
 /// 右边时按钮落在它的标签栏上。
 pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     use crate::app::WindowControl;
@@ -202,7 +201,7 @@ fn tab_width_limit(app: &App) -> f32 {
 /// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
 fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
     let area = app.layout.tabs;
-    // 终端面板铺满编辑区一栏时标签栏没有宽度：不留下新建按钮和「⌄」的位置，否则它们落在面板的
+    // 辅助栏铺满编辑区一栏时标签栏没有宽度：不留下新建按钮和「⌄」的位置，否则它们落在面板的
     // 标签栏上，接走面板的点击。
     if area.w <= 0.0 {
         let tabs = &mut app.tabs;
@@ -335,21 +334,7 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
                 draw_tab_fill(frame, p, full, true, false, clip);
             }
             let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-            let text_x = if ghost.log {
-                let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
-                icons::git(frame, c, 1.0, p.accent, clip);
-                icon.0 + icons::FILE_WIDTH + 7.0
-            } else if ghost.terminal {
-                icons::terminal(
-                    frame,
-                    (icon.0 + icons::FILE_WIDTH / 2.0, icon.1),
-                    p.text_muted,
-                    clip,
-                );
-                icon.0 + icons::FILE_WIDTH + 7.0
-            } else {
-                draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0
-            };
+            let text_x = draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0;
             let color = if ghost.active { p.text } else { p.text_muted };
             ui_text(frame, app, text_x, tab, &ghost.name, color, clip);
         });
@@ -424,7 +409,7 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
         new_tab,
         area,
         app.pointer.hover == Hover::NewTab,
-        app.overlays.menu_button == Some(MenuButton::NewTab),
+        false,
     );
     icons::plus(frame, center(new_tab), 9.0, p.text_muted, area);
     if let Some(list) = list {
@@ -449,64 +434,18 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
     app.hits.tabs = hits;
     draw_preview_button(app, frame);
     draw_browser_button(app, frame);
-    draw_run_button(app, frame);
-    draw_terminal_return(app, frame);
-}
-
-/// 当前标签是终端或日志时，绘制标签栏右端的「移至面板」按钮（`Layout::terminal_return`）。
-fn draw_terminal_return(app: &App, frame: &mut Frame<'_>) {
-    let button = app.layout.terminal_return;
-    if button.w <= 0.0 || button.h <= 0.0 {
-        return;
-    }
-    let p = &*app.palette;
-    if app.editor.active().is_some_and(|doc| doc.log.is_some()) {
-        let hit = crate::app::git::panel::PanelHit::ToPanel;
-        let hover = app.pointer.hover == Hover::GitPanel(hit);
-        draw_button(frame, p, button, app.layout.top_bar, hover, false);
-        let color = if hover { p.text } else { p.text_muted };
-        icons::panel(frame, center(button), false, color, app.layout.top_bar);
-        return;
-    }
-    if !app.editor.active().is_some_and(|doc| doc.terminal) {
-        return;
-    }
-    let hover = app.pointer.hover == Hover::TerminalHeader(crate::app::terminal::HeaderHit::Panel);
-    draw_button(frame, p, button, app.layout.top_bar, hover, false);
-    icons::panel(
-        frame,
-        center(button),
-        app.terminal_right(),
-        p.text_muted,
-        app.layout.top_bar,
-    );
 }
 
 /// 绘制标签栏右端的「在浏览器中打开」按钮（`Layout::browser`）：出现、消失时随按钮宽度淡入
 /// 淡出并缩放，同预览切换。
 fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
     let present = app.browser_page().is_some();
-    let fx = &app.motion.module_fx.browser;
+    let fx = &app.motion.presence_fx.browser;
     let hovered = present && app.pointer.hover == Hover::Browser;
     let p = &*app.palette;
     let color = if hovered { p.text } else { p.text_muted };
     let look = (fx.share(present), fx.opacity(present), hovered, color);
     draw_tab_button(app, frame, app.layout.browser, look, icons::globe);
-}
-
-/// 绘制标签栏右端的「运行当前文件」按钮（`Layout::run_file`），图标与终端面板的运行按钮同色；
-/// 出现、消失的动画同「在浏览器中打开」。
-fn draw_run_button(app: &App, frame: &mut Frame<'_>) {
-    let present = app.may_run_active_file();
-    let fx = &app.motion.module_fx.run_file;
-    let hovered = present && app.pointer.hover == Hover::RunFile;
-    let look = (
-        fx.share(present),
-        fx.opacity(present),
-        hovered,
-        app.palette.git_added,
-    );
-    draw_tab_button(app, frame, app.layout.run_file, look, icons::play_scaled);
 }
 
 /// 绘制标签栏右端的单个按钮 `button`。`look` 是（出现的比例，不透明度，是否悬停，图标颜色），
@@ -532,7 +471,7 @@ fn draw_tab_button(
 
 /// 绘制标签栏右端的「源代码 / 分栏 / 预览」三段切换，当前模式的按钮显示按下底色和正文色图标。
 ///
-/// 在可预览与不可预览的文件之间切换时（`App::track_modules`），按钮按比例收窄或展开
+/// 在可预览与不可预览的文件之间切换时（`App::track_presence`），按钮按比例收窄或展开
 /// （`Layout::preview`），图标随之淡入淡出并缩放，只绘制在按钮内；收窄途中按下状态沿用
 /// 最后一帧的模式，且不响应点击。
 fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
@@ -540,14 +479,14 @@ fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
     let group = app.layout.preview;
     let present = app.editor.active().is_some_and(|d| d.can_preview());
     if present {
-        app.motion.module_fx.preview_mode = app.editor.active().map(|d| d.preview_mode());
+        app.motion.presence_fx.preview_mode = app.editor.active().map(|d| d.preview_mode());
     }
-    let Some(current) = app.motion.module_fx.preview_mode.filter(|_| group.w > 0.0) else {
+    let Some(current) = app.motion.presence_fx.preview_mode.filter(|_| group.w > 0.0) else {
         return;
     };
     let p = &*app.palette;
-    let share = app.motion.module_fx.preview.share(present);
-    let opacity = app.motion.module_fx.preview.opacity(present);
+    let share = app.motion.presence_fx.preview.share(present);
+    let opacity = app.motion.presence_fx.preview.opacity(present);
     let segments = crate::layout::preview_segments(group);
     // 分栏按钮的图标随分栏的方向画成左右或上下两半。
     let rows = app.split_position().vertical();
@@ -595,24 +534,9 @@ fn draw_tab(
         draw_tab_fill(frame, p, tab, active, hovered, view);
     }
 
-    // 图标按 `tab_icon_name` 取；日志标签绘制 Git 的图标。
+    // 图标按 `tab_icon_name` 取。
     let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-    let cx = if doc.log.is_some() {
-        let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
-        // 实色的强调色，与文件标签的彩色图标同样醒目。
-        icons::git(frame, c, 1.0, p.accent, view);
-        icon.0 + icons::FILE_WIDTH + 7.0
-    } else if doc.terminal {
-        icons::terminal(
-            frame,
-            (icon.0 + icons::FILE_WIDTH / 2.0, icon.1),
-            p.text_muted,
-            view,
-        );
-        icon.0 + icons::FILE_WIDTH + 7.0
-    } else {
-        draw_file_icon(frame, p, icon, &tab_icon_name(doc), view) + 7.0
-    };
+    let cx = draw_file_icon(frame, p, icon, &tab_icon_name(doc), view) + 7.0;
     let plain = if (active && !behind) || marked {
         p.text
     } else {
@@ -660,18 +584,16 @@ fn draw_tab(
     }
 }
 
-/// 标签和标签页切换列表中文件名的颜色：文件有 Git 状态时用该状态的颜色（与文件树相同），否则
-/// 用 `plain`。被 Git 忽略的文件不变淡；终端、日志和差异标签没有文件，用 `plain`。
+/// 标签和标签页切换列表中文件名的颜色。
 pub(in crate::view) fn file_name_color(
-    app: &App,
-    doc: &noto_editor::Document,
+    _app: &App,
+    _doc: &noto_editor::Document,
     plain: Color,
 ) -> Color {
-    let change = doc.path.as_deref().and_then(|path| app.git.change_of(path));
-    change.map_or(plain, |change| git_color(&app.palette, change))
+    plain
 }
 
-/// 标签的底（编辑区和终端面板的标签共用），都不带边：当前的是一块实底，颜色由主题定，带一点
+/// 标签的底（编辑区和辅助栏的标签共用），都不带边：当前的是一块实底，颜色由主题定，带一点
 /// 强调色；悬停只铺浅色。
 ///
 /// 选中与悬停的区分依靠实底与浅色，而非两种相近的灰色。

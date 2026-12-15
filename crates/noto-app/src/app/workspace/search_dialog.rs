@@ -154,7 +154,7 @@ pub struct SearchDialog {
     /// 放进面板的各种条目，每种一个标签，按放进来的先后排列。正在列出的一种的条目在上面各字段中，
     /// 它在这里的一项存着换下来的查找结果的列表；切换时互换（见 [`Listed`]）。
     pins: Vec<(PlacesKind, Listed)>,
-    /// 面板正在显示结果标签（而不是终端）。
+    /// 面板正在显示结果标签。
     pub(crate) in_panel: bool,
     /// 本次运行中移动过的结果标签各在哪一侧（右侧为真），最近移动的在后（见
     /// [`App::result_tab_right`]）。
@@ -470,7 +470,6 @@ impl App {
                     relative: file.relative.clone(),
                     line: m.line,
                     col: Some(m.cols.start),
-                    protocol_range: None,
                     preview: m.preview.clone(),
                     tag: None,
                     marks: std::iter::once(start..start + len).collect(),
@@ -618,7 +617,7 @@ impl App {
     }
 
     /// 列出查找结果：列出的是放进面板的条目时换下来存回它的标签。面板显示着该标签而没有「搜索」
-    /// 标签时改为显示终端。
+    /// 
     fn list_results(&mut self) {
         let d = &mut self.search_dialog;
         let Some(kind) = d.pinned.take() else {
@@ -676,7 +675,7 @@ impl App {
     }
 
     /// 关闭结果标签 `tab`。关闭的是正在显示的标签时改为显示余下的最后一个辅助标签；没有了时
-    /// 显示终端，面板里也没有终端时一起收起（见 [`App::after_aux_tab_closed`]）。
+    /// 面板里也没有结果标签时一起收起（见 [`App::after_aux_tab_closed`]）。
     pub(in crate::app) fn close_result_tab(&mut self, tab: ResultTab) {
         let shown = self.docked_search_shown() && self.search_dialog.pinned == tab;
         match tab {
@@ -699,7 +698,7 @@ impl App {
             if self.focus_in_docked_search() {
                 self.focus = Focus::Editor;
             }
-            if !self.terminal.dock_has_tabs(dock) && !self.has_aux_tabs_in(dock) {
+            if !self.has_aux_tabs_in(dock) {
                 self.set_dock_open(dock, false);
             }
         }
@@ -711,13 +710,13 @@ impl App {
     pub(crate) fn docked_search_shown(&self) -> bool {
         let d = &self.search_dialog;
         let dock = self.aux_tab_dock(crate::app::AuxTab::Result(d.pinned));
-        (d.docked || d.pinned.is_some()) && d.in_panel && self.terminal.dock_visible(dock)
+        (d.docked || d.pinned.is_some()) && d.in_panel && self.docks.dock_visible(dock)
     }
 
     /// 显示结果标签的面板的卡片。
     fn results_card(&self) -> Rect {
         let tab = crate::app::AuxTab::Result(self.search_dialog.pinned);
-        self.terminal_dock_card(self.aux_tab_dock(tab))
+        self.dock_card(self.aux_tab_dock(tab))
     }
 
     /// 返回面板中结果标签各部件的位置；没有显示时返回 `None`。
@@ -726,7 +725,7 @@ impl App {
             return None;
         }
         let card = self.results_card();
-        let top = card.y + crate::app::terminal::header_height(card);
+        let top = card.y + crate::app::dock::header_height(card);
         let body = Rect::new(card.x, top, card.w, (card.bottom() - top).max(0.0));
         use crate::app::{PICKER_PAD, PICKER_TEXT_X};
         use crate::theme::{BAR_HEIGHT, BUTTON_GAP, BUTTON_SMALL};
@@ -748,7 +747,6 @@ impl App {
         let rows = (room / PICKER_ROW).floor().max(1.0);
         let list = PickerParts {
             bar: summary,
-            actions: Rect::new(body.x, top, 0.0, 0.0),
             list: Rect::new(body.x, top + PICKER_PAD, split - body.x, rows * PICKER_ROW),
             footer: Rect::new(body.x, body.bottom(), 0.0, 0.0),
         };
@@ -984,7 +982,6 @@ impl App {
         let list_h = rows * PICKER_ROW + 2.0 * PICKER_PAD;
         let list = PickerParts {
             bar: lane(top, 0.0),
-            actions: lane(top, 0.0),
             list: lane(top + PICKER_PAD, (list_h - 2.0 * PICKER_PAD).max(0.0)),
             footer: lane(top + list_h, 0.0),
         };
@@ -1259,9 +1256,7 @@ impl App {
         let empty = || (Vec::new(), Vec::new(), true);
         let (lines, tokens, settled) = match open {
             Some(doc) => context_lines(doc, first, count),
-            None if noto_backend::is_remote(&key.0)
-                || noto_backend::fs::metadata(&key.0).is_ok_and(|m| m.len > 512 << 10) =>
-            {
+            None if noto_backend::fs::metadata(&key.0).is_ok_and(|m| m.len > 512 << 10) => {
                 let (send, receive) = mpsc::channel();
                 pending = Some(receive);
                 let path = key.0.clone();

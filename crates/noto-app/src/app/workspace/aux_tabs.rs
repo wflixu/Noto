@@ -1,4 +1,4 @@
-//! 辅助栏：编辑区下方和右侧的两个停靠面板。除终端外，大纲（移到辅助栏时）和放进面板的结果
+//! 辅助栏：编辑区下方和右侧的两个停靠面板。大纲（移到辅助栏时）和放进面板的结果
 //! （查找结果、书签、用法、定义）也以标签的形式放在这里，统称辅助标签。
 //!
 //! 每个辅助标签各自在下方或右侧的辅助栏中，排在所在面板第一栏的标签栏最左边，可以单独移到
@@ -6,7 +6,7 @@
 //! （`editor.outlinePosition`）；结果标签的位置只在本次运行中记住，新放进的结果标签与最近
 //! 移动过的结果标签在同一侧，没有移动过时在默认面板。
 //!
-//! 一个面板同一时刻只显示一个辅助标签或终端；结果标签共用一份列表，同一时刻只显示其中一个。
+//! 一个面板同一时刻只显示一个辅助标签；结果标签共用一份列表，同一时刻只显示其中一个。
 
 mod session;
 
@@ -16,7 +16,7 @@ use super::search_dialog::ResultTab;
 use super::*;
 use cpui_render::Rect;
 
-use crate::app::terminal::{DEFAULT_HEIGHT, Dock};
+use crate::app::dock::{DEFAULT_HEIGHT, Dock};
 
 /// 拖动的辅助标签松开后放到哪里。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +51,7 @@ impl App {
     pub(crate) fn result_tab_right(&self, tab: ResultTab) -> bool {
         let sides = &self.search_dialog.sides;
         let side = sides.iter().find(|(t, _)| *t == tab).or(sides.last());
-        side.map_or_else(|| self.terminal_right(), |&(_, right)| right)
+        side.map_or(false, |&(_, right)| right)
     }
 
     /// 辅助标签 `tab` 是否在右侧的辅助栏。
@@ -64,7 +64,7 @@ impl App {
 
     /// 辅助标签 `tab` 所在的停靠面板。
     pub(crate) fn aux_tab_dock(&self, tab: AuxTab) -> Dock {
-        if self.aux_tab_right(tab) == self.terminal_right() {
+        if self.aux_tab_right(tab) == self.dock_right(Dock::Primary) {
             Dock::Primary
         } else {
             Dock::Other
@@ -90,11 +90,11 @@ impl App {
         self.panels.outline.in_panel
             && self.outline_docked()
             && self
-                .terminal
+                .docks
                 .dock_visible(self.aux_tab_dock(AuxTab::Outline))
     }
 
-    /// 面板 `dock` 正在显示的辅助标签；显示的是终端时为 `None`。
+    /// 面板 `dock` 正在显示的辅助标签；没有显示的辅助标签时为 `None`。
     pub(crate) fn shown_aux_tab_in(&self, dock: Dock) -> Option<AuxTab> {
         let outline = AuxTab::Outline;
         let result = AuxTab::Result(self.search_dialog.pinned);
@@ -107,19 +107,7 @@ impl App {
         }
     }
 
-    /// 第 `group` 栏放着辅助标签：它是面板的第一栏，面板中有辅助标签。
-    pub(crate) fn aux_tab_group(&self, group: usize) -> bool {
-        let dock = self.terminal.group_dock(group);
-        self.terminal.dock_groups(dock).next() == Some(group) && self.has_aux_tabs_in(dock)
-    }
-
-    /// 第 `group` 栏正在显示辅助标签（而不是终端）。
-    pub(crate) fn aux_tab_shown_in_group(&self, group: usize) -> bool {
-        let dock = self.terminal.group_dock(group);
-        self.aux_tab_group(group) && self.shown_aux_tab_in(dock).is_some()
-    }
-
-    /// 面板 `dock` 改为显示终端：其中的辅助标签不再显示。
+    /// 面板 `dock` 收起：其中的辅助标签不再显示。
     pub(in crate::app) fn hide_aux_tab(&mut self, dock: Dock) {
         match self.shown_aux_tab_in(dock) {
             Some(AuxTab::Outline) => self.panels.outline.in_panel = false,
@@ -130,14 +118,12 @@ impl App {
 
     /// 打开面板 `dock`，换到放辅助标签的第一栏（没有栏时建一个空栏）。
     pub(in crate::app) fn reveal_aux_panel(&mut self, dock: Dock) {
-        self.reveal_terminal_dock(dock);
-        let group = self.ensure_terminal_dock_group(dock);
-        self.focus_terminal_group(group);
-        if !self.terminal.dock(dock).open {
+        self.reveal_dock(dock);
+        if !self.docks.dock(dock).open {
             self.set_dock_open(dock, true);
         }
-        if self.terminal.height <= 0.0 {
-            self.terminal.height = DEFAULT_HEIGHT;
+        if self.docks.height <= 0.0 {
+            self.docks.height = DEFAULT_HEIGHT;
         }
     }
 
@@ -208,7 +194,7 @@ impl App {
     }
 
     /// 把辅助标签 `tab` 移到右侧（`right` 为真）或下方的辅助栏；移的是正在显示的标签时，在新的
-    /// 面板里显示它，原来的面板改为显示余下的辅助标签或终端。
+    /// 面板里显示它，原来的面板改为显示余下的辅助标签。
     pub(in crate::app) fn move_aux_tab(&mut self, tab: AuxTab, right: bool) {
         if right == self.aux_tab_right(tab) {
             return;
@@ -241,15 +227,14 @@ impl App {
         self.request_redraw();
     }
 
-    /// 辅助标签离开了面板 `dock`：面板里没有终端、也没有别的辅助标签时收起。
+    /// 辅助标签离开了面板 `dock`：面板里没有别的辅助标签时收起。
     fn leave_dock(&mut self, dock: Dock) {
-        if !self.terminal.dock_has_tabs(dock) && !self.has_aux_tabs_in(dock) {
+        if !self.has_aux_tabs_in(dock) {
             self.set_dock_open(dock, false);
         }
     }
 
-    /// 面板 `dock` 中显示的辅助标签关掉或移走了：面板里还有辅助标签时显示最后一个，否则显示
-    /// 终端；面板里也没有终端时收起。
+    /// 面板 `dock` 中显示的辅助标签关掉或移走了：面板里还有辅助标签时显示最后一个，否则收起。
     pub(in crate::app) fn after_aux_tab_closed(&mut self, dock: Dock) {
         if self.shown_aux_tab_in(dock).is_some() {
             return;
@@ -285,7 +270,7 @@ impl App {
         }
         let editor = self.layout.editor;
         let found = Dock::ALL.into_iter().find_map(|dock| {
-            let card = self.terminal_dock_card(dock);
+            let card = self.dock_card(dock);
             (card.w > 0.0 && card.h > 0.0 && card.contains(x, y))
                 .then(|| (self.dock_right(dock), card))
         });

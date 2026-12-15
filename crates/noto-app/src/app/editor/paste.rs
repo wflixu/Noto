@@ -11,7 +11,6 @@ use noto_i18n::t;
 
 use super::*;
 use crate::app::workspace::copying::copy_outcome;
-use crate::winc::RemoteCopy;
 
 /// 粘贴开始时的文档和选区。文件操作结束后只在原来的编辑位置插入链接。
 struct PasteTarget {
@@ -45,29 +44,8 @@ impl PasteTarget {
 
 impl App {
     /// 返回剪贴板中的文件（从系统文件管理器或文件树中复制的）；没有时为空。
-    ///
-    /// 文件树里复制的远端文件不在系统剪贴板的文件列表中（见 [`Self::copy_entries`]）：剪贴板里
-    /// 还是复制时写入的那段文字时取这些文件，先于系统剪贴板；文字已被替换时不再取，读系统
-    /// 剪贴板。顺序不能反过来：复制远端文件时系统剪贴板里可能正好留着更早复制的本机文件。
     pub(in crate::app) fn clipboard_files(&mut self) -> Vec<PathBuf> {
-        let copied = self.link.shared.remote_copy.borrow().clone();
-        if let Some(copied) = copied {
-            if self
-                .clipboard
-                .text()
-                .is_some_and(|text| copied.holds(&text))
-            {
-                return copied.paths;
-            }
-            *self.link.shared.remote_copy.borrow_mut() = None;
-        }
         self.clipboard.files()
-    }
-
-    /// 忘掉文件树里复制的远端文件：剪贴板里的文字是 Winc 刚写入的别的内容（即使碰巧与复制时
-    /// 写入的路径相同，例如「复制路径」），不再当作那些文件。
-    pub(in crate::app) fn forget_remote_copy(&mut self) {
-        *self.link.shared.remote_copy.borrow_mut() = None;
     }
 
     /// 返回剪贴板中的图片，编码为 PNG；没有时返回 `None`。
@@ -96,35 +74,15 @@ impl App {
 
     /// 同 [`Self::copy_entry`]，一次放入 `paths` 里的各项（文件树里多选时）。
     ///
-    /// 本机的文件放进系统剪贴板的文件列表。其中有远端的文件时，系统剪贴板放不下（见
-    /// [`Clipboard::set_files`](super::clipboard::Clipboard::set_files)）：改为写入它们在远端主机上
-    /// 的路径，文件本身记在各窗口共用的 [`RemoteCopy`] 中（见 [`Self::clipboard_files`]），粘贴到终
-    /// 端时得到路径。写不进剪贴板时说明原因；返回是否放进了剪贴板。
+    /// 文件放进系统剪贴板的文件列表。写不进剪贴板时说明原因；返回是否放进了剪贴板。
     pub(in crate::app) fn copy_entries(&mut self, paths: &[PathBuf]) -> bool {
         if paths.is_empty() {
             return false;
         }
-        let (written, copy) = if paths.iter().any(|path| noto_backend::is_remote(path)) {
-            let lines: Vec<_> = paths
-                .iter()
-                .map(|p| noto_backend::native_lossy(p))
-                .collect();
-            let text = lines.join("\n");
-            let written = self.clipboard.set_text(text.clone(), false);
-            let copy = RemoteCopy {
-                paths: paths.to_vec(),
-                text,
-            };
-            (written, Some(copy))
-        } else {
-            (self.clipboard.set_files(paths), None)
-        };
-        if !written {
+        if !self.clipboard.set_files(paths) {
             self.notify(NoticeKind::Error, t!("editor-paste-clipboard-unavailable"));
             return false;
         }
-        // 写入成功后才替换：写不进时剪贴板里还是上一次的内容，上一次的剪切和远端文件仍然有效。
-        *self.link.shared.remote_copy.borrow_mut() = copy;
         self.link.shared.cut_files.borrow_mut().clear();
         self.flash(match paths {
             [path] => t!("editor-paste-copied-item", name = display_name(path)),
@@ -356,9 +314,7 @@ impl App {
         if paths.is_empty() {
             return;
         }
-        if paths.iter().any(|path| noto_backend::is_remote(path)) {
-            self.rescan_tree_paths(&paths);
-        } else if let Some(ws) = self.editor.workspace.as_mut() {
+        if let Some(ws) = self.editor.workspace.as_mut() {
             ws.refresh_paths(&paths);
         }
         self.picker_touched(paths);
@@ -377,24 +333,17 @@ impl App {
         };
 
         let files = self.clipboard_files();
-        // 剪贴板里还是剪切的那些文件：移过去，只移一次。不同主机之间不能移动（只能在同一个连接
-        // 上改名），改为复制，原处的保留。
+        // 剪贴板里还是剪切的那些文件：移过去，只移一次。
         if !files.is_empty() && files == *self.link.shared.cut_files.borrow() {
             self.link.shared.cut_files.borrow_mut().clear();
-            let host = |path: &Path| noto_backend::locate(path).map(|at| at.target);
-            if files.iter().all(|file| host(file) == host(&dir)) {
-                let moving: Vec<PathBuf> = files
-                    .into_iter()
-                    .filter(|p| p.parent() != Some(dir.as_path()))
-                    .collect();
-                self.move_entries(&moving, &dir);
-                return;
-            }
-            self.notify(NoticeKind::Info, t!("editor-paste-cut-copied-across-hosts"));
+            let moving: Vec<PathBuf> = files
+                .into_iter()
+                .filter(|p| p.parent() != Some(dir.as_path()))
+                .collect();
+            self.move_entries(&moving, &dir);
+            return;
         }
         if !files.is_empty() {
-            let remote = noto_backend::is_remote(&dir)
-                || files.iter().any(|path| noto_backend::is_remote(path));
             let copy = move |copying: &noto_editor::Copying| {
                 let copied = paste::copy_into(&files, &dir, copying);
                 copy_outcome(copied, copying, |path, error| {
@@ -406,7 +355,7 @@ impl App {
                 })
             };
             let done = |(done, failure), copying| UserEvent::Pasted(done, failure, copying);
-            if let Some((done, failure)) = self.spawn_copy(remote, false, copy, done) {
+            if let Some((done, failure)) = self.spawn_copy(false, copy, done) {
                 self.pasted_into_tree(done, failure);
             }
             return;
@@ -456,11 +405,9 @@ impl App {
     }
 }
 
-/// 返回文件操作在哪里执行：`paths` 中有远端路径时取它，在后台处理；否则取 `folder`（见
-/// [`App::file_work`]）。
-fn work_place<'a>(folder: &'a Path, mut paths: impl Iterator<Item = &'a PathBuf>) -> PathBuf {
-    let remote = paths.find(|path| noto_backend::is_remote(path));
-    remote.map_or(folder, PathBuf::as_path).to_path_buf()
+/// 返回文件操作在哪里执行：取 `folder`（见 [`App::file_work`]）。
+fn work_place<'a>(folder: &'a Path, _paths: impl Iterator<Item = &'a PathBuf>) -> PathBuf {
+    folder.to_path_buf()
 }
 
 /// 返回当前本地时间，格式为 `20261119-153012`，用于图片名中的 `${date}`。

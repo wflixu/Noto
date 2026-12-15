@@ -36,13 +36,11 @@ fn a_source_keeps_one_notice_and_updates_it_in_place() {
     // 同一来源的更新留在原来的位置，编号不变。
     assert_eq!(notices.post(pinned("20%"), now, None, None), first);
     assert_eq!(texts(&notices), ["saved", "20%"]);
-    assert!(notices.shows(NoticeKey::Copy));
 
     // 常驻的提示不会到期，由来源撤下。
     notices.expire(now + Duration::from_secs(60), None);
     assert_eq!(texts(&notices), ["20%"]);
     assert!(notices.dismiss(NoticeKey::Copy, None));
-    assert!(!notices.shows(NoticeKey::Copy));
     assert!(!notices.dismiss(NoticeKey::Copy, None));
 }
 

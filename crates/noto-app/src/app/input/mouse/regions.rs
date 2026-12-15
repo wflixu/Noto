@@ -12,7 +12,7 @@ impl App {
             return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
         }
 
-        let spilled = self.in_commit_overflow(x, y) || self.in_result_overflow(x, y);
+        let spilled = self.in_result_overflow(x, y);
         if sidebar.right() <= 0.0 || !(sidebar.contains(x, y) || spilled) {
             return None;
         }
@@ -46,14 +46,6 @@ impl App {
             return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
         }
 
-        // 提交视图：输入框之外按绘制时记下的位置找。
-        if self.commit_shown() && y >= self.panel_rect().y {
-            // 分隔条由 `Target::Splitter` 处理，写全名的那一行除外（见 `on_sidebar_splitter`）。
-            if self.on_sidebar_splitter(x, y) {
-                return None;
-            }
-            return Some(hit(&self.hits.commit, x, y).map_or(Hover::None, Hover::Commit));
-        }
 
         // 面板只负责顶栏以下、分隔条以左的区域；侧栏开关和分隔条由后面的判断处理。写全名的结果行
         // 覆盖在滚动条和分隔条之上，伸出侧栏的那一段同样属于这一行。
@@ -330,7 +322,6 @@ impl App {
         self.panels.sidebar.visible
             && self.layout.splitter.contains(x, y)
             && !self.over_tree_overflow_row(y)
-            && !self.over_commit_overflow_row(y)
             && !self.over_result_overflow_row(y)
     }
 
@@ -362,7 +353,7 @@ impl App {
             return true;
         }
 
-        let spilled = self.in_commit_overflow(x, y) || self.in_result_overflow(x, y);
+        let spilled = self.in_result_overflow(x, y);
         if sidebar.right() <= 0.0 || !(sidebar.contains(x, y) || spilled) {
             return false;
         }
@@ -387,7 +378,6 @@ impl App {
             match view {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Search => self.show_global_search(false, None),
-                SidebarView::Commit => self.show_commit(),
                 SidebarView::Calendar => self.show_calendar(),
             }
 
@@ -435,20 +425,6 @@ impl App {
             return true;
         }
 
-        if self.commit_shown() && y >= self.panel_rect().y {
-            if self.on_sidebar_splitter(x, y) {
-                return false;
-            }
-            if let Some(focus) = self.field_at(x, y) {
-                self.focus = focus;
-                self.click_field(x, y);
-            } else if let Some(target) = hit(&self.hits.commit, x, y) {
-                self.press_commit(target);
-            }
-            self.request_redraw();
-            return true;
-        }
-
         if self.panels.sidebar.view != SidebarView::Search || y < self.panel_rect().y {
             return false;
         }
@@ -492,28 +468,6 @@ impl App {
             .goto_input
             .as_ref()
             .map(|f| (Focus::Prompt, true, f));
-        let rename = self.terminal.rename.as_ref().map(|(id, field)| {
-            let shown = if let Some(document) = self.terminal.editor_document() {
-                self.editor.active().is_some_and(|doc| doc.id == document)
-                    && self.terminal.tab().is_some_and(|tab| tab.id == *id)
-                    && self.hits.tabs.iter().any(|hit| {
-                        self.editor
-                            .documents
-                            .get(hit.index)
-                            .is_some_and(|doc| doc.id == document)
-                            && hit.tab.contains(x, y)
-                    })
-            } else {
-                self.hits.terminal.iter().any(|(rect, hit)| {
-                    matches!(hit, crate::app::terminal::HeaderHit::Tab(index)
-                        if rect.contains(x, y)
-                            && self.terminal.tabs.get(*index).is_some_and(|tab| tab.id == *id))
-                })
-            };
-            (Focus::TerminalRename, shown, field)
-        });
-        let terminal_find =
-            (self.terminal.find.as_ref()).map(|f| (Focus::TerminalFind, true, &f.field));
         let tree_filter = (self.panels.tree.filter.as_ref())
             .map(|f| (Focus::TreeFilter, self.layout.tree_filter.w > 0.0, f));
         let shown = self.panel_shown();
@@ -523,18 +477,11 @@ impl App {
             (Focus::GlobalReplace, shown && g.replace_open, &g.replace),
             (Focus::GlobalInclude, shown && g.details_open, &g.include),
             (Focus::GlobalExclude, shown && g.details_open, &g.exclude),
-            (
-                Focus::CommitMessage,
-                self.commit_shown() && self.commit_compose_shown(),
-                &self.git.commit.message,
-            ),
         ];
 
         visible
             .into_iter()
             .chain(prompt)
-            .chain(rename)
-            .chain(terminal_find)
             .chain(tree_filter)
             .chain(panel)
             .find(|(_, shown, f)| *shown && f.view.area.contains(x, y))
@@ -623,9 +570,6 @@ impl App {
     pub(super) fn click_editor(&mut self, x: f32, y: f32) {
         let l = self.layout;
 
-        if self.click_diff(x, y) {
-            return;
-        }
         if self.hex_active() {
             return self.hex_press(x, y);
         }
@@ -652,10 +596,6 @@ impl App {
         } else {
             self.pointer.modifiers.control_key()
         };
-        // 内联提示：`⌘` 单击转到提示所指的位置，双击把提示写进代码。
-        if !l.gutter.contains(x, y) && self.click_lsp_inlay((x, y), jump, count) {
-            return;
-        }
         if jump && count == 1 && !l.gutter.contains(x, y) {
             self.select(pos, pos);
             // 链接先于名字：不在链接上时转到定义。

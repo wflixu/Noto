@@ -4,13 +4,11 @@
 //! 树按结果的版本排一次，记下全部展开时的顺序；折叠只是生成结果行时跳过收起的目录和文件，目录的
 //! 下标因此不随折叠变化，折叠的动画可以沿用旧的结果行。
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use noto_editor::FileResult;
 
 use super::*;
-use crate::app::git::log::LogFileRow;
 
 /// 结果的显示方式（见 [`GlobalSearch::layout`]）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -62,7 +60,7 @@ impl ResultTree {
         let items = (results.iter().enumerate())
             .map(|(f, file)| (f, Path::new(file.relative.as_str())))
             .collect();
-        let rows = crate::app::git::log::path_tree_rows(items, compact, &HashSet::new());
+        let rows = path_tree_rows(items, compact);
         let mut tree = ResultTree {
             depths: vec![0; results.len()],
             ..ResultTree::default()
@@ -71,15 +69,13 @@ impl ResultTree {
         let mut open: Vec<usize> = Vec::new();
         for row in rows {
             let depth = match &row {
-                LogFileRow::Dir { depth, .. } | LogFileRow::File { depth, .. } => *depth,
+                TreeRow::Dir { depth, .. } | TreeRow::File { depth, .. } => *depth,
             };
             for d in open.drain(depth.min(open.len())..) {
                 tree.dirs[d].end = tree.order.len();
             }
             match row {
-                LogFileRow::Dir {
-                    dir, label, depth, ..
-                } => {
+                TreeRow::Dir { dir, label, depth } => {
                     let d = tree.dirs.len();
                     tree.dirs.push(ResultDir {
                         // 目录的绝对路径在排进第一个文件时按它的路径推出来（见下）。
@@ -93,7 +89,7 @@ impl ResultTree {
                     tree.order.push(TreeItem::Dir(d));
                     open.push(d);
                 }
-                LogFileRow::File { index: f, depth } => {
+                TreeRow::File { index: f, depth } => {
                     let file = &results[f];
                     let parts = Path::new(&file.relative).components().count();
                     for &d in &open {
@@ -346,5 +342,112 @@ impl App {
         let g = &self.panels.global;
         let path = g.rows().get(index).and_then(|&r| g.row_path(r));
         path.is_some_and(|p| g.collapsed.contains(p))
+    }
+}
+
+
+/// 排成树的一行：目录或文件。
+enum TreeRow {
+    /// 一个目录：相对根目录的路径、显示的名字（合起来的几级）、缩进的层数。
+    Dir {
+        dir: String,
+        label: String,
+        depth: usize,
+    },
+    /// 一个文件：在结果列表里的下标、缩进的层数。
+    File { index: usize, depth: usize },
+}
+
+/// 把 `items`（下标、相对路径）同文件视图排成树：先是目录、再是文件，各按名字排；`compact` 时
+/// 只有一个子目录的几级合成一行。
+fn path_tree_rows(items: Vec<(usize, &Path)>, compact: bool) -> Vec<TreeRow> {
+    let mut rows = Vec::new();
+    push_level(&mut rows, items, Path::new(""), 0, compact);
+    rows
+}
+
+fn push_level<'a>(
+    rows: &mut Vec<TreeRow>,
+    items: Vec<(usize, &'a Path)>,
+    dir: &Path,
+    depth: usize,
+    compact: bool,
+) {
+    let mut files = Vec::new();
+    let mut dirs: std::collections::BTreeMap<NaturalName<'a>, Vec<(usize, &'a Path)>> =
+        std::collections::BTreeMap::new();
+    for (index, path) in items {
+        let mut parts = path.components();
+        match (parts.next(), parts.as_path()) {
+            (Some(first), rest) if !rest.as_os_str().is_empty() => {
+                dirs.entry(NaturalName(first.as_os_str()))
+                    .or_default()
+                    .push((index, rest));
+            }
+            _ => files.push((index, path)),
+        }
+    }
+    for (NaturalName(name), mut sub) in dirs {
+        let mut label = PathBuf::from(name);
+        while let Some(next) = only_subdir(&sub).filter(|_| compact) {
+            label.push(next);
+            for (_, p) in &mut sub {
+                let rest: &'a Path = p;
+                *p = rest.strip_prefix(next).unwrap_or(Path::new(""));
+            }
+        }
+        let full = dir.join(&label);
+        let key = full.to_string_lossy().into_owned();
+        let parts: Vec<_> = label.iter().map(|part| part.to_string_lossy()).collect();
+        rows.push(TreeRow::Dir {
+            dir: key,
+            label: parts.join("/"),
+            depth,
+        });
+        push_level(rows, sub, &full, depth + 1, compact);
+    }
+    files.sort_by(|&(_, a), &(_, b)| {
+        let name = |p: &Path| p.to_string_lossy().into_owned();
+        noto_editor::natural_cmp(&name(a), &name(b))
+    });
+    rows.extend(
+        files
+            .iter()
+            .map(|&(index, _)| TreeRow::File { index, depth }),
+    );
+}
+
+/// `items`（下标、相对路径）都在同一个子目录里、这一层没有文件时，返回那个子目录的名字。
+fn only_subdir<'a>(items: &[(usize, &'a Path)]) -> Option<&'a std::ffi::OsStr> {
+    let first = |p: &'a Path| {
+        let mut parts = p.components();
+        let first = parts.next()?.as_os_str();
+        (!parts.as_path().as_os_str().is_empty()).then_some(first)
+    };
+    let next = first(items.first()?.1)?;
+    items
+        .iter()
+        .all(|&(_, p)| first(p) == Some(next))
+        .then_some(next)
+}
+
+/// 按自然顺序排的目录名，用作 `BTreeMap` 的键。
+struct NaturalName<'a>(&'a std::ffi::OsStr);
+
+impl PartialEq for NaturalName<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+impl Eq for NaturalName<'_> {}
+impl Ord for NaturalName<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        noto_editor::natural_cmp(&self.0.to_string_lossy(), &other.0.to_string_lossy())
+            .then_with(|| self.0.cmp(other.0))
+    }
+}
+impl PartialOrd for NaturalName<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }

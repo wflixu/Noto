@@ -5,8 +5,6 @@
 //!
 //! 查询为空时列表保持文件中的顺序，符号是完整的树，名字按层级缩进（见 [`SymbolList::indented`]）；
 //! 有查询时按匹配度重排，缩进失去意义，改用行尾淡色的上级符号表示归属。
-//!
-//! 差异中列出光标所在一侧的符号，按该侧的文字和语言提取；预览和跳转都在差异中进行。
 
 use noto_editor::DocumentId;
 use noto_editor::symbols::{self, Symbol};
@@ -18,9 +16,6 @@ use super::*;
 pub struct SymbolList {
     /// 符号所属的文档。
     id: DocumentId,
-    /// 差异中符号所在的一侧（[`LEFT`](noto_editor::diff_view::LEFT) 或右侧）；不是差异时为
-    /// `None`。
-    side: Option<usize>,
     /// 提取到的符号，按在文件中出现的顺序排列。
     pub items: Vec<Symbol>,
     /// 文档是否为大文件（全文没有读入内存）；为真时不提取符号，`items` 为空。
@@ -37,23 +32,19 @@ impl App {
     /// 打开符号列表（命令「转到符号」）：在快速打开的卡片中列出当前文档的符号，不需要先打开
     /// 目录。
     ///
-    /// 没有打开的文档，或当前标签不显示文本（差异除外）时，在状态栏提示并返回。
+    /// 没有打开的文档，或当前标签不显示文本时，在状态栏提示并返回。
     pub(in crate::app) fn open_symbols(&mut self) {
-        if !self.active_shows_text() && self.diff_caret_place().is_none() {
+        if !self.active_shows_text() {
             self.flash(t!("editor-no-open-file"));
             return;
         }
         self.finish_name_input();
         self.overlays.picker.places = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.recent_files = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.vim_list = None;
-        self.overlays.picker.remote = None;
         self.overlays.picker.open = true;
         self.overlays.picker.doc = self.editor.active().map(|d| d.id);
         self.overlays.picker.input.set_text("@");
@@ -76,52 +67,23 @@ impl App {
     /// 否则按名字的匹配度（见 [`input::palette::rate`]）排序，匹配度相同时保持文件中的顺序，
     /// 各行不再缩进。
     pub(in crate::app) fn symbols_refresh(&mut self) {
-        self.ask_lsp_symbols();
         let Some(doc) = self.editor.active() else {
             self.overlays.picker.symbols = None;
             self.overlays.picker.hits.clear();
             return;
         };
-        let diff = self.diff_caret_place();
         if self
             .overlays
             .picker
             .symbols
             .as_ref()
             .is_none_or(|l| l.id != doc.id)
-            && let Some(((side, _), view)) = diff.zip(doc.diff.as_deref())
         {
-            let side_text = view.side(side);
-            let path = side_text.path.as_deref().or(view.file_path());
-            let name = path.map(noto_editor::display_name).unwrap_or_default();
-            let items = symbols::symbols(&side_text.text, noto_syntax::detect(&name));
-            self.overlays.picker.symbols = Some(SymbolList {
-                id: doc.id,
-                side: Some(side),
-                items,
-                too_large: false,
-                indented: true,
-                scroll: (doc.scroll_line, doc.scroll_x),
+            let items = doc.text().rope().map_or_else(Vec::new, |rope| {
+                symbols::symbols(rope, doc.highlighter.language())
             });
-        }
-        if self
-            .overlays
-            .picker
-            .symbols
-            .as_ref()
-            .is_none_or(|l| l.id != doc.id)
-        {
-            let items = self.lsp_symbols(doc).map_or_else(
-                || {
-                    doc.text().rope().map_or_else(Vec::new, |rope| {
-                        symbols::symbols(rope, doc.highlighter.language())
-                    })
-                },
-                <[Symbol]>::to_vec,
-            );
             self.overlays.picker.symbols = Some(SymbolList {
                 id: doc.id,
-                side: None,
                 items,
                 too_large: doc.is_large(),
                 indented: true,
@@ -139,10 +101,8 @@ impl App {
             return;
         };
 
-        let caret_line = match diff {
-            Some((_, line)) => Some(line),
-            None => (self.editor.active()).map(|d| d.text().pos_to_line_col(d.selection.head).0),
-        };
+        let caret_line = (self.editor.active())
+            .map(|d| d.text().pos_to_line_col(d.selection.head).0);
         let mut scored: Vec<(u32, usize)> = list
             .items
             .iter()
@@ -172,35 +132,11 @@ impl App {
         self.symbols_preview();
     }
 
-    /// 用当前服务器符号替换已经打开的列表，同时保留打开前的滚动位置。
-    pub(in crate::app) fn replace_lsp_symbols(&mut self) {
-        let Some(doc) = self.editor.active() else {
-            return;
-        };
-        let Some(items) = self.lsp_symbols(doc).map(<[Symbol]>::to_vec) else {
-            return;
-        };
-        if let Some(list) = self
-            .overlays
-            .picker
-            .symbols
-            .as_mut()
-            .filter(|list| list.id == doc.id)
-        {
-            list.items = items;
-            self.symbols_refresh();
-        }
-    }
-
     /// 将编辑区滚动到选中的符号并预览，光标位置不变；该行已经可见时不滚动。
     pub(in crate::app) fn symbols_preview(&mut self) {
         let Some(line) = self.selected_symbol().map(|s| s.line) else {
             return;
         };
-        if let Some(side) = self.overlays.picker.symbols.as_ref().and_then(|l| l.side) {
-            self.diff_reveal(side, line);
-            return;
-        }
         self.scroll_to_line(line, 1.0 / 3.0, true);
         self.request_redraw();
     }
@@ -222,18 +158,10 @@ impl App {
             return;
         };
         // 先清空 `Picker::symbols`，使关闭面板时 `drop_symbols` 不恢复打开前的滚动位置。
-        let side = self
-            .overlays
-            .picker
-            .symbols
-            .take()
-            .and_then(|list| list.side);
+        self.overlays.picker.symbols.take();
         self.close_picker();
         let len = symbol.name.chars().count();
-        match side {
-            Some(side) => self.diff_select(side, (symbol.line, symbol.col), len),
-            None => self.jump_to(symbol.line, symbol.col, len),
-        }
+        self.jump_to(symbol.line, symbol.col, len);
     }
 
     /// 离开 `@` 模式（关闭面板或删除 `@`）时清理符号列表。

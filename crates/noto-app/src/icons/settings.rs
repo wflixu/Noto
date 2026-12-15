@@ -1,4 +1,4 @@
-//! 设置浮层左侧各页的图标（通用、外观、代码、Markdown、格式化、终端、模块、快捷键），以及锁、
+//! 设置浮层左侧各页的图标（通用、外观、代码、Markdown、格式化、模块、快捷键），以及锁、
 //! 预览的眼睛、齿轮。
 
 use super::*;
@@ -136,42 +136,6 @@ pub fn format(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rec
     draw(frame, Icon::Format, center, 14.0, RING_STROKE, color, clip);
 }
 
-/// 绘制「终端」图标，15×11：圆角框，内有提示符 `>_`。
-///
-/// 用于设置的分类栏。
-pub fn console(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(
-        frame,
-        Icon::Terminal,
-        center,
-        FRAME,
-        RING_STROKE,
-        color,
-        clip,
-    );
-}
-
-/// 绘制「主机」图标，13×12：上下两个圆角的机箱，各有一道短线表示指示灯。
-///
-/// 用于连接远端主机的入口和主机列表。
-pub fn server(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Server, center, FRAME, RING_STROKE, color, clip);
-}
-
-/// 绘制「语言服务器」图标，约 15×15：圆角芯片外框，中间一个圆角小方框，四边各伸出两根引脚。
-///
-/// 用于设置的分类栏与首次设置页的语言服务器项。
-pub fn language_server(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Cpu, center, FRAME, RING_STROKE, color, clip);
-}
-
-/// 绘制「模块」图标，13×13：四个圆角小方块排成两行两列，表示可以拼装的部件。
-///
-/// 用于设置的分类栏。
-pub fn modules(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Modules, center, 13.0, RING_STROKE, color, clip);
-}
-
 /// 绘制「关于」图标，约 12×12：一个圆圈，中间一个小写的「i」（上面一点、下面一竖），与
 /// [`appearance`] 的圆同大。
 ///
@@ -217,27 +181,4 @@ pub fn gear(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect)
         color,
         clip,
     );
-}
-
-/// 运行（三角形），约 9×11。
-pub fn play(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    play_scaled(frame, center, 1.0, color, clip);
-}
-
-/// 同 [`play`]，图形按比例 `k` 缩放，线宽不变；出现、消失的动画中 `k` 逐渐变化。
-pub fn play_scaled(frame: &mut Frame<'_>, center: (f32, f32), k: f32, color: Color, clip: Rect) {
-    draw(
-        frame,
-        Icon::Play,
-        center,
-        13.0 * k,
-        RING_STROKE,
-        color,
-        clip,
-    );
-}
-
-/// 停止（方形），10×10。
-pub fn stop(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Stop, center, 13.0, RING_STROKE, color, clip);
 }

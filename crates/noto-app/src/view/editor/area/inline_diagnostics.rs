@@ -4,7 +4,7 @@
 //! 诊断经 `Document::diagnostics` 读取，与下划线相同，不区分来源。浅色在当前行底色和选区之前绘制，
 //! 位于两者和文字之下。说明写在行的最后一段之后，不计入行宽，不改变断行和横向滚动的范围。
 
-use noto_lsp::Diagnostic;
+use noto_editor::Diagnostic;
 
 use super::*;
 use crate::app::hits::DiagnosticHit;
@@ -75,7 +75,7 @@ impl Screen<'_> {
     /// 在行 `row` 的最后一段之后写出 `worst` 的说明（第一个非空行），该行另有诊断时其后注明其余
     /// 的条数，并把写出的范围作为该条诊断的命中区域记入 `hits`，返回写到的右端。
     ///
-    /// 说明在内联提示和换行符之后，隔开 [`MESSAGE_GAP`] 个单元格。放不下时截短并以「…」结尾，余下
+    /// 说明在色块和换行符之后，隔开 [`MESSAGE_GAP`] 个单元格。放不下时截短并以「…」结尾，余下
     /// 不足 [`MESSAGE_MIN`] 个单元格时不写。截断、折叠或只取了一部分的行，行尾另有内容或不在屏幕
     /// 上，不写。`cells` 是最后一段绘制到的单元格数。
     pub(super) fn draw_inline_diagnostic(

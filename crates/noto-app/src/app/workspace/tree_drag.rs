@@ -191,19 +191,7 @@ impl App {
             return;
         }
 
-        if self
-            .terminal_dock_at(self.pointer.mouse.0, self.pointer.mouse.1)
-            .is_some()
-        {
-            // 拖进终端：插入路径，不移动文件。
-            if let Some(group) =
-                self.terminal_drop_group(self.pointer.mouse.0, self.pointer.mouse.1)
-            {
-                for path in &drag.paths {
-                    self.drop_path_on_terminal(group, path);
-                }
-            }
-        } else if self.pointer.modifiers.alt_key() {
+        if self.pointer.modifiers.alt_key() {
             // 按着 `⌥` 松开：复制。松开前才按下 `⌥` 时放置目标没有按复制计算过，这里重新计算。
             let (x, y) = self.pointer.mouse;
             if let Some(dir) = self.drop_target(&drag.paths, x, y, true) {
@@ -221,7 +209,7 @@ impl App {
     /// 只交出本机的文件，远程的项留在窗口内。系统只提供复制，拖回 Winc 的窗口时不放下。
     /// Linux 上不交出。
     fn drag_out(&mut self, paths: &[PathBuf]) -> bool {
-        if paths.iter().any(|path| noto_backend::is_remote(path)) || !self.start_drag_out(paths) {
+        if !self.start_drag_out(paths) {
             return false;
         }
         self.cancel_tree_drag();
@@ -422,8 +410,6 @@ impl App {
         let Some(root) = self.folder_root(&dir) else {
             return;
         };
-        let remote =
-            noto_backend::is_remote(&dir) || paths.iter().any(|path| noto_backend::is_remote(path));
         let copy = move |copying: &noto_editor::Copying| {
             let (mut copies, mut failures) = (Vec::new(), Vec::new());
             for from in &paths {
@@ -441,7 +427,7 @@ impl App {
             (copies, failures)
         };
         let done = |(copies, failures), copying| UserEvent::Copied(copies, failures, copying);
-        if let Some((copies, failures)) = self.spawn_copy(remote, false, copy, done) {
+        if let Some((copies, failures)) = self.spawn_copy(false, copy, done) {
             self.copied_into_tree(copies, failures);
         }
     }
@@ -529,10 +515,8 @@ impl App {
     ///
     /// 文档的内容和修改状态不变。某一项移动失败时提示原因，其余各项仍然移动。
     pub(in crate::app) fn move_entries(&mut self, paths: &[PathBuf], dir: &Path) {
-        // 先等待后台保存完成，否则保存会在原位置重新写出文件。远端的保存与移动按顺序执行。
-        if !noto_backend::is_remote(dir) {
-            self.wait_for_saves();
-        }
+        // 先等待后台保存完成，否则保存会在原位置重新写出文件。
+        self.wait_for_saves();
         let Some(root) = self.folder_root(dir) else {
             return;
         };
@@ -623,9 +607,8 @@ pub(super) fn drop_dir(paths: &[PathBuf], dir: PathBuf, copy: bool) -> Option<Pa
 }
 
 /// 是否 `paths` 中各项都与 `dir` 在同一台主机上。
-fn same_host(paths: &[PathBuf], dir: &Path) -> bool {
-    let host = |path: &Path| noto_backend::locate(path).map(|at| at.target);
-    paths.iter().all(|path| host(path) == host(dir))
+fn same_host(_paths: &[PathBuf], _dir: &Path) -> bool {
+    true
 }
 
 #[cfg(test)]

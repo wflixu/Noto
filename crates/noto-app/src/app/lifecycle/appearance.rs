@@ -40,8 +40,7 @@ impl App {
 
     /// 按配置应用新的字号（逻辑像素）。
     ///
-    /// 行高、可见行数和行号栏宽度随之变化；滚动位置限制回有效范围，并滚动到光标可见。终端的
-    /// 行列数在下一次排版后随之变化。
+    /// 行高、可见行数和行号栏宽度随之变化；滚动位置限制回有效范围，并滚动到光标可见。
     pub(in crate::app) fn apply_font_sizes(&mut self) {
         self.fonts = ViewFonts::of(&self.config);
         self.measure_fonts();
@@ -112,7 +111,7 @@ impl App {
         Arc::clone(&self.themes.list(dark)[self.theme_slot(dark)].palette)
     }
 
-    /// 切到 `theme` 对应的主题，终端跟着换配色。
+    /// 切到 `theme` 对应的主题。
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
         let palette = self.theme_palette(theme == Theme::Dark);
         self.set_theme_palette(palette);
@@ -130,7 +129,6 @@ impl App {
             };
             window.set_theme(Some(theme));
         }
-        self.terminal_theme_changed();
 
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_background(self.palette.frame_bg);
@@ -199,20 +197,13 @@ impl App {
     }
 }
 
-/// 返回配置中的编辑区字体、界面字体和终端字体的列表；未配置时为空。
+/// 返回配置中的编辑区字体和界面字体的列表；未配置时为空。
 ///
 /// 未配置时渲染层使用内置的系统字体路径表。按名字查询 CoreText 一次约 4–7 ms，
-/// 路径表只需几次 `stat`，因此未配置时不调用 CoreText。终端字体与编辑区字体相同时同样为
-/// 空，不重复加载。
-pub(in crate::app) fn font_specs(config: &Config) -> [Vec<FontSpec>; 3] {
-    let terminal = configured_fonts(&config.terminal_font);
+/// 路径表只需几次 `stat`，因此未配置时不调用 CoreText。
+pub(in crate::app) fn font_specs(config: &Config) -> [Vec<FontSpec>; 2] {
     let editor = configured_fonts(&config.editor_font);
-    let terminal = if terminal == editor {
-        Vec::new()
-    } else {
-        terminal
-    };
-    [editor, configured_fonts(&config.ui_font), terminal]
+    [editor, configured_fonts(&config.ui_font)]
 }
 
 /// 返回界面文字的字重（`ui.fontWeight`），未配置时为 400。
@@ -225,15 +216,7 @@ pub(in crate::app) fn editor_font_weight(config: &Config) -> u16 {
     config.editor_font_weight.unwrap_or(Config::FONT_WEIGHT)
 }
 
-/// 返回终端文字的字重（`terminal.fontWeight`）；未设置时同编辑区字重，因为终端默认使用
-/// 编辑区的字体。
-pub(in crate::app) fn terminal_font_weight(config: &Config) -> u16 {
-    config
-        .terminal_font_weight
-        .unwrap_or_else(|| editor_font_weight(config))
-}
-
-/// 返回界面与编辑区文字的字重；终端的字重在终端的字体组中（见 [`font_set`]）。
+/// 返回界面与编辑区文字的字重。
 pub(in crate::app) fn font_weights(config: &Config) -> cpui_render::FontWeights {
     let mut weights = cpui_render::FontWeights::default();
     weights.ui = FontWeight(ui_font_weight(config));
@@ -241,10 +224,10 @@ pub(in crate::app) fn font_weights(config: &Config) -> cpui_render::FontWeights 
     weights
 }
 
-/// 返回渲染层要加载的全部字体：界面与编辑区的字体和字重、汉字字形的语言，以及终端与
-/// Markdown 正文的字体组（[`TERMINAL_FONT`]、[`PROSE_FONT`]）。
+/// 返回渲染层要加载的全部字体：界面与编辑区的字体和字重、汉字字形的语言，以及 Markdown 正文
+/// 的字体组（[`PROSE_FONT`]）。
 pub(crate) fn font_set(config: &Config) -> FontSet {
-    let [mut mono, ui, terminal] = font_specs(config);
+    let [mut mono, ui] = font_specs(config);
     // `NOTO_FONT` 指定的字体文件排在编辑区字体的最前面，便于临时试用其他字体。
     if let Some(path) = std::env::var_os("NOTO_FONT") {
         mono.insert(0, FontSpec::Path(path.into()));
@@ -259,13 +242,10 @@ pub(crate) fn font_set(config: &Config) -> FontSet {
         .then(crate::cjk_language)
         .flatten()
         .map(str::to_owned);
-    // 终端未单独配置字体时字体组为空，使用编辑区的字体。
-    let terminal = FontStack::monospaced(terminal).weight(FontWeight(terminal_font_weight(config)));
-    let terminal = fonts.add(terminal);
     let prose = fonts.add(FontStack::proportional(configured_fonts(
         &config.markdown_font,
     )));
-    debug_assert_eq!((terminal, prose), (TERMINAL_FONT, PROSE_FONT));
+    debug_assert_eq!(prose, PROSE_FONT);
     fonts
 }
 

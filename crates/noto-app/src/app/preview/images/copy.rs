@@ -98,7 +98,6 @@ impl App {
             return self.notify(NoticeKind::Error, t!("editor-paste-clipboard-unavailable"));
         }
         // 剪贴板中已是图片：之前复制或剪切的文件不再粘贴到文件树。
-        *self.link.shared.remote_copy.borrow_mut() = None;
         self.link.shared.cut_files.borrow_mut().clear();
         self.flash(t!("editor-copied-image"));
     }

@@ -1,7 +1,7 @@
 //! 处理从系统文件管理器等来源，以及从另一个窗口的文件树拖入窗口的文件和目录。
 //!
-//! 拖动经过窗口时标出落点：文件树上复制进落点所在的目录，终端上输入转义后的路径，其他位置打开。
-//! 另一个窗口的文件树拖来的项只放进文件树或终端，规则同窗口内拖动（见 `tree_drag.rs`）。
+//! 拖动经过窗口时标出落点：文件树上复制进落点所在的目录，其他位置打开。
+//! 另一个窗口的文件树拖来的项只放进文件树，规则同窗口内拖动（见 `tree_drag.rs`）。
 //!
 //! 系统只在拖入窗口、拖出窗口和松手时各通知一次（`HoveredFile`、`HoveredFileCancelled`、
 //! `DroppedFile`），拖动移动过程中既没有通知也没有鼠标移动事件。经过窗口期间按 [`POLL`] 的间隔
@@ -22,8 +22,6 @@ const POLL: Duration = Duration::from_micros(16_667);
 pub enum DropZone {
     /// 文件树中的目录：文件复制进去。
     Tree(PathBuf),
-    /// 终端：将转义后的路径输入到指定序号的终端栏。
-    Terminal(usize),
     /// 其他位置：文件在编辑区打开，目录切换为工作区。落在编辑区里时记着落点所在的窗格，
     /// 以及贴近的那条边（文件在那一侧拆出的新窗格里打开）。
     Open(Option<PaneDrop>),
@@ -43,9 +41,6 @@ impl App {
     ///
     /// 文件树显示搜索面板或侧栏收起时，落在侧栏位置上也算打开。
     pub(in crate::app) fn drop_zone(&self, x: f32, y: f32) -> DropZone {
-        if let Some(group) = self.terminal_drop_group(x, y) {
-            return DropZone::Terminal(group);
-        }
         let on_tree =
             self.panels.sidebar.view == SidebarView::Files && self.layout.sidebar.right() > 0.0;
         match on_tree.then(|| self.tree_dir_at(x, y)).flatten() {
@@ -91,32 +86,24 @@ impl App {
 
     /// 在本窗口上松开了另一个窗口的文件树中拖动的 `paths`（`copy` 为是否按着 `⌥`）。
     ///
-    /// 落在文件树中的目录上时按 [`App::drop_entries`] 移动或复制进去，落在终端上时插入各项的
-    /// 路径，落在其他位置或放下没有效果时不处理。
+    /// 落在文件树中的目录上时按 [`App::drop_entries`] 移动或复制进去，落在其他位置或放下没有
+    /// 效果时不处理。
     pub(crate) fn drop_dragged_in(&mut self, paths: Vec<PathBuf>, copy: bool) {
         self.panels.dragged_in = None;
         self.end_file_hover();
         let (x, y) = self.drop_point();
         match self.dragged_in_zone(&paths, copy, x, y) {
             Some(DropZone::Tree(dir)) => self.drop_entries(paths, dir, copy),
-            Some(DropZone::Terminal(group)) => {
-                // 光标的移动事件都发给了发起拖动的窗口，本窗口记着的位置是旧的。
-                self.pointer.mouse = (x, y);
-                for path in &paths {
-                    self.drop_path_on_terminal(group, path);
-                }
-            }
             Some(DropZone::Open(_)) | None => {}
         }
         self.request_redraw();
     }
 
     /// 返回另一个窗口的文件树中拖动的 `paths` 在 (`x`, `y`) 处松开时的落点：可以放进的目录
-    /// （见 `tree_drag::drop_dir`）或终端；其他位置、放下没有效果时返回 `None`。
+    /// 见 `tree_drag::drop_dir`；其他位置、放下没有效果时返回 `None`。
     fn dragged_in_zone(&self, paths: &[PathBuf], copy: bool, x: f32, y: f32) -> Option<DropZone> {
         match self.drop_zone(x, y) {
             DropZone::Tree(dir) => super::tree_drag::drop_dir(paths, dir, copy).map(DropZone::Tree),
-            zone @ DropZone::Terminal(_) => Some(zone),
             DropZone::Open(_) => None,
         }
     }
@@ -180,10 +167,6 @@ impl App {
     pub(in crate::app) fn drop_file_at(&mut self, path: &Path, x: f32, y: f32) {
         let into = match self.drop_zone(x, y) {
             DropZone::Tree(dir) => Some(dir),
-            DropZone::Terminal(group) => {
-                self.drop_path_on_terminal(group, path);
-                return;
-            }
             DropZone::Open(Some(PaneDrop {
                 pane,
                 edge: Some(edge),

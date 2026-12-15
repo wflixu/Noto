@@ -1,9 +1,8 @@
 //! 取回网络上的文件：运行系统的 `curl`，未安装时运行 `wget`，本程序不链接网络库。
 //!
-//! 应用内更新、更新日志和 Markdown 网络图片都经过这里，跟随系统的代理设置。
+//! Markdown 网络图片和远端服务进程的下载都经过这里，跟随系统的代理设置。
 
-use std::io;
-use std::process::{Command, Output, Stdio};
+use std::process::Command;
 
 use noto_i18n::t;
 
@@ -38,13 +37,6 @@ pub(crate) fn curl() -> Command {
     }
     noto_editor::proxy::apply(&mut curl);
     curl
-}
-
-/// 运行 `wget` 的命令：跟随系统的代理。
-pub(crate) fn wget() -> Command {
-    let mut wget = command("wget");
-    noto_editor::proxy::apply(&mut wget);
-    wget
 }
 
 /// 本机的 `curl` 是否认得 `--ssl-revoke-best-effort`（7.70 起才有），只试一次。
@@ -100,17 +92,6 @@ impl Failure {
         }
     }
 
-    /// 按 `wget` 的退出码 `code` 归类。
-    fn from_wget(code: Option<i32>, stderr: &str) -> Failure {
-        match code {
-            _ if stderr.contains("407") => Failure::ProxyAuth,
-            Some(4) => Failure::Network,
-            Some(5) => Failure::Certificate,
-            Some(8) => Failure::Server,
-            _ => Failure::other(stderr, code),
-        }
-    }
-
     /// 没有归类的失败：错误输出的第一行，没有输出时为退出码。
     fn other(stderr: &str, code: Option<i32>) -> Failure {
         let line = stderr.lines().map(str::trim).find(|line| !line.is_empty());
@@ -150,60 +131,6 @@ pub(crate) fn redact(text: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// 取回 `url` 的内容，最长等待 `timeout` 秒：优先使用 `curl`，未安装时使用 `wget`。
-///
-/// `limit` 是内容长度的上限（字节）：服务器声明的长度超过它时 `curl` 不下载，取回的内容超过它
-/// 时丢弃。
-///
-/// # Errors
-///
-/// 请求失败或超过上限时返回失败的原因。
-pub(crate) fn fetch(url: &str, timeout: u64, limit: Option<u64>) -> Result<Vec<u8>, Failure> {
-    let timeout = timeout.to_string();
-    let within = limit.map(|limit| limit.to_string());
-    let bound = within
-        .iter()
-        .flat_map(|limit| ["--max-filesize", limit.as_str()]);
-    let mut curl = curl();
-    let proxied = noto_editor::proxy::configured(&curl);
-    let output = curl
-        .args(["--fail", "--silent", "--show-error", "--location"])
-        .args(["--max-time", &timeout])
-        .args(bound)
-        .arg(url)
-        .stdin(Stdio::null())
-        .output();
-    let (output, wget) = match output {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let output = wget()
-                .args(["--quiet", "--timeout", &timeout, "--output-document", "-"])
-                .arg(url)
-                .stdin(Stdio::null())
-                .output();
-            (output, true)
-        }
-        output => (output, false),
-    };
-    let output = output.map_err(|e| Failure::Other(e.to_string()))?;
-    if !output.status.success() {
-        return Err(failure(&output, wget, proxied));
-    }
-    let fits = limit.is_none_or(|limit| output.stdout.len() as u64 <= limit);
-    fits.then_some(output.stdout).ok_or(Failure::Invalid)
-}
-
-/// 下载命令（`wget` 为真时是 `wget`，否则是 `curl`）失败的原因；`proxied` 见
-/// [`Failure::from_curl`]。
-pub(crate) fn failure(output: &Output, wget: bool, proxied: bool) -> Failure {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let code = output.status.code();
-    if wget {
-        Failure::from_wget(code, &stderr)
-    } else {
-        Failure::from_curl(code, &stderr, proxied)
-    }
 }
 
 #[cfg(test)]

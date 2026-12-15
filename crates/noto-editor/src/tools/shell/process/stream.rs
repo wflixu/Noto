@@ -2,10 +2,6 @@
 //!
 //! 没有读者时，程序写满管道缓冲区（64 KB 左右）就阻塞在写操作上，不继续计算；需要下一段时
 //! 继续读取，不必像 `--skip` 那样从头重新执行；释放（`Drop`）时连同它启动的子进程一起终止并回收。
-//!
-//! 工作目录在远端主机上的程序在那台主机上运行（见 `noto_backend::remote::spawn`）：输出经连接
-//! 随到随读，释放时通知远端结束它。远端不等读取就持续发送，尚未读取的部分留在本机的内存中，
-//! 上限同样是 [`MAX_OUTPUT`]。
 
 use std::io::{self, BufRead, BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -15,7 +11,7 @@ use std::time::Duration;
 
 use noto_i18n::t;
 
-use super::{Cancel, MAX_OUTPUT, RunError, kill_group, remote_exec};
+use super::{Cancel, MAX_OUTPUT, RunError, kill_group};
 
 /// [`Stream::read_records`] 失败的原因。
 #[derive(Debug)]
@@ -47,8 +43,6 @@ enum Source {
         /// 登记了进程号的取消句柄：取消时终止程序，读取的一端随即读到文件结尾。
         cancel: Cancel,
     },
-    /// 远端主机上的命令。
-    Remote(BufReader<noto_backend::remote::Running>),
 }
 
 /// 从 `reader` 读取以 `separator` 结尾的记录追加到 `out`，直到读够 `count` 条或输出结束
@@ -80,7 +74,7 @@ fn read_some(
 impl Stream {
     /// 启动 `command`：标准输入接空设备，标准输出、标准错误接管道；进程自成一个进程组
     /// （与 [`super::run`] 相同）。启动前去掉 `WSLENV` 中命令上没有设置的变量（见
-    /// `wsl::drop_unset`）。工作目录在远端主机上时在那台主机上启动。
+    /// `wsl::drop_unset`）。
     ///
     /// # Errors
     ///
@@ -89,8 +83,7 @@ impl Stream {
         Self::spawn_cancellable(command, &Cancel::default())
     }
 
-    /// 同 [`Stream::spawn`]，`cancel` 取消时终止本机的程序（可以在另一个线程上取消正在进行的
-    /// 读取）。远端主机上的命令不随之终止，读取继续进行，释放时结束。
+    /// 同 [`Stream::spawn`]，`cancel` 取消时终止程序（可以在另一个线程上取消正在进行的读取）。
     ///
     /// # Errors
     ///
@@ -101,16 +94,6 @@ impl Stream {
     ) -> Result<Self, RunError> {
         if cancel.is_cancelled() {
             return Err(RunError::Cancelled);
-        }
-        if let Some(dir) = command.get_current_dir()
-            && noto_backend::is_remote(dir)
-        {
-            let exec = remote_exec(command, Vec::new()).limit(MAX_OUTPUT);
-            let running = noto_backend::remote::spawn(dir, &exec).map_err(RunError::Spawn)?;
-            return Ok(Self {
-                source: Source::Remote(BufReader::new(running)),
-                eof: false,
-            });
         }
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(command, 0);
@@ -171,25 +154,6 @@ impl Stream {
                 stderr,
                 cancel,
             } => (child, stdout, stderr, cancel),
-            Source::Remote(running) => {
-                // 远端的命令没有本机的进程可以终止：到时读取返回超时，释放时通知远端结束它。
-                let deadline = std::time::Instant::now() + timeout;
-                running.get_mut().read_until(Some(deadline));
-                let failed = read_some(running, separator, count, &mut out, &mut self.eof);
-                return match failed {
-                    Some(e) if e.kind() == io::ErrorKind::TimedOut => {
-                        Err(StreamError::Run(RunError::Timeout))
-                    }
-                    Some(e) if e.kind() == io::ErrorKind::FileTooLarge => {
-                        Err(StreamError::Run(RunError::TooLarge))
-                    }
-                    Some(e) => Err(StreamError::Run(RunError::Spawn(e))),
-                    None if self.eof && running.get_ref().code() != Some(Some(0)) => {
-                        Err(StreamError::Exited(running.get_ref().stderr().to_vec()))
-                    }
-                    None => Ok((out, self.eof)),
-                };
-            }
         };
         let pid = child.id();
         // 定时线程：到时间还没读够就终止程序，读管道的一端随即读到文件结尾。读完时释放 `done`，
@@ -232,10 +196,7 @@ impl Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        // 远端的命令由 `Running` 在释放时通知远端结束。
-        let Source::Local { child, cancel, .. } = &mut self.source else {
-            return;
-        };
+        let Source::Local { child, cancel, .. } = &mut self.source;
         cancel.finished();
         // 已经退出、回收过的不再终止：进程号可能已经给了别的程序。
         if child.try_wait().is_ok_and(|s| s.is_none()) {

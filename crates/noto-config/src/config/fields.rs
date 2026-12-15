@@ -115,17 +115,11 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("tree", TREE),
     ("markdown", MARKDOWN),
     ("latex", LATEX),
-    ("update", UPDATE),
-    ("terminal", TERMINAL),
     ("vim", VIM),
-    ("git", GIT),
-    ("ai", AI),
     ("network", NETWORK),
-    ("remote", REMOTE),
     ("keyboard", KEYBOARD),
     ("format", FORMAT),
     ("files", FILES),
-    ("lsp", LSP),
 ];
 
 /// 顶层的单值设置，写在各节之后。
@@ -348,9 +342,6 @@ const LATEX: &[Field] = &[
     bool_field!("focusMode", latex_focus),
 ];
 
-/// `update` 一节。
-const UPDATE: &[Field] = &[bool_field!("autoCheck", update_auto_check)];
-
 /// `vim` 一节。
 const VIM: &[Field] = &[
     bool_field!("enabled", vim_enabled),
@@ -541,281 +532,17 @@ const VIM: &[Field] = &[
     },
 ];
 
-/// `terminal` 一节。
-const TERMINAL: &[Field] = &[
-    Field {
-        key: "external",
-        // 只有空白视为没写，使用系统默认的终端程序，不报告。
-        read: |config, value, name, problems| match value.as_str() {
-            Some(app) => {
-                let app = app.trim();
-                config.external_terminal = (!app.is_empty()).then(|| app.to_owned());
-            }
-            None => problems.push(t!("config-not-string", name = name)),
-        },
-        write: |config| config.external_terminal.clone().map(Json::String),
-    },
-    bool_field!("enabled", terminal_enabled),
-    string_field!("font", terminal_font),
-    Field {
-        key: "size",
-        read: |config, value, name, problems| {
-            let label = t!("config-label-font-size");
-            config.terminal_size =
-                read_number(value, name, Config::EDITOR_SIZE_RANGE, label, problems)
-        },
-        write: |config| config.terminal_size.map(number),
-    },
-    weight_field!(terminal_font_weight),
-    cursor_style_field!(terminal_cursor_style),
-    bool_field!("cursorBlinking", terminal_cursor_blinking),
-    string_field!("shell", terminal_shell),
-    string_field!("startFolder", terminal_start_folder),
-    bool_field!("shellIntegration", terminal_shell_integration),
-    bool_field!("markErrors", terminal_mark_errors),
-    bool_field!("confirmClose", terminal_confirm_close),
-    bool_field!("restoreOutput", terminal_restore_output),
-    bool_field!("prompt", terminal_prompt),
-    bool_field!("gitEditor", terminal_git_editor),
-    bool_field!("copyOnSelect", terminal_copy_on_select),
-    Field {
-        key: "rightClick",
-        read: |config, value, name, problems| {
-            config.terminal_right_click = match value.as_str() {
-                Some("menu") => Some(TerminalRightClick::Menu),
-                Some("copyOrPaste") => Some(TerminalRightClick::CopyOrPaste),
-                _ => {
-                    problems.push(t!("config-right-click-invalid", name = name));
-                    None
-                }
-            }
-        },
-        write: |config| {
-            let value = match config.terminal_right_click? {
-                TerminalRightClick::Menu => "menu",
-                TerminalRightClick::CopyOrPaste => "copyOrPaste",
-            };
-            Some(Json::String(value.to_owned()))
-        },
-    },
-    bool_field!("boldIsBright", terminal_bold_is_bright),
-    bool_field!("verticalTabs", terminal_vertical_tabs),
-    bool_field!("applicationPriority", terminal_application_priority),
-    Field {
-        // `position` 在配置里是字符串，读入后只保留是否在右边。
-        key: "position",
-        read: |config, value, name, problems| match value.as_str() {
-            Some("bottom") => config.terminal_right = Some(false),
-            Some("right") => config.terminal_right = Some(true),
-            _ => problems.push(t!("config-terminal-position-invalid", name = name)),
-        },
-        write: |config| {
-            let right = config.terminal_right?;
-            Some(Json::String(if right { "right" } else { "bottom" }.into()))
-        },
-    },
-    Field {
-        key: "scrollback",
-        read: |config, value, name, problems| {
-            let label = t!("config-label-lines");
-            config.terminal_scrollback =
-                read_number(value, name, Config::SCROLLBACK_RANGE, label, problems)
-                    .map(|n| n.round() as u32);
-        },
-        write: |config| config.terminal_scrollback.map(|n| number(n as f32)),
-    },
-    Field {
-        key: "minimumContrast",
-        read: |config, value, name, problems| {
-            let label = t!("config-label-contrast");
-            config.terminal_minimum_contrast =
-                read_number(value, name, Config::CONTRAST_RANGE, label, problems);
-        },
-        write: |config| config.terminal_minimum_contrast.map(number),
-    },
-    Field {
-        key: "optionAsMeta",
-        read: |config, value, name, problems| {
-            config.option_as_meta = match value.as_str() {
-                Some("left") => Some(OptionAsMeta::Left),
-                Some("right") => Some(OptionAsMeta::Right),
-                Some("both") => Some(OptionAsMeta::Both),
-                Some("none") => Some(OptionAsMeta::None),
-                _ => {
-                    problems.push(t!("config-option-as-meta-invalid", name = name));
-                    None
-                }
-            }
-        },
-        write: |config| {
-            config
-                .option_as_meta
-                .map(|o| Json::String(o.name().to_owned()))
-        },
-    },
-];
-
-/// `git` 一节。
-const GIT: &[Field] = &[
-    bool_field!("enabled", git_enabled),
-    bool_field!("confirmPush", git_confirm_push),
-    bool_field!("rememberCredentials", git_remember_credentials),
-    bool_field!("trustAllRepositories", git_trust_all_repositories),
-    bool_field!("inlineBlame", git_inline_blame),
-    bool_field!("commitHistory", git_commit_history),
-    bool_field!("lineCounts", git_line_counts),
-    bool_field!("autoFetch", git_auto_fetch),
-    Field {
-        key: "forges",
-        read: |config, value, name, problems| {
-            read_forges(value, name, &mut config.git_forges, problems)
-        },
-        write: |config| {
-            let forges = &config.git_forges;
-            (!forges.is_empty()).then(|| {
-                Json::Object(
-                    (forges.iter())
-                        .map(|(host, forge)| (host.clone(), Json::String(forge.clone())))
-                        .collect(),
-                )
-            })
-        },
-    },
-    bool_field!("stagingArea", git_staging_area),
-    bool_field!("confirmCommitAll", git_confirm_commit_all),
-    bool_field!("combinedDiff", git_combined_diff),
-    bool_field!("generateCommitMessage", git_generate_commit_message),
-    Field {
-        key: "repositoryScanDepth",
-        read: |config, value, name, problems| {
-            let label = t!("config-label-repository-scan-depth");
-            let range = Config::REPOSITORY_SCAN_DEPTH_RANGE;
-            config.repository_scan_depth = read_number(value, name, range, label, problems)
-                .filter(|v| {
-                    let whole = v.fract() == 0.0;
-                    if !whole {
-                        let value = v.to_string();
-                        problems.push(t!("config-not-integer", name = name, value = value));
-                    }
-                    whole
-                })
-                .map(|v| v as usize)
-        },
-        write: |config| {
-            config
-                .repository_scan_depth
-                .map(|depth| Json::Number(depth as f64))
-        },
-    },
-    string_field!("path", git_path),
-    string_field!("worktreeRoot", git_worktree_root),
-    Field {
-        key: "openWorktree",
-        read: |config, value, name, problems| {
-            config.git_open_worktree = match value.as_str() {
-                Some("ask") => Some(WorktreeOpen::Ask),
-                Some("newWindow") => Some(WorktreeOpen::NewWindow),
-                Some("currentWindow") => Some(WorktreeOpen::CurrentWindow),
-                _ => {
-                    problems.push(t!("config-open-worktree-invalid", name = name));
-                    None
-                }
-            };
-        },
-        write: |config| {
-            let value = match config.git_open_worktree? {
-                WorktreeOpen::Ask => "ask",
-                WorktreeOpen::NewWindow => "newWindow",
-                WorktreeOpen::CurrentWindow => "currentWindow",
-            };
-            Some(Json::String(value.into()))
-        },
-    },
-    Field {
-        key: "pull",
-        read: |config, value, name, problems| {
-            config.git_pull = match value.as_str() {
-                Some("config") => Some(PullMode::Config),
-                Some("merge") => Some(PullMode::Merge),
-                Some("rebase") => Some(PullMode::Rebase),
-                _ => {
-                    problems.push(t!("config-pull-invalid", name = name));
-                    None
-                }
-            };
-        },
-        write: |config| {
-            let value = match config.git_pull? {
-                PullMode::Config => "config",
-                PullMode::Merge => "merge",
-                PullMode::Rebase => "rebase",
-            };
-            Some(Json::String(value.into()))
-        },
-    },
-    Field {
-        key: "logPlacement",
-        read: |config, value, name, problems| {
-            config.git_log_placement = match value.as_str() {
-                Some("panel") => Some(LogPlacement::Panel),
-                Some("editor") => Some(LogPlacement::Editor),
-                _ => {
-                    problems.push(t!("config-log-placement-invalid", name = name));
-                    None
-                }
-            };
-        },
-        write: |config| {
-            let value = match config.git_log_placement? {
-                LogPlacement::Panel => "panel",
-                LogPlacement::Editor => "editor",
-            };
-            Some(Json::String(value.into()))
-        },
-    },
-    Field {
-        key: "worktreeCopy",
-        read: |config, value, name, problems| {
-            let Some(items) = value.as_array() else {
-                problems.push(t!("config-not-array", name = name));
-                return;
-            };
-            for item in items {
-                match item.as_str() {
-                    Some(glob) if !glob.trim().is_empty() => {
-                        config.git_worktree_copy.push(glob.to_owned());
-                    }
-                    _ => problems.push(t!("config-item-not-non-empty-string", name = name)),
-                }
-            }
-        },
-        write: |config| {
-            let globs = &config.git_worktree_copy;
-            (!globs.is_empty())
-                .then(|| Json::Array(globs.iter().cloned().map(Json::String).collect()))
-        },
-    },
-];
-
-mod ai;
-use ai::AI;
 mod commands;
 mod editor;
-use commands::{commands_json, read_commands, read_server_commands, server_commands_json};
+use commands::{commands_json, read_commands};
 use editor::EDITOR;
-mod hosts;
-use hosts::{hosts_json, read_hosts};
 mod network;
 use network::NETWORK;
-mod servers;
-pub use servers::set_settings_sections;
-use servers::{read_servers, servers_json, string_map};
 
 /// 挪过位置或改名的设置：（旧的节，旧的键，新的节，新的键）。旧的位置仍然读入，写回时只写新的
 /// 位置；同一节中的旧键须按字母顺序排在新键之前，两者都写了时以新键为准。
 const MOVED: &[(&str, &str, &str, &str)] = &[
     ("editor", "newFileOnStartup", "editor", "startupView"),
-    ("git", "systemProxy", "network", "systemProxy"),
 ];
 
 /// 节 `name` 中的 `key` 挪去的位置的那一项。
@@ -838,111 +565,6 @@ pub(super) fn moved_from<'a>(
 /// 节 `name` 中的 `key` 是否已经挪走（见 [`MOVED`]）。
 pub(super) fn is_moved(name: &str, key: &str) -> bool {
     MOVED.iter().any(|m| (m.0, m.1) == (name, key))
-}
-
-/// `remote` 一节。
-const REMOTE: &[Field] = &[
-    bool_field!("enabled", remote_enabled),
-    bool_field!("rememberPasswords", remote_remember_passwords),
-    Field {
-        key: "localFolders",
-        read: |config, value, name, problems| {
-            read_local_folders(value, name, &mut config.remote_local_folders, problems)
-        },
-        write: |config| {
-            let folders = &config.remote_local_folders;
-            let pairs = (folders.iter())
-                .map(|(remote, local)| (remote.as_str(), Json::String(local.clone())));
-            (!folders.is_empty()).then(|| Json::object(pairs))
-        },
-    },
-    bool_field!("gitIdentity", remote_git_identity),
-    Field {
-        key: "hosts",
-        read: |config, value, name, problems| {
-            read_hosts(value, name, &mut config.remote_hosts, problems)
-        },
-        write: |config| hosts_json(&config.remote_hosts),
-    },
-];
-
-/// 把「域名 → 平台」的对象（`git.forges`）读入 `out`：域名转成小写，平台只能是 `github`、
-/// `gitlab`、`bitbucket`、`gitea` 或 `forgejo`，其余记入 `problems`。
-fn read_forges(
-    value: &Json,
-    name: &str,
-    out: &mut BTreeMap<String, String>,
-    problems: &mut Vec<String>,
-) {
-    let Some(pairs) = value.as_object() else {
-        problems.push(t!("config-not-object", name = name));
-        return;
-    };
-    for (host, forge) in pairs {
-        let entry = format!("{name}.{host}");
-        let forge = forge.as_str().map(str::to_ascii_lowercase);
-        match forge.as_deref() {
-            Some("github" | "gitlab" | "bitbucket" | "gitea" | "forgejo") => {
-                out.insert(host.trim().to_ascii_lowercase(), forge.unwrap_or_default());
-            }
-            _ => problems.push(t!("config-forge-invalid", name = entry)),
-        }
-    }
-}
-
-/// 把「远端目录 → 本机目录」的对象（`remote.localFolders`）读入 `out`，无法理解的地方记入
-/// `problems`，文案中用 `name` 指代这一项。
-///
-/// 键要写成 `目标:/路径`（远端目录的显示写法），按 [`remote_folder_key`] 规范；值去掉首尾
-/// 空白，空字符串视为没写。规范后相同的两个键只取第一个，其余记为问题。
-fn read_local_folders(
-    value: &Json,
-    name: &str,
-    out: &mut BTreeMap<String, String>,
-    problems: &mut Vec<String>,
-) {
-    let Some(folders) = value.as_object() else {
-        problems.push(t!("config-not-object", name = name));
-        return;
-    };
-    for (remote, local) in folders {
-        let entry = format!("{name}.{remote}");
-        let local = match local.as_str().map(str::trim) {
-            Some("") => continue,
-            Some(local) => local.to_owned(),
-            None => {
-                problems.push(t!("config-not-string", name = entry));
-                continue;
-            }
-        };
-        let Some(remote) = remote_folder_key(remote) else {
-            problems.push(t!("config-remote-folder-invalid", name = entry));
-            continue;
-        };
-        if out.contains_key(&remote) {
-            problems.push(t!("config-remote-folder-duplicate", name = entry));
-            continue;
-        }
-        out.insert(remote, local);
-    }
-}
-
-/// 把 `remote.localFolders` 的键规范为 `目标:/路径`：路径中的空段和 `.` 去掉、`..` 上移一级，
-/// 与远端位置的比较方式相同（根目录是 `/`）。不是这种写法、目标不是有效的连接目标时返回
-/// `None`。目标不含 `/`，第一个 `:/` 就是目标与路径的分界（目标可以带 `:端口`）。
-fn remote_folder_key(key: &str) -> Option<String> {
-    let key = key.trim();
-    let at = key.find(":/")?;
-    let target = noto_backend::Target::new(&key[..at])?;
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in key[at + 1..].split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => _ = segments.pop(),
-            name => segments.push(name),
-        }
-    }
-    Some(format!("{}:/{}", target.as_str(), segments.join("/")))
 }
 
 /// `keyboard` 一节：键位方案和改过的快捷键；命令名和按键写法由应用检查。
@@ -1064,27 +686,6 @@ pub(super) const FORMAT: &[Field] = &[
             read_commands(value, name, &mut config.fix_commands, problems)
         },
         write: |config| commands_json(&config.fix_commands),
-    },
-];
-
-/// 语言服务器的用户配置，命令按语言标识保存。
-const LSP: &[Field] = &[
-    bool_field!("enabled", lsp_enabled),
-    bool_field!("autoStart", lsp_auto_start),
-    bool_field!("inlayHints", lsp_inlay_hints),
-    Field {
-        key: "commands",
-        read: |config, value, name, problems| {
-            read_server_commands(value, name, &mut config.lsp_commands, problems)
-        },
-        write: |config| server_commands_json(&config.lsp_commands),
-    },
-    Field {
-        key: "servers",
-        read: |config, value, name, problems| {
-            read_servers(value, name, &mut config.lsp_servers, problems)
-        },
-        write: |config| servers_json(&config.lsp_servers),
     },
 ];
 

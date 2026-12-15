@@ -10,8 +10,6 @@ mod choices;
 mod fields;
 mod fonts;
 mod formatters;
-mod headers;
-mod host;
 mod import_theme;
 mod lists;
 pub(super) mod shortcuts;
@@ -53,10 +51,6 @@ pub struct SettingsState {
     ///
     /// 打开时覆盖整个窗口，键盘和鼠标都先交给浮层。
     pub open: bool,
-    /// 是否在用自定义的提交信息提示词；打开浮层时读取一次，绘制时不读磁盘。
-    pub(crate) custom_commit_prompt: bool,
-    /// 本次打开了只对新终端生效的设置、且已有终端：关闭浮层时提示。
-    pub(crate) new_terminal_hint: bool,
     /// 当前选中的设置项，由键盘上下键或鼠标点击选中；右侧显示的是该设置项所在的那一页。
     pub selected: Setting,
     /// 是否用键盘移动过选中项。
@@ -86,7 +80,7 @@ pub struct SettingsState {
     /// 格式化页的语言在打开设置后、后台第一次算出工具选择时按语言表的顺序排列，此后只会增加，
     /// 不会减少，已列出的语言也不换位置；Vim 的冲突键随 Vim 模式和键位表的变化重新算。
     pub listed: Listed,
-    /// 格式化页每一行（格式化工具、修复工具）与语言服务器页每种语言一行上显示的内容。
+    /// 格式化页每一行（格式化工具、修复工具）上显示的内容。
     pub tool_rows: Vec<(Setting, FormatRow)>,
     /// 格式化页各行所用的工具选择，在后台计算。
     pub tool_plans: formatters::ToolPlans,
@@ -144,7 +138,7 @@ pub struct DialogCache {
     pub card: cpui_render::Capture,
 }
 
-/// 格式化页中一种语言的一行（格式化工具或修复工具），或语言服务器页中一种语言的一行：右侧显示
+/// 格式化页中一种语言的一行（格式化工具或修复工具）：右侧显示
 /// 工具，名称下方显示来源和提醒。
 #[derive(Debug, Clone, PartialEq)]
 pub struct FormatRow {
@@ -167,8 +161,8 @@ pub struct FormatRow {
     pub warning: Option<String>,
     /// 没装但知道安装方法的工具，菜单中有「安装方法…」。
     pub install: Vec<String>,
-    /// 菜单最后一项：会用上工具或服务器的一行为「停用」，其余可去掉的行为「移除」。只有格式化
-    /// 工具和语言服务器的行有这一项。
+    /// 菜单最后一项：会用上工具的一行为「停用」，其余可去掉的行为「移除」。只有格式化工具的行有
+    /// 这一项。
     pub removal: Option<crate::app::input::context_menu::MenuCommand>,
 }
 
@@ -183,7 +177,7 @@ impl Listed {
 }
 
 impl SettingsState {
-    /// 返回设置项 `setting`（`FormatCommand`、`FixCommand` 或 `LspCommand`）那一行上显示的内容。
+    /// 返回设置项 `setting`（`FormatCommand` 或 `FixCommand`）那一行上显示的内容。
     pub fn tool_row(&self, setting: Setting) -> Option<&FormatRow> {
         self.tool_rows
             .iter()
@@ -223,7 +217,6 @@ impl App {
         self.finish_name_input();
 
         self.settings.open = true;
-        self.settings.custom_commit_prompt = !matches!(self.read_commit_prompt(), Ok(None));
         self.settings.motion = self
             .clock(super::animation::DIALOG_IN)
             .map(|clock| (true, clock));
@@ -239,19 +232,15 @@ impl App {
         self.settings.hover = None;
         self.settings.listed = Listed::default();
         self.refresh_vim_key_rows();
-        self.refresh_ai_header_rows();
-        self.refresh_host_rows();
         // 每次打开设置重新检查项目中的文件和工具的安装情况，新增的配置、新安装的工具随之列出。
         self.format.formatter.forget_tools();
         self.settings.tool_plans.restart(self.format_dir());
         self.refresh_format_rows(true);
-        self.reset_lsp_settings();
         self.settings.integration = crate::shell_integration::read();
         self.refresh_changed_settings();
         // 列出字体要读取字体文件，先在后台读好，打开字体菜单时不必等待；「默认 Shell」菜单中的
         // shell 同样在后台检测。
         std::thread::spawn(cpui_render::installed_fonts);
-        self.detect_terminal_shells();
         // 能否找到工具取决于用户 shell 中的 `PATH`，因此在后台获取该环境，取到之后再补上提醒。
         if let Some(proxy) = self.link.proxy.clone() {
             self.format.formatter.prepare(move || {
@@ -277,10 +266,6 @@ impl App {
             self.pointer.drag = Drag::None;
         }
         self.settings.open = false;
-        if std::mem::take(&mut self.settings.new_terminal_hint) {
-            let message = t!("terminal-git-editor-new-only");
-            self.notify_with(NoticeKind::Info, message, NoticeAction::NewTerminal);
-        }
         self.settings.theme_preview = None;
         self.settings.replace_theme = None;
         self.settings.theme_sources.clear();
@@ -350,8 +335,6 @@ impl App {
                 let area = self.settings_value_area(&layout, setting)?;
                 area.contains(x, y).then_some(part)
             }
-            // 不支持应用内更新时不显示「检查更新」按钮。
-            SettingsPart::Action(Setting::Updates) if !self.updates_supported() => None,
             part => Some(part),
         }
     }
@@ -408,14 +391,6 @@ impl App {
             page: self.settings.selected.page(),
             query: self.settings.search.text(),
             listed: &self.settings.listed,
-            terminal: self
-                .motion
-                .module_fx
-                .terminal
-                .share(self.terminal_enabled()),
-            git: self.motion.module_fx.git.share(self.git_enabled()),
-            remote: self.motion.module_fx.remote.share(self.remote_enabled()),
-            lsp: self.motion.module_fx.lsp.share(self.lsp_enabled()),
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             nav_scroll: self.settings.nav_scroll,
             scroll: self.settings.scroll,
@@ -435,23 +410,13 @@ impl App {
         !self.settings.search.text().trim().is_empty()
     }
 
-    /// 各可选模块是否开启，决定设置中列出哪些页。
-    pub(crate) fn settings_modules(&self) -> crate::layout::Modules {
-        crate::layout::Modules {
-            git: self.git_enabled(),
-            terminal: self.terminal_enabled(),
-            remote: self.remote_enabled(),
-            lsp: self.lsp_enabled(),
-        }
-    }
-
     /// 返回键盘上下移动经过的设置项：搜索时为搜索结果，否则为各页的全部设置项。
     fn settings_items(&self) -> Vec<Setting> {
-        let (listed, modules) = (&self.settings.listed, self.settings_modules());
+        let listed = &self.settings.listed;
         if self.settings_searching() {
-            Setting::found(self.settings.search.text(), listed, modules)
+            Setting::found(self.settings.search.text(), listed)
         } else {
-            Setting::all(listed, modules)
+            Setting::all(listed)
         }
     }
 
@@ -507,10 +472,6 @@ impl App {
     /// 正在编辑时先离开输入框（见 [`App::settings_leave_field`]）。进入快捷键页时，光标直接
     /// 位于搜索框中。
     pub(super) fn settings_show_page(&mut self, page: SettingsPage) {
-        // 未列出的页（模块关闭后正在淡出的那一项）不切换过去。
-        if !SettingsPage::listed(self.settings_modules()).any(|listed| listed == page) {
-            return;
-        }
         self.settings_leave_field();
         self.settings.before_search = None;
         // 换页即离开搜索结果；选中的结果在该页时仍选中它。
@@ -804,7 +765,6 @@ impl App {
         self.vim_swap_options();
         self.write_config();
         self.vim_swap_options();
-        crate::app::remote::hosts::install(&self.config);
         if self.settings.open {
             self.refresh_changed_settings();
         }

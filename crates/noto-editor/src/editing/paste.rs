@@ -329,7 +329,6 @@ fn copy_one(
     let name = source.file_name().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, t!("editor-paste-cannot-copy"))
     })?;
-    let name = noto_backend::carry_name(name, source, dir);
 
     if meta.is_dir() && inside(dir, source) {
         return Err(io::Error::new(
@@ -402,11 +401,6 @@ fn inside(path: &Path, dir: &Path) -> bool {
         (Ok(path), Ok(dir)) => path.starts_with(dir),
         _ => path.starts_with(dir),
     }
-}
-
-/// 把 `from` 复制为 `to`：目录逐项递归复制，符号链接复制链接本身。
-pub(crate) fn copy_entry(from: &Path, to: &Path) -> io::Result<()> {
-    copy_item(from, to, copy_symlink, &Copying::default())
 }
 
 /// 把符号链接 `from` 复制为指向同一目标的符号链接 `to`。
@@ -519,15 +513,10 @@ pub fn link_segment(name: &str) -> String {
 }
 
 /// 返回链接中写的路径：在 `root` 或 `doc_dir` 之内时相对 `doc_dir`，否则为绝对路径。
-///
-/// 远端主机上的文件（虚拟路径）的绝对路径写成那台主机上的路径，不写本机上的虚拟路径。
 fn link_path(doc_dir: Option<&Path>, root: Option<&Path>, file: &Path) -> String {
     let relative = doc_dir
         .filter(|dir| inside(file, dir) || root.is_some_and(|root| inside(file, root)))
         .and_then(|dir| relative(dir, file));
-    if relative.is_none() && noto_backend::is_remote(file) {
-        return noto_backend::native_lossy(file).into_owned();
-    }
     let mut out = String::new();
     for part in relative.as_deref().unwrap_or(file).components() {
         match part {

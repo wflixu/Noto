@@ -1,10 +1,10 @@
 //! 行内诊断（`editor.inlineDiagnostics`）：行尾的说明和整行的浅色。
 //!
-//! 诊断以运行命令的诊断装入，不启动语言服务器：行内诊断只经文档的诊断查询读取，与来源无关。
+//! 诊断以运行命令的诊断装入：行内诊断只经文档的诊断查询读取，与来源无关。
 
 use super::*;
 use crate::app::hits::DiagnosticHit;
-use noto_lsp::{Diagnostic, Position, Range, Severity};
+use noto_editor::{Diagnostic, DiagnosticRange as Range, Position, Severity};
 
 /// 测试文件的内容：前两行各有诊断，第三行没有，光标停在末尾的空行上。
 const TEXT: &str = "let x = 1;\nlet y = 2;\nlet z = 3;\n";
@@ -62,7 +62,7 @@ fn line_end(app: &App) -> f32 {
 /// 写在行尾之后的诊断命中区域：行内诊断的说明。
 fn messages(app: &App) -> Vec<DiagnosticHit> {
     let end = line_end(app);
-    (app.hits.lsp_diagnostics.iter())
+    (app.hits.diagnostics.iter())
         .filter(|hit| !hit.gutter && hit.rect.x > end)
         .copied()
         .collect()
@@ -70,7 +70,7 @@ fn messages(app: &App) -> Vec<DiagnosticHit> {
 
 /// 第 `line` 行的竖直中线，取自该行下划线的命中区域。
 fn middle(app: &App, line: usize) -> f32 {
-    let hit = (app.hits.lsp_diagnostics.iter())
+    let hit = (app.hits.diagnostics.iter())
         .find(|hit| !hit.gutter && hit.line == line.min(1))
         .unwrap();
     hit.rect.y + hit.rect.h / 2.0 + (line - line.min(1)) as f32 * app.fonts.line_height

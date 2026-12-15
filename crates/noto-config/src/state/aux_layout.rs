@@ -5,8 +5,7 @@ use std::path::PathBuf;
 
 use crate::json::Json;
 
-/// 现场里的辅助栏。终端标签记在 [`crate::TerminalSession`] 中，大纲的位置记在配置中；用法和
-/// 定义的标签不记。
+/// 现场里的辅助栏。大纲的位置记在配置中；用法和定义的标签不记。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AuxSession {
     /// 结果标签，按标签栏上的顺序：种类（不会是大纲），是否在右侧的辅助栏。
@@ -52,7 +51,7 @@ impl AuxKind {
     }
 }
 
-/// 一侧的辅助栏：开着没有、是否最大化、正在显示的辅助标签（显示终端时为 `None`）。
+/// 一侧的辅助栏：开着没有、是否最大化、正在显示的辅助标签。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AuxPanel {
     /// 面板是否展开。

@@ -110,19 +110,16 @@ pub(crate) struct Restored {
     conflicts: Vec<String>,
     /// 占用的备份目录及其锁（见 `BackupState::lock`）。
     lock: Option<(PathBuf, Option<backup::Lock>)>,
-    /// 各终端栏的份额和恢复出的编辑器标签，顺序与现场中的原始栏一致。
-    terminal_groups: Vec<(f32, Option<DocumentId>)>,
 }
 
-/// 在丢弃找不到的文件、裁掉空窗格之前，把终端标签插回现场中的混合标签位置。
+/// 按现场恢复编辑区的窗格分隔和各窗格中的标签。
 ///
-/// `opened` 只对应现场的文件和备份；`existing` 用于终端恢复时复用已经创建的标签。
+/// `opened` 只对应现场的文件和备份。
 pub(in crate::app) fn restore_session_panes(
     editor: &mut Editor,
     session: &Session,
     opened: &[Option<DocumentId>],
-    existing: &[Option<DocumentId>],
-) -> Vec<Option<DocumentId>> {
+) {
     use noto_editor::panes::{PaneId, PaneTabs};
     let single;
     let panes = match &session.panes {
@@ -141,76 +138,20 @@ pub(in crate::app) fn restore_session_panes(
         }
     };
     let tree = crate::app::workspace::panes::pane_tree(&panes.tree);
-    let leaves = tree.panes();
-    let groups = session
-        .terminal
-        .as_ref()
-        .map_or(&[][..], |t| t.groups.as_slice());
-    let mut offset = 0;
-    let markers: Vec<Option<DocumentId>> = groups
-        .iter()
-        .enumerate()
-        .map(|(at, group)| {
-            let start = offset;
-            offset += group.tabs;
-            let placement = group.editor?;
-            if placement.pane >= panes.panes.len()
-                || !leaves.contains(&PaneId(placement.pane as u32))
-            {
-                return None;
-            }
-            if let Some(id) = existing.get(at).copied().flatten()
-                && editor.document(id).is_some_and(|doc| doc.terminal)
-            {
-                return Some(id);
-            }
-            let name = session
-                .terminal
-                .as_ref()
-                .and_then(|t| t.names.get(start))
-                .filter(|name| !name.is_empty())
-                .map_or(noto_i18n::t!("terminal-tab-default-name"), String::as_str);
-            let at = editor.new_terminal(name);
-            Some(editor.documents[at].id)
-        })
-        .collect();
-    if session.panes.is_none() && markers.iter().all(Option::is_none) {
-        return markers;
-    }
     let tabs = panes
         .panes
         .iter()
         .enumerate()
         .map(|(i, pane)| {
-            // 保留缺失文件的空槽：终端的位置按过滤缺失文件之前的混合顺序记录。
-            let mut slots: Vec<Option<DocumentId>> = pane
-                .tabs
-                .iter()
-                .map(|&t| opened.get(t).copied().flatten())
-                .collect();
-            let mut placements: Vec<_> = groups
-                .iter()
-                .zip(&markers)
-                .filter_map(|(group, id)| {
-                    let placement = group.editor?;
-                    (placement.pane == i).then_some((placement, (*id)?))
-                })
-                .collect();
-            placements.sort_by_key(|(placement, _)| placement.tab);
-            for (placement, id) in &placements {
-                slots.insert(placement.tab.min(slots.len()), Some(*id));
-            }
-            let mut ids = Vec::with_capacity(slots.len());
-            for id in slots.into_iter().flatten() {
-                if !ids.contains(&id) {
+            let mut ids = Vec::new();
+            for &t in &pane.tabs {
+                if let Some(id) = opened.get(t).copied().flatten()
+                    && !ids.contains(&id)
+                {
                     ids.push(id);
                 }
             }
-            let active = placements
-                .iter()
-                .find(|(placement, _)| placement.active)
-                .map(|(_, id)| *id)
-                .or_else(|| pane.active.and_then(|t| opened.get(t).copied().flatten()));
+            let active = pane.active.and_then(|t| opened.get(t).copied().flatten());
             PaneTabs {
                 id: PaneId(i as u32),
                 tabs: ids,
@@ -222,7 +163,6 @@ pub(in crate::app) fn restore_session_panes(
     editor.focus_pane(PaneId(panes.focused as u32));
     // 恢复后只剩一个窗格（其余窗格的文件都不在了）时不展开。
     editor.panes.expanded = panes.expanded && editor.panes.is_split();
-    markers
 }
 
 /// 恢复标签之前从磁盘读好的内容，见 [`prepare_restore`]。
@@ -270,10 +210,9 @@ pub(crate) fn prepare_restore(
             (backup, read)
         })
         .collect();
-    // 远端的文件不在这里查询：仍然恢复标签，文件不存在时由读取报告。
     let files = (session.iter().flat_map(|session| &session.tabs))
         .filter_map(|tab| match tab {
-            Tab::File(path) if !noto_backend::is_remote(path) => Some(path),
+            Tab::File(path) => Some(path),
             _ => None,
         })
         .filter(|path| noto_backend::fs::is_file(path))
@@ -353,7 +292,7 @@ pub(crate) fn restore_prepared(
             })
             .and_then(|backup| put_back(editor, backup))
             .or_else(|| {
-                let found = noto_backend::is_remote(path) || files.contains(path);
+                let found = files.contains(path);
                 found.then(|| editor.open_pending(path))
             }),
             Tab::Untitled(name) => take(&mut saved, |(b, _)| {
@@ -396,18 +335,8 @@ pub(crate) fn restore_prepared(
         }
     }
 
-    let mut terminal_active = None;
     if let Some(session) = session {
-        let markers = restore_session_panes(editor, session, &opened, &[]);
-        let groups = session.terminal.iter().flat_map(|t| &t.groups);
-        terminal_active = groups.clone().zip(&markers).find_map(|(group, id)| {
-            group.editor.filter(|placement| placement.active)?;
-            (*id).filter(|id| editor.active().is_some_and(|doc| doc.id == *id))
-        });
-        restored.terminal_groups = groups
-            .zip(markers)
-            .map(|(group, id)| (group.share, id))
-            .collect();
+        restore_session_panes(editor, session, &opened);
     }
     // 恢复之前已打开、现场中没有的标签依次移到前台窗格的末尾，相对顺序不变；现场中有的留在
     // 现场中的位置。
@@ -417,10 +346,9 @@ pub(crate) fn restore_prepared(
             editor.move_document(at, tabs - 1);
         }
     }
-    // 用户刚打开的文件优先，其次是现场中的终端、当时的当前标签；当前标签须属于前台窗格。
+    // 用户刚打开的文件优先，其次是当时的当前标签；当前标签须属于前台窗格。
     let shown = |at: &usize| *at < tabs;
     editor.active = earlier_active
-        .or(terminal_active)
         .or(active)
         .and_then(|id| editor.index_of(id))
         .filter(shown)
@@ -505,32 +433,6 @@ impl App {
 
     /// 记录刚恢复的文档已有备份，不需要立即重写；对磁盘上的文件在此期间被修改过的文档，提示用户。
     pub(crate) fn adopt_restored(&mut self, restored: Restored) {
-        if !self.terminal_enabled() {
-            for (_, document) in &restored.terminal_groups {
-                if let Some(document) = document {
-                    self.detach_terminal_editor_document(*document);
-                }
-            }
-        }
-        if self.terminal_enabled()
-            && restored.terminal_groups.iter().any(|(_, id)| id.is_some())
-            && self.terminal.tab_count() == 0
-            && self.terminal.want.is_empty()
-        {
-            self.terminal.groups = restored
-                .terminal_groups
-                .into_iter()
-                .map(|(share, editor)| {
-                    let mut group = crate::app::terminal::groups::TermGroup::empty(share);
-                    group.editor = editor;
-                    group
-                })
-                .collect();
-            self.terminal.group_at = 0;
-            let panel = self.terminal.panel_groups().next().unwrap_or(0);
-            self.terminal.panel_at = panel;
-            self.sync_terminal_editor_visibility();
-        }
         if let Some(lock) = restored.lock {
             self.adopt_lock(lock);
         }
@@ -884,15 +786,11 @@ impl App {
     /// 有路径的文档记录路径（文件已不在磁盘上但仍有未保存内容的也记录）；从未保存过的新文档
     /// 只有存在备份时才记录为未命名标签。
     pub(in crate::app) fn session_tab(&self, doc: &noto_editor::Document) -> Option<Tab> {
-        if doc.terminal {
-            return None;
-        }
         let backed_up = self.backup.written.contains_key(&doc.id);
         match &doc.path {
-            // 发行版暂时无法访问、文件在远端主机上时无法判断文件是否存在，保留标签。
+            // 发行版暂时无法访问时无法判断文件是否存在，保留标签。
             Some(path)
                 if backed_up
-                    || noto_backend::is_remote(path)
                     || noto_backend::fs::is_file(path)
                     || !noto_editor::wsl::reachable(path) =>
             {

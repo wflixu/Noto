@@ -19,7 +19,7 @@ const SECTION_TITLE: f32 = 28.0;
 /// 两段之间的空隙（逻辑像素）。
 const GAP: f32 = 20.0;
 /// 「首次设置」的行数：外观、主题、语言和四个模块。
-const SETUP_ROWS: f32 = 7.0;
+const SETUP_ROWS: f32 = 3.0;
 /// 「首次设置」中一行的高度（逻辑像素）：比开始操作的行高，容纳分段控件。
 const SETUP_ROW: f32 = 38.0;
 /// 分段控件的高度（逻辑像素），与设置中「模式」的分段控件相同。
@@ -57,16 +57,9 @@ const ACTIONS: &[(StartAction, Action)] = if cfg!(target_os = "macos") {
     ]
 };
 
-/// 返回「开始」一段要显示的操作，包括已开启的可选模块所提供的入口。
-fn actions(app: &App) -> Vec<(StartAction, Action)> {
-    let mut actions = ACTIONS.to_vec();
-    if app.git_enabled() {
-        actions.push((StartAction::CloneRepository, Action::GitClone));
-    }
-    if app.remote_enabled() {
-        actions.push((StartAction::Remote, Action::RemoteConnect));
-    }
-    actions
+/// 返回「开始」一段要显示的操作。
+fn actions(_app: &App) -> Vec<(StartAction, Action)> {
+    ACTIONS.to_vec()
 }
 
 /// 返回「开始」一段中操作 `action` 所在行上的文字。
@@ -75,8 +68,6 @@ fn action_label(action: StartAction) -> &'static str {
         StartAction::Settings => t!("workspace-start-settings"),
         StartAction::NewFile => t!("workspace-start-new-file"),
         StartAction::OpenFolder => t!("workspace-start-open-folder"),
-        StartAction::CloneRepository => t!("workspace-start-clone"),
-        StartAction::Remote => t!("workspace-start-remote"),
         _ if cfg!(target_os = "macos") => t!("workspace-start-open"),
         _ => t!("workspace-start-open-file"),
     }
@@ -222,9 +213,7 @@ fn draw_start(app: &mut App, frame: &mut Frame<'_>, rise: f32) {
         let cy = icon_center_y(app, row, app.fonts.ui);
         let (name, tag) = match entry {
             Recent::Folder(folder) => {
-                if crate::app::recent_host(folder).is_some() {
-                    icons::server(frame, (row.x + 18.0, cy), p.text_muted, editor);
-                } else if app.recent_group(folder).is_some() {
+                if app.recent_group(folder).is_some() {
                     icons::folders(frame, (row.x + 11.0, cy - 6.0), p.folder, editor);
                 } else {
                     icons::folder(frame, (row.x + 11.0, cy - 6.0), false, p.folder, editor);
@@ -379,12 +368,11 @@ fn draw_setup_page(app: &mut App, frame: &mut Frame<'_>, keys: bool, rise: f32) 
 
 /// 绘制只有「首次设置」的开始页，整体下移 `rise`，并登记各控件的点击区域。
 ///
-/// 自上而下是应用名称、一句说明、七行设置（外观、主题、语言和四个模块）和右对齐的「完成」按钮。
+/// 自上而下是应用名称、一句说明、三行设置（外观、主题和语言）和右对齐的「完成」按钮。
 /// 每行左边是图标和名称，右边是一个控件，各控件的右端对齐：外观是分段控件，
-/// 主题和语言是点击后弹出菜单的值，四个模块各是一个开关。启动动画期间先是应用图标在编辑区中央逐层出
-/// 现、停留、淡出，各项随后逐个淡入；内容开始淡入之前各控件不响应点击。
+/// 主题和语言是点击后弹出菜单的值。启动动画期间先是应用图标在编辑区中央逐层出现、停留、淡出，
+/// 各项随后逐个淡入；内容开始淡入之前各控件不响应点击。
 fn draw_setup(app: &mut App, frame: &mut Frame<'_>, rise: f32) {
-    use crate::keymap::Module;
     use noto_config::ThemeChoice;
 
     let palette = std::sync::Arc::clone(&app.palette);
@@ -484,35 +472,7 @@ fn draw_setup(app: &mut App, frame: &mut Frame<'_>, rise: f32) {
         draw_dropdown(app, frame, row, label_end, language, StartAction::Language);
     });
 
-    let (row, alpha, icon) = line(app, 3);
-    frame.with_opacity(alpha, |frame| {
-        named(app, frame, row, "Git");
-        icons::git(frame, icon, 1.0, p.text_muted, clip);
-        draw_switch(app, frame, row, app.git_enabled(), Module::Git);
-    });
-
-    let (row, alpha, icon) = line(app, 4);
-    frame.with_opacity(alpha, |frame| {
-        named(app, frame, row, t!("settings-terminal-module"));
-        icons::terminal(frame, icon, p.text_muted, clip);
-        draw_switch(app, frame, row, app.terminal_enabled(), Module::Terminal);
-    });
-
-    let (row, alpha, icon) = line(app, 5);
-    frame.with_opacity(alpha, |frame| {
-        named(app, frame, row, t!("workspace-start-module-remote"));
-        icons::server(frame, icon, p.text_muted, clip);
-        draw_switch(app, frame, row, app.remote_enabled(), Module::Remote);
-    });
-
-    let (row, alpha, icon) = line(app, 6);
-    frame.with_opacity(alpha, |frame| {
-        named(app, frame, row, t!("settings-lsp-module"));
-        icons::language_server(frame, icon, p.text_muted, clip);
-        draw_switch(app, frame, row, app.lsp_enabled(), Module::Lsp);
-    });
-
-    let (alpha, rise) = staging(intro, 9);
+    let (alpha, rise) = staging(intro, 7);
     let label = t!("workspace-start-setup-next");
     let width = (frame.measure(Font::ui(app.fonts.ui), label) + 32.0).round();
     let top = y + rows + GAP + rise;
@@ -711,44 +671,6 @@ fn draw_segments(
     }
 }
 
-/// 在 `row` 的右端绘制模块 `module` 的开关并登记点击区域，样式与设置中的开关相同；刚切换时
-/// 圆钮滑到另一侧，强调色随之淡入或淡出。
-fn draw_switch(
-    app: &mut App,
-    frame: &mut Frame<'_>,
-    row: Rect,
-    on: bool,
-    module: crate::keymap::Module,
-) {
-    use crate::keymap::Module;
-    use crate::layout::Setting;
-    use crate::theme::{SETTINGS_SWITCH_H, SETTINGS_SWITCH_W};
-    let clip = app.layout.editor;
-    let track = Rect::new(
-        row.right() - 6.0 - SETTINGS_SWITCH_W,
-        (row.y + (row.h - SETTINGS_SWITCH_H) / 2.0).round(),
-        SETTINGS_SWITCH_W,
-        SETTINGS_SWITCH_H,
-    );
-    let setting = match module {
-        Module::Git => Setting::GitModule,
-        Module::Terminal => Setting::TerminalModule,
-        Module::Remote => Setting::RemoteModule,
-        Module::Lsp => Setting::LspModule,
-    };
-    // 开启程度：0 为关闭，1 为开启，切换途中从原状态过渡到新状态。
-    let end = if on { 1.0 } else { 0.0 };
-    let t = match app.settings.switch_slide {
-        Some((sliding, clock)) if sliding == setting => clock.between(1.0 - end, end),
-        _ => end,
-    };
-    crate::view::controls::switch(frame, &app.palette, track, t, clip);
-    // 点击区域比开关大一圈，便于点中。
-    app.hits
-        .start
-        .push((track.inset(-6.0, -6.0), StartAction::Module(module)));
-}
-
 /// 绘制一段的小标题，返回其下方内容起始位置的 y 坐标。
 fn section_title(app: &App, frame: &mut Frame<'_>, text: &str, x: f32, y: f32, w: f32) -> f32 {
     let rect = Rect::new(x + 10.0, y, w, SECTION_TITLE);
@@ -795,8 +717,6 @@ fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect)
         StartAction::Open | StartAction::OpenFolder => {
             icons::folder(frame, (cx - 7.5, cy - 6.0), true, color, clip);
         }
-        StartAction::CloneRepository => icons::git(frame, (cx, cy), 1.0, color, clip),
-        StartAction::Remote => icons::server(frame, (cx, cy), color, clip),
         StartAction::Recent(_)
         | StartAction::Forget(_)
         | StartAction::RecentFile(_)
@@ -806,7 +726,6 @@ fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect)
         | StartAction::Language
         | StartAction::Appearance(_)
         | StartAction::Theme
-        | StartAction::Module(_)
         | StartAction::SetupNext
         | StartAction::SetupBack
         | StartAction::SetupKeymap(_)

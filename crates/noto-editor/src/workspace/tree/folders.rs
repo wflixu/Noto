@@ -46,15 +46,12 @@ impl FolderLinks {
 
 /// 返回打开文件夹 `path` 时记录的路径，以及与之不同时的真实路径。
 ///
-/// 记录的写法见 [`crate::given_path`]；远端主机上的路径原样使用。
+/// 记录的写法见 [`crate::given_path`]。
 ///
 /// # Errors
 ///
-/// 本机的 `path` 不存在或无法读取时返回对应的 `std::io::Error`。
+/// `path` 不存在或无法读取时返回对应的 `std::io::Error`。
 pub(super) fn folder_path(path: &Path) -> io::Result<(PathBuf, Option<PathBuf>)> {
-    if noto_backend::is_remote(path) {
-        return Ok((path.to_path_buf(), None));
-    }
     let real = noto_config::files::canonicalize(path)?;
     let given = crate::given_path(path);
     Ok(match given == real {
@@ -128,34 +125,24 @@ impl Workspace {
         !self.extra.is_empty() && self.folders().any(|folder| folder == path)
     }
 
-    /// 目录 `path` 是否可以加为附加的文件夹：是可读的目录，不与已有的文件夹重叠，并与根目录在
-    /// 同一个系统上。
+    /// 目录 `path` 是否可以加为附加的文件夹：是可读的目录，且不与已有的文件夹重叠。
     pub fn can_add_folder(&self, path: &Path) -> bool {
         let Ok((path, real)) = folder_path(path) else {
             return false;
         };
-        let place = |path: &Path| noto_backend::locate(path).map(|at| at.target);
-        noto_backend::fs::is_dir(&path)
-            && !self.overlaps(real.as_deref().unwrap_or(&path))
-            && place(&path) == place(&self.root)
+        noto_backend::fs::is_dir(&path) && !self.overlaps(real.as_deref().unwrap_or(&path))
     }
 
     /// 把目录 `path` 加为附加的文件夹并展开，返回记录的路径（见 [`crate::given_path`]）。
     ///
     /// # Errors
     ///
-    /// `path` 不是可读的目录时返回对应的 `std::io::Error`；已在某个文件夹之内、包含某个文件夹，
-    /// 或与根目录不在同一个系统（本机、同一个连接）时返回 `InvalidInput`。远端目录在界面线程上
-    /// 无法读取（`WouldBlock`），先加入，内容在后台读取。
+    /// `path` 不是可读的目录时返回对应的 `std::io::Error`；已在某个文件夹之内或包含某个文件夹
+    /// 时返回 `InvalidInput`。
     pub fn add_folder(&mut self, path: &Path) -> io::Result<PathBuf> {
         let (path, real) = folder_path(path)?;
-        if let Err(e) = list_dir(&path)
-            && e.kind() != io::ErrorKind::WouldBlock
-        {
-            return Err(e);
-        }
-        let place = |path: &Path| noto_backend::locate(path).map(|at| at.target);
-        if self.overlaps(real.as_deref().unwrap_or(&path)) || place(&path) != place(&self.root) {
+        list_dir(&path)?;
+        if self.overlaps(real.as_deref().unwrap_or(&path)) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         self.expanded.insert(path.clone());

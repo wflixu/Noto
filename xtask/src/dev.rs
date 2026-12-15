@@ -38,9 +38,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "noto-editor",
             "noto-emoji",
             "noto-i18n",
-            "noto-lsp",
             "noto-preview",
-            "noto-pty",
             "noto-search",
             "noto-syntax",
             "noto-typeset",
@@ -55,8 +53,6 @@ const LAYERS: &[(&str, &[&str])] = &[
             "noto-config",
             "noto-core",
             "noto-i18n",
-            // 编辑器使用协议位置、诊断和文档同步类型。
-            "noto-lsp",
             "noto-preview",
             "noto-search",
             "noto-syntax",
@@ -77,13 +73,8 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("noto-preview", &["noto-backend", "noto-i18n"]),
     ("noto-syntax", &["noto-core"]),
     ("noto-vim", &["noto-core"]),
-    ("noto-pty", &["noto-emoji", "noto-version"]),
     ("noto-core", &["noto-emoji"]),
     ("noto-search", &["noto-backend", "noto-core"]),
-    (
-        "noto-server",
-        &["noto-backend", "noto-search", "noto-watch"],
-    ),
     // 消息中的路径与服务进程用同一种写法（`host_path`）；`noto-config` 仅测试依赖。
     ("noto-watch", &["noto-backend", "noto-config"]),
     // `xtask` 编译语言定义时与 `noto-syntax` 共用规则数据的格式。

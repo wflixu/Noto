@@ -1,6 +1,6 @@
 //! WSL：Windows 上通过 `\\wsl.localhost\<发行版>\...` 访问的目录。
 //!
-//! 这些目录中的文件由 Windows 读写，Git 和终端在对应的发行版内运行。本模块负责两种路径写法之间的
+//! 这些目录中的文件由 Windows 读写，外部程序在对应的发行版内运行。本模块负责两种路径写法之间的
 //! 换算。换算本身不依赖平台；仅在 Windows 上生效的入口在各自的文档中说明。
 
 #![allow(
@@ -18,21 +18,6 @@ use crate::shell::process::{self, Cancel};
 
 /// 访问发行版文件系统的主机名：`wsl.localhost` 是当前的写法，`wsl$` 是早期的写法，两者均可用。
 const HOSTS: [&str; 2] = ["wsl.localhost", "wsl$"];
-
-/// 通过 `WSLENV` 传给发行版内 `git` 的环境变量：`wsl.exe` 默认不向发行版传递环境变量。
-///
-/// 只有命令上设置了的才实际传递（见 [`drop_unset`]）：临时暂存区 `GIT_INDEX_FILE` 只在部分
-/// 提交时设置。
-pub(crate) const GIT_ENV: &str = "GIT_OPTIONAL_LOCKS:GIT_TERMINAL_PROMPT:GIT_EDITOR:GIT_SEQUENCE_EDITOR:GIT_INDEX_FILE:NO_COLOR:LC_ALL:\
-LANGUAGE";
-
-/// 发行版内的 `git` 经互操作运行 Windows 上的 askpass 程序时，在 [`GIT_ENV`] 之外传递的环境变量。
-///
-/// 程序路径按 `/p` 换算为发行版内的路径，带 `/u` 的变量只传入发行版。
-/// 端点 `NOTO_GIT_ASKPASS` 不带标志，由 `git` 继续传给 askpass 程序；
-/// `ssh` 设置的 `SSH_ASKPASS_PROMPT` 带 `/w`，只从发行版传回 Windows。
-pub(crate) const ASKPASS_ENV: &str = "GIT_ASKPASS/pu:SSH_ASKPASS/pu:SSH_ASKPASS_REQUIRE/u:\
-NOTO_GIT_ASKPASS:SSH_ASKPASS_PROMPT/w";
 
 /// 通过 `WSLENV` 传给发行版内格式化工具的环境变量。
 pub(crate) const FORMAT_ENV: &str = "NOTO_FILE:NO_COLOR";
@@ -60,30 +45,9 @@ const KEEP_IDENTITY: &str = concat!(
     r#"chmod "$(stat -c %a "$1")" "$2""#,
 );
 
-/// 在发行版内复制文件的脚本：`$1` 是源目录，`$2` 是目标目录，其余参数是相对于两者的路径。
-///
-/// `cp -a` 保留权限和符号链接。每复制完一项，输出该项的路径并以 NUL 结尾；
-/// 某一项复制失败时以非零状态退出。
-const COPY_ENTRIES: &str = concat!(
-    r#"from=$1 to=$2; shift 2; for p do "#,
-    r#"mkdir -p -- "$to/$(dirname -- "$p")" && cp -a -- "$from/$p" "$to/$p" || exit 1; "#,
-    r#"printf '%s\0' "$p"; done"#,
-);
-
-/// 单次复制命令中路径参数的总长度上限（字节）。
-///
-/// Windows 命令行最长 32767 个 UTF-16 码元，路径的 UTF-8 字节数不少于其码元数；取约一半，
-/// 为脚本、源目录和目标目录等其他参数留出余量。
-const COPY_ARGS_LIMIT: usize = 16 << 10;
-
-/// 发行版内复制的最长等待时间（30 分钟）。
-///
-/// 复制依赖目录等大型目录可能需要数分钟；超时只用于结束失去响应的进程。
-const COPY_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-
 /// 发行版内单次查询的最长等待时间（秒）。
 ///
-/// 发行版尚未启动时包含其启动耗时，取值与 `git` 只读查询的超时相同。
+/// 发行版尚未启动时包含其启动耗时，取值与只读查询的超时相同。
 const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 发行版中的一个位置。
@@ -139,17 +103,6 @@ pub fn locate_here(path: &Path) -> Option<Location> {
     if cfg!(windows) { locate(path) } else { None }
 }
 
-/// `a` 与 `b` 是否位于同一系统中：同一个发行版，或者都不在发行版中。
-///
-/// 一侧的 `git` 无法使用另一侧的路径，由 `git` 记录路径的目录（例如工作树）须与仓库位于同一系统。
-#[must_use]
-pub fn same_system(a: &Path, b: &Path) -> bool {
-    match (locate_here(a), locate_here(b)) {
-        (Some(a), Some(b)) => a.distro.eq_ignore_ascii_case(&b.distro),
-        (a, b) => a.is_none() && b.is_none(),
-    }
-}
-
 /// 返回 `root` 所在系统中当前用户的主目录；无法取得时返回 `None`。
 ///
 /// `root` 位于发行版中时，返回发行版内 `HOME` 在 Windows 上的访问路径；
@@ -193,32 +146,11 @@ fn remembered(
     value
 }
 
-/// 把 `git` 输出的路径 `text` 转换为本机路径。
-///
-/// `root` 位于发行版中时，绝对路径按同一发行版内的路径处理；其余路径相对于 `root`。
-#[must_use]
-pub fn resolve(root: &Path, text: &str) -> PathBuf {
-    match locate_here(root).filter(|_| text.starts_with('/')) {
-        Some(place) => place.windows_path(text),
-        None => root.join(text),
-    }
-}
-
-/// 返回传给 `git` 的路径参数：`root` 和 `path` 都位于发行版中时使用发行版内的路径。
-#[must_use]
-pub fn git_arg(root: &Path, path: &Path) -> String {
-    match locate_here(root).and(locate_here(path)) {
-        Some(place) => place.path,
-        None => path.to_string_lossy().into_owned(),
-    }
-}
-
 /// 从 `command` 的 `WSLENV` 中去掉命令上没有设置的变量，使发行版只收到有值的变量。
 ///
-/// `wsl.exe` 把列出而未设置的变量在发行版内设为空字符串，与未设置的含义不同：`GIT_INDEX_FILE`
-/// 为空时 `git` 读取空的暂存区，干净的仓库显示为跟踪的文件全部删除。各处按用途列出可能传递的
-/// 变量（[`GIT_ENV`] 等），启动程序时去掉本次没有设置的；只从发行版传回的项（`/w`）保留。命令
-/// 的环境由 `Shell::command` 整体给出（先清空再逐项设置），因此只看命令上显式设置的值。
+/// `wsl.exe` 把列出而未设置的变量在发行版内设为空字符串，与未设置的含义不同。各处按用途列出可能
+/// 传递的变量，启动程序时去掉本次没有设置的；只从发行版传回的项（`/w`）保留。命令的环境由
+/// `Shell::command` 整体给出（先清空再逐项设置），因此只看命令上显式设置的值。
 pub(crate) fn drop_unset(command: &mut Command) {
     let Some(list) = command
         .get_envs()
@@ -239,30 +171,6 @@ pub(crate) fn drop_unset(command: &mut Command) {
     let kept = kept.join(":");
     if kept != list {
         command.env("WSLENV", kept);
-    }
-}
-
-/// 返回存放 `git` 临时文件的目录。
-///
-/// `root` 位于发行版中时使用发行版的 `/tmp`：发行版内的 `git` 可以直接访问，且不依赖 Windows 磁盘的
-/// 自动挂载。其余情况使用系统的临时目录。
-#[must_use]
-pub fn temp_dir(root: &Path) -> PathBuf {
-    match locate_here(root) {
-        Some(place) => place.windows_path("/tmp"),
-        None => std::env::temp_dir(),
-    }
-}
-
-/// 把终端输出中的路径 `path` 转换为本机路径。
-///
-/// `root` 位于发行版中时，`/` 开头的路径按同一发行版内的路径处理；其余路径原样返回。
-#[must_use]
-pub fn from_terminal(root: &Path, path: PathBuf) -> PathBuf {
-    let text = path.to_string_lossy();
-    match locate_here(root).filter(|_| text.starts_with('/')) {
-        Some(place) => place.windows_path(&text),
-        None => path,
     }
 }
 
@@ -433,48 +341,6 @@ pub(crate) fn keep_identity(target: &Path, temp: &Path) -> std::io::Result<()> {
 /// # Errors
 ///
 /// 某一项复制失败时返回该项的路径和原因；此前已复制的项保留。
-pub(crate) fn copy_entries(
-    from: &Location,
-    to: &Location,
-    entries: &[String],
-    cancel: &Cancel,
-) -> Result<usize, (String, String)> {
-    let mut copied = 0;
-    let mut rest = entries;
-    while !rest.is_empty() {
-        let mut size = 0;
-        let fits = rest.iter().take_while(|entry| {
-            size += entry.len() + 1;
-            size <= COPY_ARGS_LIMIT
-        });
-        let (chunk, next) = rest.split_at(fits.count().max(1));
-        let mut command = Command::new("wsl.exe");
-        enter(&mut command, &from.distro);
-        command
-            .args([
-                "--exec",
-                "sh",
-                "-c",
-                COPY_ENTRIES,
-                "sh",
-                &from.path,
-                &to.path,
-            ])
-            .args(chunk)
-            .stderr(Stdio::piped());
-        let failed = |done: usize, error: String| (chunk[done.min(chunk.len() - 1)].clone(), error);
-        let output = process::run(&mut command, Vec::new(), COPY_TIMEOUT, cancel)
-            .map_err(|e| failed(0, e.to_string()))?;
-        let done = output.stdout.iter().filter(|&&b| b == 0).count();
-        copied += done;
-        if !output.status.success() {
-            let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return Err(failed(done, error));
-        }
-        rest = next;
-    }
-    Ok(copied)
-}
 
 /// 本机是否已安装 WSL。只检查 `wsl.exe` 是否存在，不启动它。
 #[must_use]

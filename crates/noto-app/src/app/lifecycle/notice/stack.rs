@@ -29,7 +29,6 @@ const HOLD: Duration = Duration::from_secs(2);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeKey {
     /// 到远端主机的连接。
-    Connect,
     /// 文件树中的复制和下载。
     Copy,
     /// 可以打开的项目文件。
@@ -291,11 +290,6 @@ impl Notices {
     /// 返回栈中的全部提示（包括正在淡出的），较新的在前。
     pub(crate) fn cards(&self) -> &[Notice] {
         &self.cards
-    }
-
-    /// 是否正在显示来源为 `key` 的提示。
-    pub(in crate::app) fn shows(&self, key: NoticeKey) -> bool {
-        (self.cards.iter()).any(|card| card.key == Some(key) && card.live())
     }
 
     /// 立即移除编号为 `id`、正在显示的提示，返回它的按钮。

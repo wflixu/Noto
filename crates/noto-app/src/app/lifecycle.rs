@@ -64,23 +64,16 @@ pub(crate) struct TextMetrics {
     pub mono: Metrics,
     /// 等宽字体单个字符格的宽度（逻辑像素）。
     pub cell: f32,
-    /// 终端字体的行高、基线等尺寸（逻辑像素）。
-    pub terminal: Metrics,
-    /// 终端里一个字符格的宽度（逻辑像素）。
-    pub terminal_cell: f32,
 }
 
 impl TextMetrics {
     /// 返回字体 `fonts` 按字号 `sizes` 的度量。
     pub(in crate::app) fn of(fonts: &FontSystem, sizes: &ViewFonts) -> Self {
         let mono = fonts.metrics(Font::mono(sizes.code));
-        let terminal = fonts.metrics(Font::new(TERMINAL_FONT, sizes.terminal));
         Self {
             ui: fonts.metrics(Font::ui(sizes.ui)),
             mono,
             cell: mono.cell,
-            terminal,
-            terminal_cell: terminal.cell,
         }
     }
 }
@@ -93,8 +86,6 @@ pub(crate) struct Opening {
     pub(crate) cascade: Option<((f64, f64), f64)>,
     /// 窗口创建并显示后是否进入全屏（来源窗口处于全屏时），使用一次。
     pub(crate) fullscreen: bool,
-    /// 窗口创建后首次空闲时是否打开启动终端，使用一次，见 `App::show_startup_view`。
-    pub(crate) terminal: bool,
     /// 待使用的激活令牌（见 [`App::set_activation`]）。
     #[cfg(all(unix, not(target_os = "macos")))]
     activation: Option<winit::window::ActivationToken>,

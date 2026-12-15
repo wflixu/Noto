@@ -9,15 +9,15 @@ use crate::keymap::Action;
 fn busy_notices_stay_until_their_source_ends() {
     let dir = sample_folder("notice-busy");
     let mut app = app_with(&dir.join("short.rs"), false);
-    let key = NoticeKey::Connect;
-    app.pin_notice(key, "正在连接 devbox…", NoticeAction::CancelConnect);
+    let key = NoticeKey::Copy;
+    app.pin_notice(key, "正在复制…", NoticeAction::CancelCopy);
     app.notify(NoticeKind::Info, "已复制路径");
     paint(&mut app);
     let busy = app.hits.notices.iter().find(|hit| hit.close.is_none());
     assert!(busy.is_some_and(|hit| hit.button.is_some()));
 
     app.notice_tick(Instant::now() + Duration::from_secs(60));
-    assert_eq!(app.notices.text(), Some("正在连接 devbox…"));
+    assert_eq!(app.notices.text(), Some("正在复制…"));
     app.dismiss_notice(key);
     assert!(app.notices.is_empty());
     let _ = std::fs::remove_dir_all(&dir);

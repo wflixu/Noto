@@ -23,20 +23,7 @@ pub const MAX_SESSIONS: usize = 10;
 /// 项目徽章的颜色数量（种）。
 pub const BADGE_COLORS: usize = 10;
 
-/// 记住的提交信息的条数上限，与输入框的输入历史相同。
-pub const MAX_COMMIT_MESSAGES: usize = 50;
-
 impl State {
-    /// 把提交过的信息 `message` 记为最新的一条：相同的旧条目移到最前，超过上限时丢掉最旧的。
-    pub fn remember_commit_message(&mut self, message: &str) {
-        if message.is_empty() {
-            return;
-        }
-        self.commit_messages.retain(|m| m != message);
-        self.commit_messages.insert(0, message.to_owned());
-        self.commit_messages.truncate(MAX_COMMIT_MESSAGES);
-    }
-
     /// 语言菜单开头列出的最近使用的语言数（种）：菜单开头的一小组，不必滚动即可看到。
     pub const RECENT_LANGUAGES: usize = 5;
 
@@ -51,12 +38,6 @@ impl State {
 /// 由程序维护的运行状态：最近目录、各目录的现场和项目工具选择。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct State {
-    /// 用户启用过的语言服务器，每项是项目根目录、可执行文件和参数组成的标识。
-    ///
-    /// 语言服务器可能运行项目中的代码；只有列在这里的服务器才能不经询问自动启动。
-    pub lsp_approved: Vec<String>,
-    /// 已关闭语言服务器启用提示的项目根目录。
-    pub lsp_ignored: Vec<PathBuf>,
     /// 最近打开的目录，最新的在前，不重复。
     pub recent: Vec<PathBuf>,
     /// 最近打开的文件，最新的在前，不重复；所有窗口共用。
@@ -77,47 +58,10 @@ pub struct State {
     ///
     /// 只在退出时写入。
     pub others: Vec<PathBuf>,
-    /// 提交视图的改动列表是否按目录排成树显示。
-    ///
-    /// `false`（默认）时平铺，每个文件一行。所有窗口和仓库共用，下次启动沿用。
-    pub commit_tree: bool,
-    /// 提交视图中各组里文件的排序方式：`name` 按文件名，`status` 按更改的类型；为空（默认）时按
-    /// 路径。所有窗口和仓库共用，下次启动沿用。
-    pub commit_sort: String,
-    /// 提交视图是否在当前仓库的更改之后列出打开的目录中其他仓库的更改。
-    ///
-    /// `None`（没有选过）时由提交视图的样式决定：勾选式列出，暂存区视图只显示当前仓库。所有
-    /// 窗口共用，下次启动沿用。
-    pub commit_all_repositories: Option<bool>,
-    /// Git 日志左侧是否显示分支面板；`None`（没有选过）时显示。所有窗口共用，下次启动沿用。
-    pub log_branches: Option<bool>,
-    /// Git 日志是否显示提交详情栏，`None`（没有选过）时显示。所有窗口共用，下次启动沿用。
-    pub log_details: Option<bool>,
-    /// Git 日志详情里改动的文件是否按目录分组；`None`（没有选过）时同提交视图（`commit_tree`）。
-    /// 所有窗口共用，下次启动沿用。
-    pub log_files_tree: Option<bool>,
-    /// 从 Git 日志打开的差异左侧文件栏是否按目录分组，规则同 `log_files_tree`。
-    pub diff_files_tree: Option<bool>,
     /// 侧栏搜索的结果是否按目录排成树显示。
     ///
     /// `false`（默认）时平铺，每个文件一行。所有窗口共用，下次启动沿用。
     pub search_tree: bool,
-    /// Git 日志列表右边显示的列（`author`、`date`、`hash`）；`None`（没有选过）时显示作者和
-    /// 日期。所有窗口共用，下次启动沿用。
-    pub log_columns: Option<Vec<String>>,
-    /// 提交过的信息，最新的在前，最多 `MAX_COMMIT_MESSAGES` 条。提交信息框里按 `↑` 翻阅，
-    /// 提交按钮的菜单里列出最近的几条；所有窗口和仓库共用，下次启动沿用。
-    pub commit_messages: Vec<String>,
-    /// 提交前检查这次新增的内容里有没有 TODO、FIXME，有时先确认。所有窗口和仓库共用。
-    pub commit_check_todo: bool,
-    /// 提交前用格式化工具整理要提交的文件。所有窗口和仓库共用。
-    pub commit_reformat: bool,
-    /// 提交前用修复工具修复要提交的文件中可自动修复的问题，先于格式化。所有窗口和仓库共用。
-    pub commit_fix: bool,
-    /// 提交时附加签署行（`Signed-off-by`）的仓库，元素是仓库的根目录。
-    ///
-    /// 在提交按钮的菜单中逐个仓库打开；所有窗口共用，下次启动沿用。
-    pub sign_off_repos: Vec<PathBuf>,
     /// PDF 预览是否隐藏页面缩略图栏；默认显示。所有窗口共用，下次启动沿用。
     pub pdf_thumbnails_hidden: bool,
     /// Markdown 预览左侧的标题列表是否钉住、一直展开；默认只在鼠标停留时展开。所有窗口共用，
@@ -158,15 +102,6 @@ pub struct State {
     /// 每项为（所在的目录，原文）：项目设置（`.noto/config.json`）中的命令记在项目的 `.noto`
     /// 目录下，`latexmkrc` 记在它所在的目录下。同意只对这份原文有效，改写后重新询问。
     approved_commands: Vec<(PathBuf, String)>,
-    /// 用户信任了配置的 Git 仓库（根目录）和当时配置的指纹，最近的在前，最多
-    /// [`MAX_TOOL_CHOICES`] 项。
-    ///
-    /// 仓库的配置变了（指纹不同）要重新确认。
-    trusted_repos: Vec<(PathBuf, u64)>,
-    /// 用户为远端主机指定的密钥文件：（连接目标的文字，密钥文件的路径），按目标排序。
-    ///
-    /// 只记路径，不读取也不保存密钥的内容；路径原样交给 `ssh`。
-    remote_keys: Vec<(String, String)>,
     /// Vim 模式的大写标记：名字、文件路径、行号与列号（都从 0 起），按名字排序。
     pub vim_marks: Vec<(char, PathBuf, usize, usize)>,
     /// Vim 模式命令行的历史，从旧到新，最多 `MAX_VIM_HISTORY` 条。
@@ -184,7 +119,7 @@ const MAX_VIM_HISTORY: usize = 100;
 
 /// 最多记录的项目自带工具选择数量（个）。
 ///
-/// 上限 50 取自调参，作用于工具选择和已信任仓库两项列表。
+/// 上限 50 取自调参，作用于工具选择和已同意命令两项列表。
 const MAX_TOOL_CHOICES: usize = 50;
 
 /// 窗口没有最大化、全屏时的大小和位置，以及关闭时是否最大化。
@@ -219,14 +154,6 @@ pub struct Session {
     pub outline: Vec<(PathBuf, Vec<String>)>,
     /// 各文件中折叠的块（开头行，末尾行；行号从 0 起），包括当前未打开的文件。
     pub folds: Vec<(PathBuf, Vec<(usize, usize)>)>,
-    /// 终端面板；终端里没有标签时为 `None`。
-    pub terminal: Option<TerminalSession>,
-    /// 选中的运行配置的名字。
-    pub run: Option<String>,
-    /// 选中的运行配置所属的附加目录；在打开的目录中时为 `None`。
-    pub run_folder: Option<PathBuf>,
-    /// 用户为这组目录选择的 Python 解释器（可执行文件）；`None` 时按项目自动选择。
-    pub python: Option<PathBuf>,
     /// 附加的目录，按添加的顺序。
     pub folders: Vec<PathBuf>,
     /// 用户给这组目录起的名字；没有起名时为 `None`。
@@ -247,48 +174,8 @@ pub struct Session {
     pub window: Option<WindowFrame>,
     /// 编辑区拆分成的窗格；没有拆分时为 `None`。
     pub panes: Option<SessionPanes>,
-    /// 用户对仓库列表的改动：手动添加、从列表中移除的仓库。
-    pub repositories: SessionRepositories,
     /// 辅助栏；没有辅助标签时为 `None`。
     pub aux: Option<AuxSession>,
-}
-
-/// 现场里的终端面板：各标签的工作目录（按标签栏中的顺序）、正在看的标签、面板开着没有、大小。
-///
-/// 恢复标签、目录和最近的输出，里面的程序不恢复。
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct TerminalSession {
-    /// 各标签的工作目录；空路径表示打开的目录。
-    pub tabs: Vec<PathBuf>,
-    /// 各标签上用户起的名字，和 `tabs` 一一对应；空的是没起，比 `tabs` 短时后面的都没起。
-    pub names: Vec<String>,
-    /// 各标签从菜单选的 shell 的启动命令，和 `tabs` 一一对应；空的是默认 shell，比 `tabs` 短时
-    /// 后面的都是默认 shell。
-    pub shells: Vec<String>,
-    /// 各标签最近输出的保存文件名（见 [`terminal_outputs_dir`]），和 `tabs` 一一对应；空的是没有
-    /// 保存，比 `tabs` 短时后面的都没有。
-    pub outputs: Vec<String>,
-    /// 正在看的标签在 `tabs` 中的下标（从 0 起）。
-    pub active: usize,
-    /// 面板是否展开。
-    pub open: bool,
-    /// 面板在编辑区下面时的高度（逻辑像素），0 表示默认值。
-    pub height: f32,
-    /// 面板在编辑区右边时的宽度（逻辑像素），0 表示默认值。
-    pub width: f32,
-    /// 终端标签排在右侧时竖向列表的宽度（逻辑像素），0 表示默认值。
-    pub list_width: f32,
-    /// 面板是否最大化（铺满编辑区）。
-    pub maximized: bool,
-    /// 另一侧面板的展开状态。
-    pub other_open: bool,
-    /// 另一侧面板的最大化状态。
-    pub other_maximized: bool,
-    /// 保存时默认面板是否在编辑区右边；只在另一侧面板有终端时记录。恢复时默认位置已经换了边，
-    /// 按它对调两侧，各栏回到原来的一侧。
-    pub right: Option<bool>,
-    /// 终端各栏，按存储顺序；各栏的 shell 在 `tabs` 中依次接在一起。单个面板栏时为空。
-    pub groups: Vec<TerminalGroup>,
 }
 
 /// 现场里的一个标签：已保存的文件，或未保存文档的备份。
@@ -413,33 +300,6 @@ impl State {
             .take(MAX_TOOL_CHOICES)
             .collect();
 
-        // 指纹是 64 位，存成十六进制字符串：JSON 的数字按 f64 读，精度不够，装不下。
-        let trusted_repos = root
-            .get("trustedRepos")
-            .and_then(Json::as_array)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|item| {
-                let item = item.as_object()?;
-                let folder = item.get("folder")?.as_str().filter(|f| !f.is_empty())?;
-                let fingerprint =
-                    u64::from_str_radix(item.get("fingerprint")?.as_str()?, 16).ok()?;
-                Some((PathBuf::from(folder), fingerprint))
-            })
-            .take(MAX_TOOL_CHOICES)
-            .collect();
-
-        let remote_keys = root
-            .get("remoteKeys")
-            .and_then(Json::as_object)
-            .map(|items| {
-                (items.iter())
-                    .filter_map(|(target, key)| Some((target.clone(), key.as_str()?.to_owned())))
-                    .filter(|(_, key)| !key.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-
         let vim_marks = vim_marks(root);
         let vim_commands = vim_history(root, "vimCommands");
         let vim_searches = vim_history(root, "vimSearches");
@@ -450,29 +310,11 @@ impl State {
             badges,
             tool_choices,
             approved_commands,
-            trusted_repos,
-            remote_keys,
             vim_marks,
             vim_commands,
             vim_searches,
             ..State::default()
         };
-        state.lsp_approved = root
-            .get("lspApproved")
-            .and_then(Json::as_array)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Json::as_str)
-            .map(str::to_owned)
-            .collect();
-        state.lsp_ignored = root
-            .get("lspIgnored")
-            .and_then(Json::as_array)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Json::as_str)
-            .map(PathBuf::from)
-            .collect();
         // 目录的现场：没有记目录的不认。
         let folder_session = |value: &Json, earlier: &mut Vec<_>| {
             let folder = value.get("folder")?.as_str().filter(|f| !f.is_empty())?;
@@ -497,37 +339,7 @@ impl State {
             .and_then(Json::as_str)
             .filter(|s| !s.is_empty())
             .map(PathBuf::from);
-        // 旧版曾默认排成树，只记录选了平铺（`commitFlat`）；默认平铺后该项不再读入。
-        state.commit_tree = root
-            .get("commitTree")
-            .and_then(Json::as_bool)
-            .unwrap_or(false);
-        state.commit_sort = root
-            .get("commitSort")
-            .and_then(Json::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        state.commit_all_repositories = root.get("commitAllRepositories").and_then(Json::as_bool);
-        state.log_branches = root.get("logBranches").and_then(Json::as_bool);
-        state.log_details = root.get("logDetails").and_then(Json::as_bool);
-        state.log_files_tree = root.get("logFilesTree").and_then(Json::as_bool);
-        state.diff_files_tree = root.get("diffFilesTree").and_then(Json::as_bool);
         state.search_tree = (root.get("searchTree").and_then(Json::as_bool)).unwrap_or(false);
-        state.log_columns = (root.get("logColumns").and_then(Json::as_array)).map(|columns| {
-            let names = columns.iter().filter_map(Json::as_str);
-            names.map(str::to_owned).collect()
-        });
-        state.commit_messages = (root.get("commitMessages").and_then(Json::as_array))
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Json::as_str)
-            .filter(|m| !m.is_empty())
-            .take(MAX_COMMIT_MESSAGES)
-            .map(str::to_owned)
-            .collect();
-        state.commit_check_todo = root.get("commitCheckTodo").and_then(Json::as_bool) == Some(true);
-        state.commit_reformat = root.get("commitReformat").and_then(Json::as_bool) == Some(true);
-        state.commit_fix = root.get("commitFix").and_then(Json::as_bool) == Some(true);
         state.pdf_thumbnails_hidden = root
             .get("pdfThumbnailsHidden")
             .and_then(Json::as_bool)
@@ -566,11 +378,6 @@ impl State {
                 state.others.push(path);
             }
         }
-        for path in paths(root.get("signOffRepos")) {
-            if !state.sign_off_repos.contains(&path) {
-                state.sign_off_repos.push(path);
-            }
-        }
 
         // 旧格式只记单个 `session`，即上次退出时的目录。
         if let Some(old) =
@@ -599,14 +406,6 @@ impl State {
     /// 返回上次退出时开着的目录的现场，启动时据此恢复；没有时返回 `None`。
     pub fn last_session(&self) -> Option<&Session> {
         self.session_for(self.last.as_deref()?)
-    }
-
-    /// 返回各现场中终端最近输出的保存文件名，不在其中的文件已经没有用处。
-    pub fn terminal_outputs(&self) -> impl Iterator<Item = &str> {
-        (self.sessions.iter().chain(&self.standalone))
-            .filter_map(|session| session.terminal.as_ref())
-            .flat_map(|terminal| terminal.outputs.iter().map(String::as_str))
-            .filter(|name| !name.is_empty())
     }
 
     /// 返回目录 `folder` 上次的现场；没有记录时返回 `None`。
@@ -641,10 +440,9 @@ impl State {
 
     /// 序列化为 `state.json` 的内容，末尾带一个换行符。
     ///
-    /// `last` 没有值，`previewMode` 为空，`recentFiles`、`otherWindows`、`signOffRepos`、
-    /// `toolChoices`、`approvedCommands`、`trustedRepos`、`vimMarks`、`vimCommands`、`vimSearches`
-    /// 为空，`commitTree`、`commitAllRepositories`、`pdfThumbnailsHidden`、
-    /// `stayOutsideApplications` 为假时省略对应的键。
+    /// `last` 没有值，`previewMode` 为空，`recentFiles`、`otherWindows`、`toolChoices`、
+    /// `approvedCommands`、`vimMarks`、`vimCommands`、`vimSearches` 为空，
+    /// `pdfThumbnailsHidden`、`stayOutsideApplications` 为假时省略对应的键。
     pub fn to_json(&self) -> String {
         let path = |p: &PathBuf| Json::String(p.to_string_lossy().into_owned());
         let mut fields = vec![(
@@ -652,24 +450,6 @@ impl State {
             Json::Array(self.recent.iter().map(path).collect()),
         )];
 
-        if !self.lsp_approved.is_empty() {
-            fields.push((
-                "lspApproved",
-                Json::Array(
-                    self.lsp_approved
-                        .iter()
-                        .cloned()
-                        .map(Json::String)
-                        .collect(),
-                ),
-            ));
-        }
-        if !self.lsp_ignored.is_empty() {
-            fields.push((
-                "lspIgnored",
-                Json::Array(self.lsp_ignored.iter().map(path).collect()),
-            ));
-        }
         if !self.recent_files.is_empty() {
             let files = self.recent_files.iter().map(path).collect();
             fields.push(("recentFiles", Json::Array(files)));
@@ -688,52 +468,8 @@ impl State {
             ));
         }
 
-        if self.commit_tree {
-            fields.push(("commitTree", Json::Bool(true)));
-        }
-        if !self.commit_sort.is_empty() {
-            fields.push(("commitSort", Json::String(self.commit_sort.clone())));
-        }
-        if !self.sign_off_repos.is_empty() {
-            fields.push((
-                "signOffRepos",
-                Json::Array(self.sign_off_repos.iter().map(path).collect()),
-            ));
-        }
-        if let Some(all) = self.commit_all_repositories {
-            fields.push(("commitAllRepositories", Json::Bool(all)));
-        }
-        if let Some(shown) = self.log_branches {
-            fields.push(("logBranches", Json::Bool(shown)));
-        }
-        if let Some(shown) = self.log_details {
-            fields.push(("logDetails", Json::Bool(shown)));
-        }
-        if let Some(tree) = self.log_files_tree {
-            fields.push(("logFilesTree", Json::Bool(tree)));
-        }
-        if let Some(tree) = self.diff_files_tree {
-            fields.push(("diffFilesTree", Json::Bool(tree)));
-        }
         if self.search_tree {
             fields.push(("searchTree", Json::Bool(true)));
-        }
-        if let Some(columns) = &self.log_columns {
-            let names = columns.iter().map(|c| Json::String(c.clone()));
-            fields.push(("logColumns", Json::Array(names.collect())));
-        }
-        if !self.commit_messages.is_empty() {
-            let messages = self.commit_messages.iter().map(|m| Json::String(m.clone()));
-            fields.push(("commitMessages", Json::Array(messages.collect())));
-        }
-        if self.commit_check_todo {
-            fields.push(("commitCheckTodo", Json::Bool(true)));
-        }
-        if self.commit_reformat {
-            fields.push(("commitReformat", Json::Bool(true)));
-        }
-        if self.commit_fix {
-            fields.push(("commitFix", Json::Bool(true)));
         }
         if self.pdf_thumbnails_hidden {
             fields.push(("pdfThumbnailsHidden", Json::Bool(true)));
@@ -781,11 +517,6 @@ impl State {
             fields.push(("standalone", session::session_json(standalone)));
         }
 
-        if !self.remote_keys.is_empty() {
-            let keys = (self.remote_keys.iter())
-                .map(|(target, key)| (target.clone(), Json::String(key.clone())));
-            fields.push(("remoteKeys", Json::object(keys)));
-        }
         if !self.tool_choices.is_empty() {
             let choices = self.tool_choices.iter().map(|(folder, run)| {
                 Json::object(vec![("folder", path(folder)), ("run", Json::Bool(*run))])
@@ -800,15 +531,6 @@ impl State {
                 ])
             });
             fields.push(("approvedCommands", Json::Array(commands.collect())));
-        }
-        if !self.trusted_repos.is_empty() {
-            let repos = self.trusted_repos.iter().map(|(folder, fingerprint)| {
-                Json::object(vec![
-                    ("folder", path(folder)),
-                    ("fingerprint", Json::String(format!("{fingerprint:016x}"))),
-                ])
-            });
-            fields.push(("trustedRepos", Json::Array(repos.collect())));
         }
         self.vim_fields(&mut fields);
 
@@ -905,22 +627,6 @@ impl State {
         self.assign_badges();
     }
 
-    /// 返回用户为连接目标 `target` 指定的密钥文件；没有指定时返回 `None`。
-    pub fn remote_key(&self, target: &str) -> Option<&str> {
-        (self.remote_keys.iter())
-            .find(|(known, _)| known == target)
-            .map(|(_, key)| key.as_str())
-    }
-
-    /// 记下连接目标 `target` 使用的密钥文件 `key`；`key` 为空时去掉这条记录。
-    pub fn set_remote_key(&mut self, target: &str, key: &str) {
-        self.remote_keys.retain(|(known, _)| known != target);
-        if !key.is_empty() {
-            self.remote_keys.push((target.to_owned(), key.to_owned()));
-            self.remote_keys.sort();
-        }
-    }
-
     /// 返回 `folder` 中项目自带格式化工具的上次选择：运行该目录中的程序（`true`），
     /// 或使用系统安装的程序（`false`）；没有记录时返回 `None`。
     pub fn tool_choice(&self, folder: &Path) -> Option<bool> {
@@ -964,22 +670,6 @@ impl State {
     pub fn approve_command_only(&mut self, folder: &Path, command: &str) {
         self.approved_commands.retain(|(p, _)| p != folder);
         self.approve_command(folder, command);
-    }
-
-    /// 返回用户信任 Git 仓库 `root` 的配置时记下的指纹；没有信任过时返回 `None`。
-    pub fn trusted_repo(&self, root: &Path) -> Option<u64> {
-        self.trusted_repos
-            .iter()
-            .find(|(p, _)| p == root)
-            .map(|&(_, fingerprint)| fingerprint)
-    }
-
-    /// 记下用户信任了指纹为 `fingerprint` 的 Git 仓库 `root` 配置，移到最前面。
-    pub fn trust_repo(&mut self, root: &Path, fingerprint: u64) {
-        self.trusted_repos.retain(|(p, _)| p != root);
-        self.trusted_repos
-            .insert(0, (root.to_path_buf(), fingerprint));
-        self.trusted_repos.truncate(MAX_TOOL_CHOICES);
     }
 
     /// 返回目录 `folder` 的徽章颜色（值在 `0..BADGE_COLORS` 之内）；不在最近列表的前
@@ -1066,11 +756,6 @@ fn preferred_color(folder: &Path) -> usize {
 pub fn state_path() -> Option<PathBuf> {
     let dir = crate::files::portable_dir().or_else(user_state_dir)?;
     Some(dir.join("state.json"))
-}
-
-/// 返回保存终端最近输出的目录：状态文件 `state` 旁的 `terminals`。
-pub fn terminal_outputs_dir(state: &Path) -> Option<PathBuf> {
-    Some(state.parent()?.join("terminals"))
 }
 
 /// 返回用户目录中存放状态文件的目录，不考虑便携版；无法确定用户目录时返回 `None`。
@@ -1332,18 +1017,12 @@ mod chosen;
 mod places;
 mod recent;
 mod rename;
-mod repositories;
 mod session;
-mod terminal;
 pub mod writer;
 pub use aux_layout::{AuxKind, AuxPanel, AuxSearch, AuxSession};
 pub use places::{FilePlace, MAX_PLACES};
 use places::{read_file_places, write_file_places};
-pub use repositories::SessionRepositories;
-use repositories::repositories_json;
 use session::read_session;
-use terminal::terminal_groups_json;
-pub use terminal::{TerminalEditor, TerminalGroup};
 
 #[cfg(test)]
 mod tests;

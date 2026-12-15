@@ -206,7 +206,7 @@ fn clicking_with_the_modifier_opens_the_link_under_the_mouse() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 没有语言服务器时，按住修饰键指着代码中的名字同样记下来；关键字、注释、行尾之后的空白、
+/// 按住修饰键指着代码中的名字同样记下来；关键字、注释、行尾之后的空白、
 /// 纯文本和标记中的正文不算。
 #[test]
 fn names_in_code_are_links_while_the_modifier_is_held() {

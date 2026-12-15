@@ -14,7 +14,6 @@ use noto_editor::format::{Auto, PRESETS, Task};
 use noto_editor::{DocumentId, EntryKind};
 
 use super::*;
-use crate::app::git::location_picker::Place;
 use crate::app::preview::markdown::drag::{DocStamp, Element};
 use crate::app::settings::ProxyMode;
 use crate::icons;
@@ -77,22 +76,10 @@ const MENU_ICON: (f32, f32) = (15.0, 12.0);
 pub enum MenuButton {
     /// 侧栏顶部的项目名。
     Project,
-    /// 提交视图标题行的「⋯」。
-    CommitMore,
-    /// 提交视图「提交 ⌄」拆分按钮的箭头。
-    CommitButton,
-    /// 提交视图底部「上一次提交」那一栏的「⋯」。
-    LastCommit,
     /// 文件树工具栏收起按钮以后的「⋯」。
     TreeMore,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,
-    /// 编辑区有终端时标签栏的「+」：新建文件或终端。
-    NewTab,
-    /// 终端面板标签栏上的运行配置名。
-    RunConfigs,
-    /// 终端面板标签栏上「+」右边选 shell 的按钮。
-    TerminalShells,
     /// 状态栏路径中的第几段（从 0 起）。
     Crumb(usize),
     /// 状态栏右侧的缩进、行尾等项。
@@ -132,9 +119,6 @@ pub enum MenuCommand {
     OpenWithDefaultApp,
     /// 在系统文件管理器中显示。
     Reveal,
-    OpenInTerminal,
-    /// 在终端中运行文件树里的脚本文件。
-    RunScript,
     /// 只在该目录中做全局搜索。
     FindInFolder,
     CopyPath,
@@ -149,8 +133,6 @@ pub enum MenuCommand {
     /// 文件树里多选时：在编辑区打开选中的各个文件（目录跳过）；搜索结果里：打开这一行所在的
     /// 文件，匹配行还选中这一处。
     OpenFiles,
-    /// 文件树里正好选中两个文件时：并排比较它们。
-    CompareFiles,
     /// 保存右键点击的标签。
     Save,
     /// 为右键点击的标签选择新的保存路径。
@@ -200,44 +182,8 @@ pub enum MenuCommand {
     ShowTab(usize),
     /// LaTeX 编译的错误列表：打开出错的文件并跳到那一行，参数为第几个错误。
     LatexProblem(usize),
-    /// 启动当前文档的语言服务器。
-    LspStart,
-    /// 停止当前文档的语言服务器。
-    LspStop,
-    /// 重新启动当前文档的语言服务器。
-    LspRestart,
-    /// 显示服务器日志。
-    LspLog,
-    /// 文档使用多个服务器时显示其中一个的日志，参数为服务器在文档中的顺序（从 0 起）。
-    LspLogOf(usize),
-    /// 列出所有运行中服务器的诊断。
-    LspProblems,
-    /// 停用此项目的语言服务器：停止服务器并清除启用记录，再次打开时重新询问。
-    LspRevoke,
-    /// 不再为此项目显示语言服务器启动提示。
-    LspSilence,
-    /// 打开问题列表中的一项。
-    LspProblem(usize),
-    /// 问题列表中的文件标题，参数为该组第一项的下标。
-    LspProblemFile(usize),
-    /// 问题列表末尾的说明：超过上限而未列出的条数。
-    LspProblemsHidden,
-    /// 打开光标处的代码操作。
-    LspCodeActions,
-    /// 执行服务器返回的一项代码操作。
-    LspApplyAction(usize),
-    /// 代码操作菜单中一组的标题，参数为该组第一项的下标。
-    LspActionGroup(usize),
-    /// 为符号输入新名称。
-    LspRename,
     /// LaTeX 编译的错误列表：询问要不要运行项目中没有运行的 `latexmkrc`。
     LatexRunRc,
-    /// 选中第几个运行配置。
-    RunSelect(usize),
-    /// 用第几个 shell 新建终端。
-    NewTerminalShell(usize),
-    /// 打开运行配置文件。
-    RunEdit,
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
     OpenRecent(usize),
     /// 移除菜单弹出时该位置显示的目录。
@@ -257,51 +203,11 @@ pub enum MenuCommand {
     OpenFolder,
     /// 项目菜单：打开 WSL 发行版中的目录。
     OpenWslFolder(usize),
-    /// 项目菜单：连接到 SSH 主机，输入主机和目录。
-    RemoteConnect,
-    /// 项目菜单的 SSH 子菜单：连接 `ssh` 配置中的第几个主机（见 `remote::hosts`）。
-    RemoteHost(usize),
-    /// 项目菜单的 SSH 子菜单：连接没有列出的主机。
-    RemoteOther,
-    /// 项目菜单：关闭打开的远端目录并断开到该主机的连接。
-    RemoteDisconnect,
-    /// 转发菜单：把远端主机上的一个端口转发到本机。
-    ForwardPort,
-    /// 转发菜单中第几个转发：在浏览器中打开本机的地址。
-    PortOpen(usize),
-    /// 转发菜单中第几个转发：复制本机的地址。
-    PortCopy(usize),
-    /// 转发菜单中第几个转发：停止转发，连接保留。
-    PortStop(usize),
-    /// 转发菜单中第几个没能恢复的转发：重新转发。
-    PortRetry(usize),
-    /// 转发菜单中第几个没能恢复的转发：不再为这台主机记住它。
-    PortForget(usize),
     CloseFolder,
-    /// 提交视图「⋯」：新建工作树（输入新分支的名字）。
-    NewWorktree,
-    /// 位置选择器的操作菜单：在当前窗口打开这个位置。
-    LocationThisWindow,
-    /// 位置选择器的操作菜单：在新窗口打开这个位置。
-    LocationNewWindow,
-    /// 位置选择器的操作菜单：在系统的文件管理器里显示。
-    LocationReveal,
-    /// 位置选择器的操作菜单：把这个工作树的分支合并到当前分支。
-    LocationMerge,
-    /// 位置选择器的操作菜单：移除这个工作树。
-    LocationRemove,
-    /// 位置选择器的操作菜单：清理目录已不存在的工作树。
-    LocationPrune,
-    /// 位置选择器的操作菜单：把仓库从列表中移除（不删除文件），再次手动添加前不再列出。
-    LocationForget,
     Cut,
     Copy,
     Paste,
-    /// 远端的文件树：把这一项（多选时选中的各项）下载到本机的一个目录。
-    Download,
     GoToDefinition,
-    /// 转到光标处符号的实现，只在当前文档有支持查找实现的语言服务器时列出。
-    GoToImplementation,
     /// 打开光标处的链接。
     OpenLink,
     FindReferences,
@@ -314,19 +220,6 @@ pub enum MenuCommand {
     Format,
     FormatSelection,
     Fix,
-    /// 编辑区菜单「比较」中的一项：把整篇文档与剪贴板中的文字比较。
-    CompareWithClipboard,
-    /// 同 [`MenuCommand::CompareWithClipboard`]，有选区时比较选中部分。
-    CompareSelectionWithClipboard,
-    /// 编辑区菜单「比较」中的一项：把文档与磁盘上已保存的版本比较。
-    CompareWithSaved,
-    /// 将文件与指定 Git 分支或标签中的版本比较。
-    CompareWithBranch,
-    /// 标签菜单中的一项：把这个标签与当前标签比较。
-    CompareWithActive,
-    /// 标签菜单「与其他标签比较」中的一项：把这个标签与第 `i` 个标签比较，参数为 `documents` 的
-    /// 下标。
-    CompareWithTab(usize),
     /// 设置中「添加语言…」菜单的一项，参数为语言在 `noto_syntax::languages()` 中的序号（从 0 起）。
     Language(usize),
     /// 设置中「排除的语言」菜单的一项：切换某种语言保存时是否跳过格式化和修复，
@@ -348,20 +241,9 @@ pub enum MenuCommand {
     VimClipboard(usize),
     /// 设置中「快捷键冲突」一行的菜单项：交给 Vim（`true`）或编辑器。
     VimKeyOwner(bool),
-    /// 设置中「打开工作树」菜单的一项，参数为
-    /// [`WorktreeOpen::ALL`](noto_config::WorktreeOpen::ALL) 中的序号（从 0 起）。
-    OpenWorktree(usize),
-    /// 设置中「启动页面」菜单的一项，参数为 [`StartupView::ALL`](noto_config::StartupView::ALL)
-    /// 中的序号（从 0 起）。
+    /// 设置中「启动页面」菜单的一项，参数为
+    /// [`StartupView::ALL`](noto_config::StartupView::ALL) 中的序号（从 0 起）。
     StartupView(usize),
-    /// 设置中「拉取方式」菜单的一项，参数为 [`PullMode::ALL`](noto_config::PullMode::ALL) 中的
-    /// 序号（从 0 起）。
-    PullMode(usize),
-    /// 设置中「接口协议」菜单的一项，参数为 [`AiProtocol::ALL`](noto_config::AiProtocol::ALL)
-    /// 中的序号（从 0 起）。
-    AiProtocol(usize),
-    /// 设置页「日志位置」菜单中的第几项（`noto_config::LogPlacement::ALL` 的下标）。
-    LogPlacement(usize),
     /// 设置中「拖入目录」菜单的一项，参数为
     /// [`FolderDrop::ALL`](noto_config::FolderDrop::ALL) 中的序号（从 0 起）。
     DropFolder(usize),
@@ -381,9 +263,7 @@ pub enum MenuCommand {
     SmoothCaret(usize),
     /// 设置中「默认 Shell」菜单的一项：`None` 为系统默认，`Some(i)` 为检测到的第 `i` 个 shell
     /// （从 0 起）。
-    DefaultShell(Option<usize>),
     /// 设置中「默认 Shell」菜单的「自定义命令…」，进入输入框。
-    DefaultShellCustom,
     /// 代理菜单的一项。
     ProxyMode(ProxyMode),
     /// 设置中「界面缩放」菜单的一项，参数为 [`ZOOM_STEPS`](crate::app::settings::ZOOM_STEPS)
@@ -393,10 +273,6 @@ pub enum MenuCommand {
     BackgroundChoose,
     /// 背景图片菜单：不使用背景图片。
     BackgroundNone,
-    /// 提交信息提示词菜单：在编辑区编辑。
-    CommitPromptEdit,
-    /// 提交信息提示词菜单：恢复内置的提示词。
-    CommitPromptReset,
     /// 设置中「背景显示方式」菜单的一项，参数为
     /// [`BackgroundFit::ALL`](noto_config::BackgroundFit::ALL) 中的序号（从 0 起）。
     BackgroundFit(usize),
@@ -410,17 +286,7 @@ pub enum MenuCommand {
     MoveOutline(noto_config::OutlinePosition),
     /// 辅助标签菜单中的一项：把这个辅助标签移到右侧（`true`）或下方的辅助栏。
     MoveAuxTabs(bool),
-    /// 设置中终端「位置」菜单的一项：`true` 为右侧，`false` 为底部。
-    TerminalPosition(bool),
-    /// 设置中终端「标签位置」菜单的一项：`true` 为右侧，`false` 为顶部。
-    TerminalTabPosition(bool),
-    /// 设置中「Meta 键」菜单的一项，参数为
-    /// [`OptionAsMeta::ALL`](noto_config::OptionAsMeta::ALL) 中的序号（从 0 起）。
-    OptionAsMeta(usize),
-    /// 设置中终端「右键单击」菜单的一项，参数为
-    /// [`TerminalRightClick::ALL`](noto_config::TerminalRightClick::ALL) 中的序号（从 0 起）。
-    RightClick(usize),
-    /// 设置中字体菜单的「系统默认」（终端字体为「跟随编辑器」）。
+    /// 设置中字体菜单的「系统默认」。
     FontDefault,
     /// 设置中字体菜单的一项，参数为 [`cpui_render::installed_fonts`] 中的序号（从 0 起）。
     Font(usize),
@@ -436,18 +302,8 @@ pub enum MenuCommand {
     ToolInstall,
     /// 设置中某种语言的格式化工具：把这种语言从列表中移除。
     ToolRemove,
-    /// 停用这种语言的工具或语言服务器。
+    /// 停用这种语言的工具。
     ToolDisable,
-    /// 设置中某种语言的语言服务器：内置服务器，参数为 [`noto_lsp::SERVERS`] 中的序号（从 0 起）。
-    LspServerChoice(usize),
-    /// 设置中某种语言的语言服务器：删除配置的命令，恢复按内置顺序选取。
-    LspDefault,
-    /// 设置中某种语言的语言服务器：添加一个与主服务器同时运行的服务器。
-    LspAddServer,
-    /// 设置中某种语言的语言服务器：在配置文件中编辑这个服务器的设置（`lsp.servers`）。
-    LspServerSettings,
-    /// 设置中某种语言的格式化工具或语言服务器：去掉打开的目录所在主机的命令，改用全局的设置。
-    HostUseGlobal,
     IndentUsingSpaces,
     IndentUsingTabs,
     /// 缩进宽度：空格缩进时为空格数，制表符缩进时为一个 Tab 占的列数。
@@ -476,196 +332,6 @@ pub enum MenuCommand {
     UsePlainText,
     /// 状态栏语言菜单：按文件名重新识别。
     DetectLanguage,
-    /// Git：获取所有远程。
-    GitFetch,
-    /// Git：拉取。
-    GitPull,
-    /// 拉取并把本地提交变基到上游（`pull --rebase`）。
-    GitPullRebase,
-    /// 拉取并合并（`git pull --no-rebase`）：拉取方式设为变基时按住 ⌥ 换出。
-    GitPullMerge,
-    /// 添加远程仓库。
-    GitAddRemote,
-    /// 对第几个远程仓库做的事。
-    GitRemote(crate::app::git::branch::RemoteOp, usize),
-    /// Git：推送当前分支。
-    GitPush,
-    /// Git：继续停下来的合并、变基……（合并是打开提交视图去完成）。
-    GitContinue,
-    /// 菜单项「Git：中止停下来的合并、变基……」。
-    /// 分支选择器中对第几个标签做的事：`None` 是签出，其余见
-    /// [`TagOp`](crate::app::git::branch::TagOp)。
-    PickerTag(Option<crate::app::git::branch::TagOp>, usize),
-    GitAbort,
-    /// 跳过变基、拣选、还原正在处理的提交，继续处理其后的提交。
-    GitSkip,
-    /// 对分支列表里第几个分支做的事。
-    GitBranch(crate::app::git::branch::BranchOp, usize),
-    /// 提交视图里的文件：打开它和 `HEAD` 的差异。
-    GitShowDiff,
-    /// 提交视图里的文件：在编辑区打开文件本身。
-    GitOpenFile,
-    /// 提交视图里的文件：回滚这一个文件（先确认）。
-    GitRollbackFile,
-    /// 提交视图：储藏选中的文件（先输入说明）。
-    GitStashFiles,
-    /// 提交视图、文件树：把未跟踪的文件或目录按给定的范围加入 `.gitignore` 或
-    /// `.git/info/exclude`。
-    GitIgnore(
-        noto_editor::git::IgnoreFile,
-        crate::app::git::commit::IgnoreKind,
-    ),
-    /// 提交视图里多选时：勾上（`true`）或勾掉选中的各个文件。
-    CommitCheck(bool),
-    /// 两个文件的比较：把光标处的一段改动复制到左侧的文件。
-    DiffCopyToLeft,
-    /// 两个文件的比较：把光标处的一段改动复制到右侧的文件。
-    DiffCopyToRight,
-    /// 差异里的文字：把光标处的一处改动换回 `HEAD` 的样子。
-    GitRevertHunk,
-    /// 文件树、标签上的文件：打开它的 Git 历史。
-    FileHistory,
-    /// 状态栏的位置菜单：切换到第几个位置。
-    StatusPlace(usize),
-    /// 推送对话框的远程：远程列表里第几个。
-    FormRemote(usize),
-    /// 日志的作者筛选：0 是全部作者，`i + 1` 是作者菜单里第 `i` 个作者。
-    LogAuthor(usize),
-    /// 日志列表显示、隐藏一列。
-    LogColumn(crate::app::git::log::LogColumn),
-    /// 日志的作者筛选：只看自己（仓库配置的 `user.email`）的提交。
-    LogAuthorMe,
-    /// 日志的日期筛选：只看最近几天的提交，0 是全部日期。
-    LogSince(u32),
-    /// 日志的路径筛选：0 是全部路径，`i + 1` 是路径菜单里第 `i` 个路径（勾上或取消）。
-    LogPath(usize),
-    /// 日志的路径筛选：输入其他路径。
-    LogPathOther,
-    /// 日志里的提交：签出（有本地分支指着它就签出该分支，没有就签出提交本身，先确认）。
-    LogCheckout,
-    /// 日志里的提交：从这里新建分支（输入名字）。
-    LogNewBranch,
-    /// 日志：在新工作树中签出这个提交（有能签出的本地分支指着它时签出该分支）。
-    LogNewWorktree,
-    /// 日志里的提交：拣选到当前分支（cherry-pick）。
-    LogCherryPick,
-    /// 日志里的提交：撤销（revert，新提交一次反过来的改动）。
-    LogRevert,
-    /// 日志里的提交：把当前分支重置到这里，保留改动并暂存（`reset --soft`）。
-    LogResetSoft,
-    /// 同上，保留改动不暂存（`reset --mixed`）。
-    LogResetMixed,
-    /// 同上，丢弃改动（`reset --hard`，先确认）。
-    LogResetHard,
-    /// 日志里的提交：在这里打一个标签（输入名字）。
-    LogNewTag,
-    /// 从这个提交开始交互式变基。
-    LogInteractiveRebase,
-    /// 日志里的提交：编辑提交说明（`HEAD` 修改上一次提交，更早的提交变基）。
-    LogReword,
-    /// 日志里的提交：把要提交的更改修正到它（`fixup!`），只留它原来的说明。
-    LogFixup,
-    /// 日志里的提交：把要提交的更改压缩到它（`squash!`），两段说明都留下。
-    LogSquashInto,
-    /// 日志里选中的一段提交：压缩成一个提交，说明在对话框里编辑。
-    LogSquashCommits,
-    /// 日志里的提交：删除它，之后的提交重新应用（先确认）。
-    LogDropCommit,
-    /// 日志里 `HEAD` 指向的提交：撤销提交，更改留在暂存区（先确认）。
-    LogUndoCommit,
-    /// 日志里的提交：把它和之前的提交推送到远程（推送对话框）。
-    LogPushUpTo,
-    /// 日志里的提交：转到它的子提交。
-    LogGoToChild,
-    /// 日志里的提交：转到它的父提交。
-    LogGoToParent,
-    /// 交互式变基列表一行的处理方式。
-    RebaseAction(noto_editor::git::RebaseAction),
-    /// 对提交上第几个标签做的事。
-    LogTag(crate::app::git::branch::TagOp, usize),
-    /// 日志里的提交：复制完整的提交号。
-    LogCopyOid,
-    /// 日志里的提交：复制前 7 位提交号。
-    LogCopyShortOid,
-    /// 日志里的提交：复制完整的说明。
-    LogCopyMessage,
-    /// 日志里的提交：复制它的补丁（`git format-patch`）。
-    LogCopyPatch,
-    /// 在浏览器中打开远程仓库里的这个提交。
-    LogOpenInBrowser,
-    /// 复制远程仓库里这个提交的网页链接。
-    LogCopyWebLink,
-    /// 日志里改动的一个文件：把它在这个提交里的版本和工作区里的版本并排比较。
-    LogCompareWithLocal,
-    /// 日志：转到提交号、分支或标签。
-    LogGoTo,
-    /// 日志里的提交：与输入的提交号、分支或标签比较。
-    LogCompareRevision,
-    /// 提交历史里的提交：在日志中选中它。
-    LogShowInLog,
-    /// 编辑区：开关逐行追溯（开着时打勾）。
-    ToggleBlame,
-    /// 开关三栏审阅中第 `part` 栏（左 0、结果 1、右 2）的逐行追溯。
-    MergeBlame(usize),
-    /// 提交视图「⋯」：储藏改动（输入说明）。
-    GitStash,
-    /// 提交视图「⋯」：对第几条储藏做的事。
-    GitStashOp(crate::app::git::branch::StashOp, usize),
-    /// 删除列表中的全部储藏。
-    GitDropAllStashes,
-    /// 提交视图的「⋯」里的一条 Git 命令：与命令面板中的同名命令相同，标题去掉前面的「Git：」。
-    GitAction(Action),
-    /// 提交视图的「⋯」：提交，与提交按钮相同。
-    CommitRun,
-    /// 提交视图的「⋯」：放弃全部已跟踪文件的更改（先确认）。
-    CommitDiscardAll,
-    /// 变更列表中放弃当前仓库已勾选文件的更改（先确认）。
-    CommitDiscardChecked,
-    /// 提交视图的「⋯」：变更列表里勾上（为真）或取消勾选全部文件。
-    CommitCheckAll(bool),
-    /// 提交视图的「⋯」：按目录排成树（排成树时打勾）。
-    CommitTree,
-    /// 提交视图的「⋯」：平铺成列表，每个文件一行（平铺时打勾）。
-    CommitList,
-    /// 提交视图的「⋯」：变更列表，用勾选框决定提交什么（是这种视图时打勾）。
-    CommitChangeList,
-    /// 提交视图的「⋯」：各组里文件的排序方式（是这种方式时打勾）。
-    CommitSortBy(crate::app::CommitSort),
-    /// 提交视图：在当前仓库的更改之后列出其他仓库的更改（开着时打勾）。
-    CommitAllRepositories,
-    /// 提交视图：显示暂存区，列表分出「已暂存的更改」一组（开着时打勾）。
-    CommitStagingArea,
-    /// 提交视图的「⋯」：展开所有组和目录。
-    CommitExpandAll,
-    /// 提交视图的「⋯」：收起所有组。
-    CommitCollapseAll,
-    /// 提交视图的「⋯」：在只读标签中打开 Git 操作的输出。
-    GitShowOutput,
-    /// 撤销上一次提交（先确认）。
-    CommitUndo,
-    /// 复制上一次提交的提交号。
-    CommitCopyOid,
-    /// 「提交 ⌄」：提交以后继续推送。
-    CommitPush,
-    /// 「提交 ⌄」：提交以后与上游同步（先拉取再推送）。
-    CommitSync,
-    /// 「提交 ⌄」（卡片太窄、底行放不下勾选框时）和「上一次提交」的「⋯」：开关「修改上一次
-    /// 提交」（开着时打勾）。
-    CommitAmend,
-    /// 提交按钮的菜单：这个仓库提交时附加签署行（开着时打勾）。
-    CommitSignOff,
-    /// 提交按钮的菜单：下一次提交不运行钩子（开着时打勾，提交成功后关闭）。
-    CommitNoVerify,
-    /// 提交按钮的菜单：提交前检查新增的 TODO（开着时打勾）。
-    CommitCheckTodo,
-    /// 提交按钮的菜单：提交前格式化要提交的文件（开着时打勾）。
-    CommitReformat,
-    /// 提交按钮的菜单：提交前修复要提交的文件中的问题（开着时打勾）。
-    CommitFix,
-    /// 提交按钮的菜单：最近的第几条提交信息。
-    CommitMessage(usize),
-    /// 提交按钮的菜单：添加第几个共同作者。
-    CommitCoAuthor(usize),
     /// 文件树工具栏的「⋯」：刷新目录。
     TreeRefresh,
     /// 文件树工具栏的「⋯」：折叠所有目录。
@@ -679,45 +345,6 @@ pub enum MenuCommand {
     RevealSource,
     /// Markdown 预览：显示行号（显示时打勾）。
     MarkdownLineNumbers,
-    /// 终端：查找。
-    TerminalFind,
-    /// 终端：清屏和回滚缓冲。
-    TerminalClear,
-    /// 终端：最大化面板（最大化时打勾）。
-    TerminalMaximize,
-    /// 把终端面板停靠到另一边。
-    TerminalDock,
-    NewTerminal,
-    /// 标签栏「+」菜单的「新建文件」：在当前窗格新建未命名文件。
-    NewUntitled,
-    /// 标签栏「+」菜单的「新建终端」：在当前窗格新建终端，使用默认 shell。
-    NewEditorTerminal,
-    /// 标签栏「+」菜单中的一个 shell（`App::terminal_shell_list` 中的序号）：用它在当前窗格
-    /// 新建终端。
-    NewEditorTerminalShell(usize),
-    /// 终端：拆分标签，新终端在当前终端的目录里启动。
-    SplitTerminal,
-    /// 终端：向右分栏（面板在下方时）。
-    MoveTerminalRight,
-    /// 终端：向下分栏（面板在右侧时）。
-    MoveTerminalDown,
-    /// 将终端标签移到另一侧的面板。
-    MoveTerminalToDock(bool),
-    /// 把终端标签移到编辑区。
-    MoveTerminalToEditor,
-    /// 把编辑区里的终端标签移回终端面板。
-    MoveTerminalToPanel,
-    /// 终端标签：改名字。
-    RenameTerminal,
-    CloseTerminal,
-    /// 终端标签：关闭其他终端标签。
-    CloseOtherTerminals,
-    /// 终端：右键点着的命令块的命令行。
-    CopyCommand,
-    /// 终端：右键点着的命令块的整段输出。
-    CopyOutput,
-    /// 终端：再运行一次右键点着的命令。
-    Rerun,
     /// 搜索结果：替换这一行，`true` 是文件行（替换这个文件里剩下的全部匹配），`false` 是匹配行
     /// （只替换这一处）。
     ///
@@ -760,15 +387,7 @@ impl MenuCommand {
     /// 返回键位表中对应的命令，菜单右侧据此显示该命令的快捷键；没有对应命令时返回 `None`。
     pub fn action(self) -> Option<Action> {
         Some(match self {
-            MenuCommand::GitAction(action) => action,
-            // 日志中 ⌘C 复制选中提交的提交号；右键时选中的就是这个提交。
-            MenuCommand::LogCopyOid => Action::Copy,
-            MenuCommand::LogGoTo => Action::GitGoToRevision,
-            MenuCommand::LogReword => Action::GitRewordCommit,
-            MenuCommand::LogGoToChild => Action::GitGoToChildCommit,
-            MenuCommand::LogGoToParent => Action::GitGoToParentCommit,
             MenuCommand::Reveal => Action::RevealInFinder,
-            MenuCommand::OpenInTerminal => Action::OpenInTerminal,
             MenuCommand::FindInFolder => Action::FindInFolder,
             MenuCommand::CopyPath => Action::CopyPath,
             MenuCommand::CopyRelativePath => Action::CopyRelativePath,
@@ -797,45 +416,14 @@ impl MenuCommand {
             MenuCommand::Paste => Action::Paste,
             MenuCommand::PastePlain => Action::MarkdownPastePlain,
             MenuCommand::SelectAll => Action::SelectAll,
-            MenuCommand::TerminalFind => Action::FindInTerminal,
-            MenuCommand::TerminalClear => Action::ClearTerminal,
-            MenuCommand::TerminalMaximize => Action::MaximizeTerminal,
-            MenuCommand::TerminalDock => Action::ToggleTerminalPosition,
-            MenuCommand::NewTerminal => Action::NewTerminal,
-            MenuCommand::NewUntitled => Action::NewFile,
-            MenuCommand::NewEditorTerminal => Action::NewEditorTerminal,
-            MenuCommand::SplitTerminal => Action::SplitTerminal,
-            MenuCommand::MoveTerminalRight | MenuCommand::MoveTerminalDown => {
-                Action::MoveTerminalToGroup
-            }
-            MenuCommand::MoveTerminalToDock(_) => Action::MoveTerminalToOtherDock,
-            MenuCommand::MoveTerminalToEditor => Action::MoveTerminalToEditor,
-            MenuCommand::MoveTerminalToPanel => Action::MoveTerminalToPanel,
-            MenuCommand::RenameTerminal => Action::RenameTerminal,
-            MenuCommand::CloseTerminal => Action::CloseTerminal,
-            MenuCommand::DiffCopyToLeft => Action::DiffCopyToLeft,
-            MenuCommand::DiffCopyToRight => Action::DiffCopyToRight,
-            MenuCommand::GitRevertHunk => Action::GitRevertChange,
-            MenuCommand::ToggleBlame => Action::GitBlame,
-            MenuCommand::GitShowDiff => Action::ChangesShowDiff,
-            MenuCommand::GitOpenFile => Action::ChangesOpenSource,
-            MenuCommand::GitRollbackFile => Action::ChangesRollback,
             MenuCommand::GoToDefinition => Action::GoToDefinition,
-            MenuCommand::GoToImplementation => Action::GoToImplementation,
             MenuCommand::OpenLink => Action::OpenLink,
             MenuCommand::FindReferences => Action::FindReferences,
-            MenuCommand::LspCodeActions => Action::LspCodeActions,
-            MenuCommand::LspRename => Action::LspRename,
             MenuCommand::AddBookmark | MenuCommand::RemoveBookmark => Action::ToggleBookmark,
             MenuCommand::ListBookmarks => Action::ListBookmarks,
             MenuCommand::Format => Action::Format,
             MenuCommand::FormatSelection => Action::FormatSelection,
             MenuCommand::Fix => Action::Fix,
-            MenuCommand::CompareWithClipboard | MenuCommand::CompareSelectionWithClipboard => {
-                Action::CompareWithClipboard
-            }
-            MenuCommand::CompareWithSaved => Action::CompareWithSaved,
-            MenuCommand::CompareWithBranch => Action::GitCompareWithBranch,
             MenuCommand::NewFile => Action::NewFile,
             MenuCommand::IndentUsingSpaces => Action::IndentUsingSpaces,
             MenuCommand::IndentUsingTabs => Action::IndentUsingTabs,
@@ -858,12 +446,7 @@ impl MenuCommand {
         if self == MenuCommand::NewFile {
             return None;
         }
-        // 终端里的复制、粘贴另有终端的命令和键。
-        let action = match (self.action()?, context) {
-            (Action::Copy, Context::Terminal) => Action::TerminalCopy,
-            (Action::Paste, Context::Terminal) => Action::TerminalPaste,
-            (action, _) => action,
-        };
+        let action = self.action()?;
         let stroke = keymap::single_stroke(action, context)?;
         match keymap::lookup(&keymap::current(), stroke, None, context) {
             keymap::Lookup::Run(actions) if actions.first() == Some(&action) => Some(stroke),
@@ -925,10 +508,6 @@ pub enum MenuTarget {
     /// 标识与版本号：菜单打开期间文档变了（外部重新读入、后台改动）时，块序号可能已经指向别的
     /// 块，菜单里的命令不再执行。
     MarkdownBlock(Element, DocStamp),
-    /// 差异标签里的文字：`true` 是右侧（工作区，可以编辑），`false` 是左侧。
-    Diff(DocumentId, bool),
-    /// 差异标签中两侧的行号栏、逐行追溯一栏。
-    DiffGutter(DocumentId),
     /// 侧栏顶部的项目名。
     Project,
     /// 最近目录或文件的一行。
@@ -949,16 +528,8 @@ pub enum MenuTarget {
     VimClipboard,
     /// 设置的编辑器页中「快捷键冲突」的一行：`Ctrl` 与这个字符的组合。
     VimKey(char),
-    /// 设置的 Git 页中的「打开工作树」。
-    OpenWorktree,
     /// 设置的「通用」页中的「启动页面」。
     StartupView,
-    /// 设置的 Git 页中的「拉取方式」。
-    PullMode,
-    /// 设置的 AI 页中的「接口协议」。
-    AiProtocol,
-    /// 设置页的「日志位置」。
-    LogPlacement,
     /// 设置的编辑器页中的「拖入目录」。
     DropFolder,
     /// 设置的文件页中的文件树「排序方式」。
@@ -967,7 +538,7 @@ pub enum MenuTarget {
     SearchStyle,
     /// 设置的编辑器页中的「自动保存」。
     AutoSave,
-    /// 设置中「光标样式」一行的选项菜单，编辑器页和终端页由所属的设置项区分。
+    /// 设置中「光标样式」一行的选项菜单，由所属的设置项区分。
     CursorStyle(Setting),
     /// 设置的编辑器页中的「光标移动」。
     SmoothCaret,
@@ -975,8 +546,6 @@ pub enum MenuTarget {
     Zoom,
     /// 设置的外观页中的「背景图片」。
     BackgroundImage,
-    /// 设置的 AI 页中的「提交信息提示词」。
-    CommitPrompt,
     /// 设置的外观页中的「背景显示方式」。
     BackgroundFit,
     /// 设置中「Markdown 预览正文宽度」的选项菜单。
@@ -987,28 +556,12 @@ pub enum MenuTarget {
     OutlinePosition,
     /// 设置中「新建文件的默认语言」的选项菜单：纯文本和全部语言。
     DefaultLanguage,
-    /// 设置的终端页中的「默认 Shell」。
-    DefaultShell,
-    /// 设置的远程页中打开的目录所在主机的「默认 shell」，菜单项与 [`Self::DefaultShell`] 相同。
-    HostShell,
     /// 设置中的「代理」菜单。
     Proxy,
-    /// 设置的终端页中的「位置」。
-    TerminalPosition,
-    /// 设置的终端页中的「标签位置」。
-    TerminalTabPosition,
-    /// 设置的终端页中的「Meta 键」。
-    OptionAsMeta,
-    /// 设置的终端页中的「右键单击」。
-    RightClick,
     /// 设置中字体一行的下拉按钮。
     Font(Setting),
     /// 设置的格式化页中一种语言的格式化（修复）工具。
     Tool(Task, &'static str),
-    /// 设置的语言服务器页中一种语言（语言 id）的第几个服务器（从 0 起，0 为主服务器）。
-    LspServer(&'static str, usize),
-    /// 设置的语言服务器页中「服务器」一组下面的「添加语言…」。
-    AddLspLanguage,
     /// 状态栏中一个文档的缩进。
     Indent(DocumentId),
     /// 状态栏中一个文档的行尾。
@@ -1027,77 +580,12 @@ pub enum MenuTarget {
     Keymap,
     /// 状态栏中一个文档的语言。
     Language(DocumentId),
-    /// 分支选择器里第几个分支（[`crate::app::git::GitState::branches`] 的下标）的操作。
-    BranchOps(usize),
-    /// 分支选择器中第几个标签（`GitState::tags` 的下标）行尾的「⋯」。
-    TagOps(usize),
-    /// 位置选择器里一个位置的操作：目录，以及它在当前仓库的工作树列表里的下标。
-    Location(PathBuf, Option<usize>),
-    /// 提交视图标题行的「⋯」。
-    CommitMore,
-    /// 提交视图「提交 ⌄」拆分按钮的箭头。
-    CommitButton,
-    /// 提交视图底部「上一次提交」那一栏的「⋯」。
-    LastCommit,
     /// 文件树工具栏的「⋯」：收起的各个工具。
     TreeTools,
     /// 标签栏最右端「⌄」弹出的标签列表。
     TabList,
-    /// 编辑区有终端时标签栏的「+」弹出的菜单：新建文件、新建终端。
-    NewTab,
     /// LaTeX 预览右上角的错误数弹出的错误列表。
     LatexProblems,
-    /// 状态栏中的语言服务器菜单。
-    Lsp(DocumentId),
-    /// 按文件分组的语言服务器问题列表。
-    LspProblems,
-    /// 光标处的代码操作菜单。
-    LspActions,
-    /// 终端面板标签栏上的运行配置列表。
-    RunConfigs,
-    /// 终端面板标签栏上可选的 shell。
-    TerminalShells,
-    /// 提交视图改动列表里的一个文件。
-    CommitFile(PathBuf),
-    /// 提交视图中一个仓库的标题行（含「没有更改的仓库」下的各行）：该仓库的根目录。
-    Repository(PathBuf),
-    /// 推送对话框的远程。
-    FormRemote,
-    /// 交互式变基列表第几行的处理方式。
-    RebaseAction(usize),
-    /// 提交视图里第几条储藏的菜单：应用、应用并删除、删除。
-    StashRow(usize),
-    /// 提交视图里储藏太多时「还有 N 条」弹出的菜单：每条储藏一个子菜单。
-    StashList,
-    /// 状态栏的位置菜单：弹出时的各个位置，菜单项按下标对应。
-    StatusPlaces(Vec<Place>),
-    /// 状态栏远程按钮的转发菜单：打开的目录所在的主机，弹出时的各个转发，以及没能恢复的转发，
-    /// 菜单项按下标对应。
-    Ports(
-        noto_backend::Target,
-        Vec<noto_backend::remote::PortForward>,
-        Vec<noto_config::ForwardPort>,
-    ),
-    /// 日志标题栏的「作者」下拉。
-    LogAuthor,
-    /// 日志标题栏的「⋯」：显示哪几列。
-    LogColumns,
-    /// 日志标题栏的「日期」下拉。
-    LogDate,
-    /// 日志标题栏的「路径」下拉。
-    LogPath,
-    /// 日志里的一个提交（完整的提交号）。
-    LogCommit(String),
-    /// 日志里选中的一段提交（完整的提交号，新的在前）。
-    LogCommits(Vec<String>),
-    /// 提交视图中提交历史里的一个提交（完整的提交号）。
-    HistoryCommit(String),
-    /// 日志详情（或比较）里改动的一个文件：文件列表里的下标和文件的路径。
-    LogFile(usize, PathBuf),
-    /// 终端标签栏上的一个标签（编号）。
-    TerminalTab(u16),
-    /// 右键点着的终端编号和命令块编号，菜单打开后不随当前焦点改变。
-    Terminal(u16, Option<u32>),
     /// 全局搜索结果里的一行：文件的路径和该文件中第几处匹配（`None` 是文件行），和
     /// `GlobalSearch::selected` 的记法相同。
     SearchResult(PathBuf, Option<usize>),
@@ -1116,13 +604,6 @@ pub struct ContextMenu {
     pub entries: Vec<MenuEntry>,
     /// 项目菜单弹出时的最近目录。
     pub recent: Vec<PathBuf>,
-    /// 弹出菜单时的分支列表：菜单项中的分支下标按此列表解释。
-    ///
-    /// 菜单打开期间 Git 状态可能刷新，最新的列表与菜单项不再对应。只有分支、日志的分支筛选和
-    /// 「基于」菜单记录此列表，其余菜单为空。
-    pub branches: Vec<noto_editor::git::Branch>,
-    /// 弹出菜单时的储藏列表：菜单项中的储藏下标按此列表解释，记录规则同 `branches`。
-    pub stashes: Vec<noto_editor::git::Stash>,
     /// 没有系统菜单时在窗口里画出来的菜单；用系统菜单时为 `None`。
     pub popup: Option<PopupMenu>,
 }

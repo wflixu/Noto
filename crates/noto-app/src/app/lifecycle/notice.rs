@@ -19,8 +19,6 @@ pub use stack::{Logged, Notice, NoticeKey, Notices};
 /// 点击提示条按钮后执行的操作。
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoticeAction {
-    /// 启用提示中列出的服务器。
-    EnableLsp(crate::app::lsp::ServerKey),
     /// 「查看输出」：在只读标签中打开格式化工具的完整输出。
     ShowOutput(String),
     /// 「安装方法」：在只读标签中打开各个格式化工具的安装说明。
@@ -29,30 +27,14 @@ pub enum NoticeAction {
     Install { tools: Vec<String>, dir: PathBuf },
     /// 「去设置」：打开设置的格式化一页，在那里指定工具命令。
     FormatSettings,
-    /// 「查看输出」：在只读标签中打开 Git 操作的输出。
-    GitOutput,
-    /// 「信任此仓库…」：操作因这个仓库的配置不可信而被拒绝，再次询问是否信任。
-    TrustGitRepository(PathBuf),
-    /// 「重新连接」：重新连接远端主机并回到其上的目录。
-    Reconnect(PathBuf),
-    /// 「取消」：取消正在进行的到远端主机的连接。
-    CancelConnect,
     /// 「取消」：取消文件树里正在进行的复制。
     CancelCopy,
-    /// 在系统文件管理器中显示这个路径，如刚下载到本机的文件。
-    Reveal(PathBuf),
     /// 「以管理员身份重试…」：保存被系统拒绝的文档，经系统的授权对话框再保存一次。
     SaveAsAdmin(DocumentId),
-    /// 「查看更新日志」：在阅读标签中打开上次运行的版本（没有记录时为 `None`）之后的各版。
-    ReleaseNotes(Option<String>),
     /// 「打开项目」：打开该项目文件。
     OpenProject(PathBuf),
     /// 「打开设置」：在设置中显示 `Ctrl` 与这个字符的组合归 Vim 还是编辑器的一行。
     VimKey(char),
-    /// 「打开设置」：在设置中定位到该设置项。
-    ShowSetting(Setting),
-    /// 「新建终端」：用于只对新终端生效的设置。
-    NewTerminal,
 }
 
 /// 提示的种类，决定提示条左侧的图标和颜色。
@@ -72,32 +54,20 @@ pub enum NoticeKind {
 impl NoticeAction {
     /// 是否这条提示说明的事情正在进行：提示条上显示转动的图标，而不是提醒图标。
     pub fn in_progress(&self) -> bool {
-        matches!(self, NoticeAction::CancelConnect | NoticeAction::CancelCopy)
+        matches!(self, NoticeAction::CancelCopy)
     }
 
     /// 按钮上显示的文字。
     pub fn label(&self) -> &'static str {
         match self {
-            NoticeAction::EnableLsp(_) => t!("lsp-enable"),
-            NoticeAction::ShowOutput(_) | NoticeAction::GitOutput => {
-                t!("workspace-notice-show-output")
-            }
+            NoticeAction::ShowOutput(_) => t!("workspace-notice-show-output"),
             NoticeAction::Install { .. } => t!("workspace-notice-install"),
-            NoticeAction::FormatSettings
-            | NoticeAction::VimKey(_)
-            | NoticeAction::ShowSetting(_) => {
+            NoticeAction::FormatSettings | NoticeAction::VimKey(_) => {
                 t!("workspace-notice-open-settings")
             }
-            NoticeAction::Reconnect(_) => t!("workspace-notice-reconnect"),
-            NoticeAction::CancelConnect | NoticeAction::CancelCopy => {
-                t!("workspace-notice-cancel")
-            }
-            NoticeAction::ReleaseNotes(_) => t!("workspace-notice-release-notes"),
-            NoticeAction::Reveal(_) => crate::system::reveal_label(),
+            NoticeAction::CancelCopy => t!("workspace-notice-cancel"),
             NoticeAction::SaveAsAdmin(_) => t!("workspace-save-admin"),
             NoticeAction::OpenProject(_) => t!("workspace-notice-open-project"),
-            NoticeAction::TrustGitRepository(_) => t!("workspace-notice-trust-repository"),
-            NoticeAction::NewTerminal => t!("cmd-new-terminal"),
         }
     }
 }
@@ -152,13 +122,6 @@ impl App {
     pub(crate) fn status_text(&self) -> Option<Cow<'_, str>> {
         if let Some(hint) = self.chord_hint() {
             return Some(Cow::Owned(hint));
-        }
-        // 就地重命名期间显示确认与取消的按键，确认之后显示正在等待服务器应答。
-        if let Some(committed) = self.lsp_rename_state() {
-            return Some(Cow::Borrowed(match committed {
-                true => t!("lsp-renaming"),
-                false => t!("lsp-rename-hint"),
-            }));
         }
         if let Some(message) = &self.status.message {
             return Some(Cow::Borrowed(message));
@@ -219,25 +182,6 @@ impl App {
             kind,
             text: message.into(),
             detail: None,
-            action: Some(action),
-            life: Some(NOTICE_ACTION_DURATION),
-        });
-    }
-
-    /// 显示带一个按钮的提示，消息下方以次要文字显示一行说明 `detail`，例如操作的风险；显示时间
-    /// 为 [`NOTICE_ACTION_DURATION`]。
-    pub(in crate::app) fn notify_detailed(
-        &mut self,
-        kind: NoticeKind,
-        message: impl Into<String>,
-        detail: impl Into<String>,
-        action: NoticeAction,
-    ) {
-        self.post_notice(Posted {
-            key: None,
-            kind,
-            text: message.into(),
-            detail: Some(detail.into()),
             action: Some(action),
             life: Some(NOTICE_ACTION_DURATION),
         });
@@ -320,7 +264,6 @@ impl App {
     /// 执行提示上的按钮 `action` 对应的操作。
     fn perform_notice_action(&mut self, action: NoticeAction) {
         match action {
-            NoticeAction::EnableLsp(key) => self.enable_lsp(key),
             NoticeAction::ShowOutput(text) => {
                 self.editor
                     .show_output(t!("workspace-format-output-title"), &text);
@@ -333,22 +276,10 @@ impl App {
                 self.open_settings();
                 self.settings_show_page(SettingsPage::Format);
             }
-            NoticeAction::GitOutput => self.show_git_output(),
-            NoticeAction::TrustGitRepository(root) => self.review_git_trust(&root),
-            NoticeAction::Reconnect(folder) => {
-                self.reopen_remote(&folder);
-            }
-            NoticeAction::CancelConnect => self.cancel_remote(),
             NoticeAction::CancelCopy => self.cancel_copies(),
-            NoticeAction::Reveal(path) => self.reveal_in_file_manager(&path),
             NoticeAction::SaveAsAdmin(id) => self.save_as_admin(id),
-            NoticeAction::ReleaseNotes(previous) => {
-                self.open_release_notes(crate::release_notes::Scope::Since(previous));
-            }
             NoticeAction::OpenProject(file) => self.open_project_file(&file),
             NoticeAction::VimKey(c) => self.show_setting(Setting::VimKey(c)),
-            NoticeAction::ShowSetting(setting) => self.show_setting(setting),
-            NoticeAction::NewTerminal => self.new_terminal_tab(),
         }
         self.request_redraw();
     }

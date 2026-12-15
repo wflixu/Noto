@@ -888,11 +888,11 @@ impl Document {
                 OpenedContent::Text(loaded)
             }
         };
-        // 远端的文件：内容和 `.editorconfig` 各要一次往返，互不依赖，同时进行。
-        let remote = noto_backend::is_remote(path);
-        let lookup = || editorconfig::lookup(path);
-        let (config, content) = crate::background::both(remote, lookup, content);
-        Opened { config, content }
+        let config = editorconfig::lookup(path);
+        Opened {
+            config,
+            content: content(),
+        }
     }
 
     /// 用后台读好的 `opened`（[`Document::read_any`]）建文档，自身不访问磁盘；结果和
@@ -969,7 +969,6 @@ impl Document {
         self.text = text;
         // 运行命令的诊断按原文的位置记录，换入其他内容后不再对应。
         self.run = None;
-        self.reset_lsp_text();
         self.whole.forget();
         self.clear_folds();
         self.line_ending = line_ending;
@@ -1005,7 +1004,7 @@ fn load_as(
         if let Some(progress) = progress {
             progress.begin(opened.metadata.len);
         }
-        return load_large(path, opened, Some(encoding), progress);
+        return load_large(opened, Some(encoding), progress);
     }
     // 读取期间文件可能继续增长，不按小文件的方式无限读入。
     let mut bytes = Vec::new();
@@ -1171,94 +1170,6 @@ impl Document {
     }
 }
 
-/// 打开远端的大文件：先复制到本机（[`copy_remote`]），再在副本上按需读取（见
-/// [`LargeText::open_mirror`]）。耗时与文件大小成正比，应在后台线程调用。
-fn open_remote_large(
-    opened: noto_backend::fs::Opened,
-    progress: Option<&ReadProgress>,
-) -> io::Result<LargeText> {
-    let modified = opened.metadata.modified;
-    let (remote, copy) = copy_remote(opened, progress)?;
-    LargeText::open_mirror(remote, copy, modified)
-}
-
-/// 把打开的远端文件 `opened` 复制到本机缓存目录中关闭即删除的临时文件，返回远端文件的句柄和
-/// 该临时文件：界面线程不能等待远端的应答（`noto_backend::remote::forbid_blocking`），按需读取的
-/// 内容要在本机。
-///
-/// 只复制打开时的大小，副本与 `opened.metadata` 对应。打开时已取回的开头部分直接写入，其余按
-/// [`MAX_READ`](noto_backend::fs::MAX_READ) 分块、同时发出 [`IN_FLIGHT`] 个请求：顺序读取时
-/// 每块都要等一次往返，速度受网络延迟而不是带宽限制。复制的字节计入 `progress`，`progress`
-/// 取消时停止。耗时与文件大小成正比，应在后台线程调用。
-///
-/// # Errors
-///
-/// 无法确定缓存目录、读取远端文件、写入副本失败（例如磁盘已满）或复制期间文件变短时返回原因。
-fn copy_remote(
-    mut opened: noto_backend::fs::Opened,
-    progress: Option<&ReadProgress>,
-) -> io::Result<(noto_backend::fs::Handle, std::fs::File)> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    let block = u64::from(noto_backend::fs::MAX_READ);
-    let dir = noto_config::files::cache_dir()
-        .ok_or_else(|| io::Error::other(t!("editor-remote-copy-no-cache")))?;
-    let copy = noto_backend::local::scratch_file(&dir.join("remote"))?;
-    let size = opened.metadata.len;
-    // 第一次读取给出打开时已取回的开头部分，不发请求。
-    let mut buf = vec![0; size.min(block) as usize];
-    let head = opened.reader()?.read(&mut buf)?;
-    noto_backend::local::write_at(&copy, 0, &buf[..head])?;
-    if let Some(progress) = progress {
-        progress.add(head as u64);
-    }
-    let remote = opened.into_handle();
-    let next = AtomicU64::new(head as u64);
-    let fetch = || -> io::Result<()> {
-        let mut buf = vec![0; block as usize];
-        let mut chunk = || -> io::Result<()> {
-            loop {
-                let at = next.fetch_add(block, Ordering::Relaxed);
-                if at >= size {
-                    return Ok(());
-                }
-                if progress.is_some_and(ReadProgress::is_cancelled) {
-                    return Err(super::progress::cancelled());
-                }
-                let want = (size - at).min(block) as usize;
-                if remote.read_full(at, &mut buf[..want])? < want {
-                    return Err(io::ErrorKind::UnexpectedEof.into());
-                }
-                noto_backend::local::write_at(&copy, at, &buf[..want])?;
-                if let Some(progress) = progress {
-                    progress.add(want as u64);
-                }
-            }
-        };
-        // 失败时让其余的线程不再领取新的块。
-        chunk().inspect_err(|_| next.store(size, Ordering::Relaxed))
-    };
-    std::thread::scope(|scope| {
-        let helpers: Vec<_> = (1..IN_FLIGHT).map(|_| scope.spawn(fetch)).collect();
-        let mine = fetch();
-        (helpers.into_iter())
-            .map(|helper| {
-                helper
-                    .join()
-                    .unwrap_or_else(|e| std::panic::resume_unwind(e))
-            })
-            .fold(mine, Result::and)
-    })?;
-    Ok((remote, copy))
-}
-
-/// 复制远端文件时同时在途的读取请求数（个）。
-///
-/// 取值由两方面约束：每个请求至多 `MAX_READ`（1 MiB），4 个在途时每次往返取回 4 MiB，往返
-/// 100 ms 的连接上约 40 MB/s；在途的应答在连接上排队，过多时同一连接上的其他请求（列目录、
-/// 保存）等待变长。
-const IN_FLIGHT: usize = 4;
-
 /// 与 [`load`] 相同，但非 UTF-8 的文件优先按 `prefer`（用户通过「通过编码重新打开」选择的编码）
 /// 解码；已读的字节计入 `progress`。
 ///
@@ -1296,7 +1207,7 @@ fn load_with(
             Encoding::Legacy(_) => Some(prefer),
             _ => None,
         };
-        return load_large(path, opened, chosen, progress);
+        return load_large(opened, chosen, progress);
     }
 
     // 合法的 UTF-8 边读边建 rope，内存中不会同时存在整个文件的另一份副本；BOM 的处理与
@@ -1362,13 +1273,12 @@ fn load_with(
 
 /// 建立大文件的行索引，按所选或检测到的字符编码分块解码。
 fn load_large(
-    path: &Path,
     opened: noto_backend::fs::Opened,
     chosen: Option<Encoding>,
     progress: Option<&ReadProgress>,
 ) -> Result<Loaded, OpenError> {
     let (len, mtime) = (opened.metadata.len, opened.metadata.modified);
-    let (large, encoding) = read_large(path, opened, chosen, progress)?;
+    let (large, encoding) = read_large(opened, chosen, progress)?;
     Ok(Loaded {
         line_ending: if large.is_crlf() {
             LineEnding::CrLf
@@ -1384,17 +1294,12 @@ fn load_large(
 }
 
 fn read_large(
-    path: &Path,
     opened: noto_backend::fs::Opened,
     chosen: Option<Encoding>,
     progress: Option<&ReadProgress>,
 ) -> io::Result<(LargeText, Encoding)> {
     let wide = utf16_text(&opened.head);
-    let raw = if noto_backend::is_remote(path) {
-        open_remote_large(opened, progress)?
-    } else {
-        LargeText::open_counting(opened.into_handle(), progress)?
-    };
+    let raw = LargeText::open_counting(opened.into_handle(), progress)?;
     match chosen {
         Some(Encoding::Binary) => Ok((raw, Encoding::Binary)),
         Some(Encoding::Utf8) if raw.has_bom() => raw.decode_file(chosen, progress),

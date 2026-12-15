@@ -13,7 +13,6 @@ impl App {
     pub(in crate::app) fn on_ime(&mut self, ime: Ime) {
         if matches!(ime, Ime::Preedit(..) | Ime::Commit(_)) {
             self.dismiss_hover_card();
-            self.dismiss_lsp_hover();
         }
         // 输入法每次启用时清除此前告知的候选窗位置（Wayland 上窗口获得键盘焦点即重新启用），
         // 下一帧重新告知。
@@ -50,9 +49,7 @@ impl App {
                 let focus = self.focus;
                 match focus {
                     focus if focus.is_field() => self.edit_field(|field| field.insert(&text)),
-                    Focus::Editor if self.diff_edit_text(&text) => {}
                     Focus::Editor => self.insert_typed_text(text),
-                    Focus::Terminal => self.terminal_commit(&text),
                     _ => {}
                 }
             }
@@ -76,8 +73,8 @@ impl App {
 
     /// 输入法正在组字的文字，只在焦点位于 `focus` 时返回。
     ///
-    /// 组字文字显示在焦点所在的一处：编辑区、可编辑的预览和终端都读取同一份文字，各自只在
-    /// 持有焦点时显示。
+    /// 组字文字显示在焦点所在的一处：编辑区和可编辑的预览都读取同一份文字，各自只在持有
+    /// 焦点时显示。
     pub(crate) fn preedit_at(&self, focus: Focus) -> &str {
         if self.focus == focus {
             &self.ime.preedit
@@ -86,15 +83,14 @@ impl App {
         }
     }
 
-    /// 焦点所在的位置是否可以输入文字：输入框、未结束的终端，或者可以编辑文字的文档（含光标
-    /// 位于差异中）。输入法只在这些位置生效。
+    /// 焦点所在的位置是否可以输入文字：输入框，或者可以编辑文字的文档（含光标位于差异中）。
+    /// 输入法只在这些位置生效。
     ///
     /// Vim 模式下只有插入模式可以输入文字：其余模式停用输入法，按键以字符送达。查找对话框处于
     /// 普通模式时同样如此。
     pub(in crate::app) fn takes_text(&self) -> bool {
         match self.focus {
             Focus::SearchDialog | Focus::SearchMask if self.search_dialog_normal() => false,
-            Focus::Terminal => self.terminal.tab().is_some_and(|t| t.ended.is_none()),
             Focus::Editor
                 if self
                     .vim_mode()
@@ -102,10 +98,7 @@ impl App {
             {
                 false
             }
-            Focus::Editor => self.editor.active().is_some_and(|doc| {
-                let diff = doc.diff.as_deref();
-                doc.edits_text() || diff.is_some_and(|v| v.editing || v.read_caret().is_some())
-            }),
+            Focus::Editor => self.editor.active().is_some_and(|doc| doc.edits_text()),
             focus => focus.is_field(),
         }
     }

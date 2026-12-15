@@ -85,11 +85,7 @@ impl App {
     ///
     /// 查找条未打开或查找内容为空时返回 `false`，按键交给编辑区。
     pub(in crate::app) fn select_all_matches(&mut self) -> bool {
-        if !self.bars.find.open
-            || self.bars.search.query.is_empty()
-            || self.diff_active()
-            || self.combined_active()
-        {
+        if !self.bars.find.open || self.bars.search.query.is_empty() {
             return false;
         }
         let Some(doc) = self
@@ -147,9 +143,6 @@ impl App {
 
     /// 只保留主光标（`Esc`）；只有一个光标或改动卡片打开时不处理，返回 `false`，按键交给编辑区。
     pub(in crate::app) fn remove_secondary_cursors(&mut self) -> bool {
-        if self.git.changes.popup.is_some() {
-            return false;
-        }
         let removed = self
             .editor
             .active_mut()

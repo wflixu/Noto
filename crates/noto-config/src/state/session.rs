@@ -5,11 +5,8 @@ use std::path::PathBuf;
 use super::aux_layout::{aux_json, read_aux};
 use super::chosen::{chosen_json, read_chosen};
 use super::places::read_views;
-use super::repositories::read_repositories;
-use super::terminal::read_terminal_groups;
 use super::{
-    Json, Session, Tab, TerminalSession, panes_json, read_panes, repositories_json,
-    terminal_groups_json, window_frame, window_json,
+    Json, Session, Tab, panes_json, read_panes, window_frame, window_json,
 };
 
 /// 返回现场 `session` 在状态文件中的写法。
@@ -50,61 +47,6 @@ pub(super) fn session_json(session: &Session) -> Json {
         });
         items.push(("outline", Json::Object(files.collect())));
     }
-    if let Some(t) = &session.terminal {
-        let number = |n: f32| Json::Number(f64::from(n));
-        let mut fields = vec![
-            ("tabs", Json::Array(t.tabs.iter().map(path).collect())),
-            ("active", Json::Number(t.active as f64)),
-            ("open", Json::Bool(t.open)),
-            ("height", number(t.height)),
-            ("width", number(t.width)),
-        ];
-        // 没有最大化时不写。
-        if t.maximized {
-            fields.push(("maximized", Json::Bool(true)));
-        }
-        if t.other_open {
-            fields.push(("otherOpen", Json::Bool(true)));
-        }
-        if t.other_maximized {
-            fields.push(("otherMaximized", Json::Bool(true)));
-        }
-        // 竖向列表没有拖过时不写。
-        if t.list_width > 0.0 {
-            fields.push(("listWidth", number(t.list_width)));
-        }
-        if let Some(right) = t.right {
-            fields.push(("right", Json::Bool(right)));
-        }
-        // 都没起名字时不写。
-        if t.names.iter().any(|n| !n.is_empty()) {
-            let names = t.names.iter().map(|n| Json::String(n.clone()));
-            fields.push(("names", Json::Array(names.collect())));
-        }
-        // 都是默认 shell 时不写。
-        if t.shells.iter().any(|s| !s.is_empty()) {
-            let shells = t.shells.iter().map(|s| Json::String(s.clone()));
-            fields.push(("shells", Json::Array(shells.collect())));
-        }
-        // 都没保存输出时不写。
-        if t.outputs.iter().any(|o| !o.is_empty()) {
-            let outputs = t.outputs.iter().map(|o| Json::String(o.clone()));
-            fields.push(("outputs", Json::Array(outputs.collect())));
-        }
-        if let Some(groups) = terminal_groups_json(&t.groups) {
-            fields.push(("groups", groups));
-        }
-        items.push(("terminal", Json::object(fields)));
-    }
-    if let Some(run) = &session.run {
-        items.push(("run", Json::String(run.clone())));
-    }
-    if let Some(folder) = &session.run_folder {
-        items.push(("runFolder", path(folder)));
-    }
-    if let Some(python) = &session.python {
-        items.push(("python", path(python)));
-    }
     if !session.folders.is_empty() {
         let folders = session.folders.iter().map(&path);
         items.push(("folders", Json::Array(folders.collect())));
@@ -133,9 +75,6 @@ pub(super) fn session_json(session: &Session) -> Json {
     }
     if let Some(panes) = &session.panes {
         items.push(("panes", panes_json(panes)));
-    }
-    if let Some(repositories) = repositories_json(&session.repositories) {
-        items.push(("repositories", repositories));
     }
     if let Some(aux) = &session.aux {
         items.push(("aux", aux_json(aux)));
@@ -237,56 +176,6 @@ pub(super) fn read_session(
     for key in ["pdfPlaces", "bookPlaces"] {
         earlier.extend(read_views(s.get(key)));
     }
-    let terminal = s.get("terminal").and_then(Json::as_object).and_then(|t| {
-        let number = |key| {
-            t.get(key)
-                .and_then(Json::as_number)
-                .filter(|n| n.is_finite() && *n >= 0.0)
-        };
-        let tabs: Vec<PathBuf> = t
-            .get("tabs")?
-            .as_array()?
-            .iter()
-            .filter_map(Json::as_str)
-            .map(PathBuf::from)
-            .collect();
-        let shells = t.get("shells").and_then(Json::as_array).map(|shells| {
-            let shells = shells.iter().map(|s| s.as_str().unwrap_or_default());
-            shells.map(str::to_owned).collect()
-        });
-        let names = t.get("names").and_then(Json::as_array).map(|names| {
-            let names = names.iter().map(|n| n.as_str().unwrap_or_default());
-            names.map(str::to_owned).collect()
-        });
-        // 只认由字母、数字和 `-` 组成的文件名：状态文件被改过时也不会指到目录外的文件。
-        let outputs = t.get("outputs").and_then(Json::as_array).map(|outputs| {
-            let plain = |o: &&str| o.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-            let outputs = outputs
-                .iter()
-                .map(|o| o.as_str().filter(plain).unwrap_or_default());
-            outputs.map(str::to_owned).collect()
-        });
-        let groups = read_terminal_groups(t, tabs.len());
-        (!tabs.is_empty()).then(|| TerminalSession {
-            active: number("active").map_or(0, |n| (n as usize).min(tabs.len() - 1)),
-            tabs,
-            names: names.unwrap_or_default(),
-            shells: shells.unwrap_or_default(),
-            outputs: outputs.unwrap_or_default(),
-            open: t.get("open").and_then(Json::as_bool).unwrap_or(false),
-            height: number("height").unwrap_or(0.0) as f32,
-            width: number("width").unwrap_or(0.0) as f32,
-            list_width: number("listWidth").unwrap_or(0.0) as f32,
-            maximized: t.get("maximized").and_then(Json::as_bool).unwrap_or(false),
-            other_open: t.get("otherOpen").and_then(Json::as_bool).unwrap_or(false),
-            other_maximized: t
-                .get("otherMaximized")
-                .and_then(Json::as_bool)
-                .unwrap_or(false),
-            right: t.get("right").and_then(Json::as_bool),
-            groups,
-        })
-    });
     let folders = (s
         .get("folders")
         .and_then(Json::as_array)
@@ -310,10 +199,6 @@ pub(super) fn read_session(
         bookmarks,
         outline,
         folds,
-        terminal,
-        run: s.get("run").and_then(Json::as_str).map(str::to_owned),
-        run_folder: s.get("runFolder").and_then(Json::as_str).map(PathBuf::from),
-        python: s.get("python").and_then(Json::as_str).map(PathBuf::from),
         folders,
         readonly,
         languages: read_chosen(s, "languages"),
@@ -324,7 +209,6 @@ pub(super) fn read_session(
         sidebar_hidden: (s.get("sidebarHidden").and_then(Json::as_bool)).unwrap_or(false),
         window: (s.get("window").and_then(Json::as_object)).and_then(window_frame),
         panes: s.get("panes").and_then(read_panes),
-        repositories: read_repositories(s),
         aux: read_aux(s),
     })
 }

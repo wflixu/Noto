@@ -14,7 +14,6 @@ pub(super) mod places;
 mod ruler;
 mod sticky;
 
-pub(in crate::view) use area::{blame_ages, draw_blame_cell};
 
 use area::draw_text_area;
 pub(super) use caret::*;
@@ -25,7 +24,6 @@ pub(in crate::view) use placeholder::draw_waiting;
 use placeholder::*;
 pub(crate) use ruler::*;
 use sticky::*;
-pub(in crate::view) use sticky::{draw_pinned_rows, draw_pinned_shadow, pinned_height};
 
 use std::fmt::Write as _;
 use std::ops::{ControlFlow, Range};
@@ -41,11 +39,11 @@ use noto_preview::image::Source;
 use noto_syntax::TokenKind;
 
 use super::*;
-use crate::app::{BraceKey, Focus, MARK_W, PlaceholderAction, fold_column, mark_x, ruler_rows};
-use crate::layout::{GIT_LANE, MARK_LANE, Ruler, editor_content_height};
+use crate::app::{BraceKey, Focus, PlaceholderAction, fold_column};
+use crate::layout::{MARK_LANE, Ruler, editor_content_height};
 use crate::system;
 
-/// 行号栏里问题圆点的直径（逻辑像素，6）：LaTeX 编译出错的行和带语言服务器诊断的行。
+/// 行号栏里问题圆点的直径（逻辑像素，6）：LaTeX 编译出错的行和带诊断的行。
 ///
 /// 与书签标记同宽，放在书签的位置；诊断说明卡片中的级别圆点同样大小。
 pub(in crate::view) const PROBLEM_DOT: f32 = 6.0;
@@ -53,8 +51,8 @@ pub(in crate::view) const PROBLEM_DOT: f32 = 6.0;
 /// 返回诊断级别的轻重，数值越大越严重；一行有多条诊断时，行号栏按最严重的一条着色。
 ///
 /// 未标明级别的诊断按警告处理。
-pub(in crate::view) fn severity_rank(severity: Option<noto_lsp::Severity>) -> u8 {
-    use noto_lsp::Severity;
+pub(in crate::view) fn severity_rank(severity: Option<noto_editor::Severity>) -> u8 {
+    use noto_editor::Severity;
     match severity {
         Some(Severity::Error) => 3,
         Some(Severity::Warning) | None => 2,
@@ -66,8 +64,8 @@ pub(in crate::view) fn severity_rank(severity: Option<noto_lsp::Severity>) -> u8
 /// 返回诊断级别在行号栏问题圆点和诊断说明中的颜色。
 ///
 /// 未标明级别的诊断按警告着色。
-pub(in crate::view) fn severity_color(p: &Palette, severity: Option<noto_lsp::Severity>) -> Color {
-    use noto_lsp::Severity;
+pub(in crate::view) fn severity_color(p: &Palette, severity: Option<noto_editor::Severity>) -> Color {
+    use noto_editor::Severity;
     match severity {
         Some(Severity::Error) => p.error,
         Some(Severity::Warning) | None => p.warning,
@@ -92,7 +90,7 @@ const BRACE_SCAN_LIMIT: usize = 20_000;
 /// 没有标签时绘制开始页或欢迎页。
 pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) {
     // 文字区自己裁剪，悬停卡片等可以伸出编辑区；其余视图（开始页、预览、差异、日志、十六进制）
-    // 都裁剪在编辑区内，终端最大化后编辑区为零宽、零高时一点也不画。
+    // 都裁剪在编辑区内，辅助栏最大化后编辑区为零宽、零高时一点也不画。
     let area = app.layout.editor;
     if let Some(index) = frame.within(area, |frame| draw_surface(app, frame)) {
         draw_text_area(app, frame, index);
@@ -257,19 +255,6 @@ fn draw_surface(app: &mut App, frame: &mut Frame<'_>) -> Option<usize> {
     // 分栏时保留预览图片的缓存供 `draw_split` 使用。
     if app.layout.split.w <= 0.0 {
         app.preview.picture_cache = None;
-    }
-    if app.editor.documents[index].diff.is_some() {
-        diff::draw_diff(app, frame, index);
-        return None;
-    }
-    if app.editor.documents[index].log.is_some() {
-        let id = app.editor.documents[index].id;
-        super::git::log::draw_log(app, frame, id);
-        return None;
-    }
-    if app.combined_active() {
-        diff::combined::draw_combined(app, frame, index);
-        return None;
     }
     if app.editor.documents[index].hex.is_some() {
         hex::draw_hex(app, frame, index);

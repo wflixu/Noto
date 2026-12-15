@@ -38,14 +38,14 @@ fn head_cells(line: ropey::RopeSlice<'_>, tab_width: usize) -> usize {
 impl App {
     /// 返回行号栏的宽度（逻辑像素）。显示行号时随行数的位数变化，至少按 2 位计算。
     ///
-    /// 隐藏行号时只保留改动标记栏。开启逐行追溯时，两种布局都计入追溯栏的宽度。
+    /// 隐藏行号时只保留改动标记栏。
     pub(in crate::app) fn gutter_width(&self) -> f32 {
         if !self.line_numbers_shown() {
-            return GUTTER_MARK_STRIP + self.blame_width();
+            return GUTTER_MARK_STRIP;
         }
         let digits = self.line_count().max(1).ilog10() as usize + 1;
         let numbers = digits.max(2) as f32 * self.metrics.cell;
-        numbers + 2.0 * GUTTER_PADDING + self.blame_width()
+        numbers + 2.0 * GUTTER_PADDING
     }
 
     /// 是否在编辑区左侧显示行号。隐藏时行号栏只保留改动标记栏，不画折叠箭头和书签。
@@ -93,7 +93,7 @@ impl App {
         ((room / self.metrics.cell).floor() as usize).max(10)
     }
 
-    /// 编辑区是否被铺满的终端遮住（排版时宽度置零）。
+    /// 编辑区是否被铺满的辅助栏遮住（排版时宽度置零）。
     ///
     /// 这时按宽度排版的内容（自动换行、合并差异、三栏合并、PDF 页面）保持原状：按零宽重算只会
     /// 得到极窄的结果，露出时还要沿用它直到过渡结束。
@@ -101,17 +101,17 @@ impl App {
         self.layout.editor.w <= 0.0
     }
 
-    /// 文本区宽度是否正在逐帧变化：侧栏或终端面板的动画进行中，或正在拖动两者的分隔条。
+    /// 文本区宽度是否正在逐帧变化：侧栏或辅助栏的动画进行中，或正在拖动两者的分隔条。
     pub(in crate::app) fn text_width_changing(&self) -> bool {
         self.panels.sidebar.motion.is_some()
-            || self.terminal.primary.motion.is_some()
-            || self.terminal.primary.grow.is_some()
-            || self.terminal.other.motion.is_some()
-            || self.terminal.other.grow.is_some()
+            || self.docks.primary.motion.is_some()
+            || self.docks.primary.grow.is_some()
+            || self.docks.other.motion.is_some()
+            || self.docks.other.grow.is_some()
             || matches!(
                 self.pointer.drag,
                 Drag::Splitter { .. }
-                    | Drag::TerminalDivider { .. }
+                    | Drag::DockDivider { .. }
                     | Drag::SplitDivider { .. }
                     | Drag::PaneDivider { .. }
             )
@@ -121,7 +121,7 @@ impl App {
     ///
     /// 重新断行后，屏幕最上方的文字行保持在原位，不随其上方各行段数的变化而移动。
     pub(in crate::app) fn sync_wrap(&mut self) {
-        if self.editor_covered() || self.sync_diff_wrap() {
+        if self.editor_covered() {
             return;
         }
         let width = (self.config.word_wrap == Some(true)).then(|| self.wrap_cells());
@@ -229,14 +229,6 @@ impl App {
         let message = match (self.config.word_wrap == Some(true), self.editor.active()) {
             // 编辑区被遮住时尚未断行，无从得知结果。
             (true, _) if self.editor_covered() => t!("editor-word-wrap-on"),
-            (true, _) if self.combined_active() && self.combined_wrap_refused() => {
-                t!("editor-word-wrap-on-large")
-            }
-            (true, _) if self.combined_active() => t!("editor-word-wrap-on"),
-            (true, Some(doc)) if doc.diff.as_deref().is_some_and(|v| !v.is_wrapping()) => {
-                t!("editor-word-wrap-on-large")
-            }
-            (true, Some(doc)) if doc.diff.is_some() => t!("editor-word-wrap-on"),
             (true, Some(doc)) if doc.wrap_pending() => t!("editor-word-wrap-on-pending"),
             (true, Some(doc)) if !doc.is_wrapping() => t!("editor-word-wrap-on-table"),
             (true, _) => t!("editor-word-wrap-on"),
@@ -325,10 +317,6 @@ impl App {
 
     /// 返回当前文档的显示行数；已折叠的行不计入。
     pub(in crate::app) fn row_count(&self) -> usize {
-        // 「未提交的更改」标签的内容不在文档里，按各段的总长算。
-        if self.combined_active() {
-            return self.combined_rows();
-        }
         self.editor.active().map_or(0, |d| d.row_count())
     }
 
@@ -355,29 +343,12 @@ impl App {
 
     /// 返回编辑区竖直滚动条的轨道，供绘制和点击共用。
     ///
-    /// 差异标签让出顶部的标题栏，滑块、概览标尺和点击范围都不延伸到标题栏中的按钮旁边。
     pub(crate) fn scroll_track(&self) -> Rect {
         let editor = self.layout.editor;
-        // 日志标签：滚动条位于左侧提交列表的右边缘，详情栏不使用该滚动条。面板中的日志有自己的
-        // 滚动条（`Scrollbar::GitPanel`），不经过编辑区的滚动条。
-        if !self.git.panel.docked && self.log_active() {
-            return self.log_parts().list;
-        }
-        if self.combined_active() {
-            return self.combined_parts().body;
-        }
         if self.hex_active() {
             return self.hex_parts().body;
         }
-        if let Some(view) = self.editor.active().and_then(|d| d.diff.as_deref()) {
-            let header = crate::app::diff::diff_top(view);
-            Rect::new(
-                editor.x,
-                editor.y + header,
-                editor.w,
-                (editor.h - header).max(0.0),
-            )
-        } else {
+        {
             editor
         }
     }
@@ -432,7 +403,7 @@ impl App {
         let Some(doc) = self.editor.active_mut() else {
             return 0.0;
         };
-        if doc.diff.is_some() || doc.is_wrapping() {
+        if doc.is_wrapping() {
             return 0.0;
         }
 
@@ -450,7 +421,7 @@ impl App {
             pad: pad.to_bits(),
             cell: cell.to_bits(),
             epoch: doc.long_lines_epoch(),
-            inlays: doc.inlay_epoch(),
+            swatches: doc.swatch_epoch(),
         };
         if let Some((cached, max_x)) = &self.caches.max_scroll_x
             && *cached == key
@@ -467,11 +438,11 @@ impl App {
 
         // 行宽按行缓存：滚动时每帧通常只有少数行新进入可见范围。
         let widths = &mut self.caches.line_widths;
-        let widths_key = (doc.id, doc.revision, tab_width, doc.inlay_epoch());
+        let widths_key = (doc.id, doc.revision, tab_width, doc.swatch_epoch());
         if widths.0 != widths_key {
             // 编辑不影响改动之上的行，这些行宽仍然有效：在超长行中输入时无需每次按键重新测量整屏。
-            let (id, revision, tab, inlays) = widths.0;
-            let kept = match (id, tab, inlays) == (doc.id, tab_width, doc.inlay_epoch()) {
+            let (id, revision, tab, swatches) = widths.0;
+            let kept = match (id, tab, swatches) == (doc.id, tab_width, doc.swatch_epoch()) {
                 true => doc.unchanged_lines_since(revision),
                 false => 0,
             };
@@ -506,8 +477,8 @@ impl App {
                             let slice = content.slice();
                             let cut = slice.len_chars() > MAX_LINE_CHARS;
                             let note = if cut { note_cells() } else { 0 };
-                            let inlays = doc.inlay_gaps(line).before(usize::MAX);
-                            (head_cells(slice, tab_width) + inlays + note, true)
+                            let swatches = doc.swatch_gaps(line).before(usize::MAX);
+                            (head_cells(slice, tab_width) + swatches + note, true)
                         }
                     };
                     // 展开的行在列索引延伸到行尾之前只有估计的宽度，不缓存。
@@ -529,7 +500,6 @@ impl App {
     /// `whole_line` 为 `true` 表示复制的是整行，粘贴到编辑区时插入当前行上方。
     pub(in crate::app) fn set_clipboard(&mut self, text: String, whole_line: bool) {
         if self.clipboard.set_text(text, whole_line) {
-            self.forget_remote_copy();
         }
     }
 
@@ -568,21 +538,6 @@ impl App {
             }
             return;
         }
-        // 日志标签：详情中有选中文字时复制选中的文字，否则复制选中提交的完整提交号，
-        // 效果同点击详情中的提交号。
-        if self.log_focused() {
-            if cut {
-                return;
-            }
-            match self.log_selected_text() {
-                Some(text) => {
-                    self.set_clipboard(text, false);
-                    self.flash(t!("editor-selection-copied"));
-                }
-                None => self.press_log(crate::app::git::log::LogTarget::CopyOid),
-            }
-            return;
-        }
         // 表格：复制选中的单元格（表格只读，剪切也只复制）。
         if self.table_focused() {
             self.copy_table();
@@ -594,10 +549,6 @@ impl App {
                 self.set_clipboard(text, false);
                 self.flash(t!("editor-selection-copied"));
             }
-            return;
-        }
-        if self.lsp_renaming() && self.editor.active().map(|d| d.id) == self.lsp_rename_doc() {
-            self.copy_lsp_rename(cut);
             return;
         }
         let Some(doc) = self.editor.active() else {
@@ -710,7 +661,6 @@ impl App {
             }
             Focus::Editor => self.paste_into_editor(),
             Focus::Tree => self.paste_into_tree(),
-            Focus::Terminal => self.terminal_paste(),
             _ => {}
         }
 
@@ -775,10 +725,6 @@ impl App {
     ///
     /// 文档不可编辑时在状态栏提示原因，不执行命令。
     pub(in crate::app) fn run(&mut self, command: Command) {
-        // 就地重命名期间编辑限制在名称之内并同步到各处出现；其他命令先确认重命名。
-        if self.lsp_renaming() && self.lsp_rename_command(&command) {
-            return;
-        }
         let page = self.page_lines();
         let tab_width = self.editor.active_tab_width();
         let lines_before = self.line_count();
@@ -934,8 +880,8 @@ pub(crate) struct MaxScrollKey {
     cell: u32,
     /// 超长行列索引的计数：展开的行的宽度随之变化，见 `Document::long_lines_epoch`。
     epoch: u64,
-    /// 内联提示的变化计数：提示改变行宽，见 `Document::inlay_epoch`。
-    inlays: u64,
+    /// 颜色色块的变化计数：色块改变行宽，见 `Document::swatch_epoch`。
+    swatches: u64,
 }
 
 /// [`App::text_max_scroll_x`] 缓存行宽的最大行数（行）；超出时清空。
@@ -943,6 +889,6 @@ pub(crate) struct MaxScrollKey {
 /// 只需覆盖近期滚动经过的行，取值远大于一屏的行数。
 const LINE_WIDTHS_MAX: usize = 8192;
 
-/// 各行的显示宽度（显示列），以行号为键；第一项为（文档，版本号，Tab 宽度，内联提示的变化计数），
+/// 各行的显示宽度（显示列），以行号为键；第一项为（文档，版本号，Tab 宽度，色块的变化计数），
 /// 变化时清空。
 pub(crate) type LineWidths = ((DocumentId, u64, usize, u64), HashMap<usize, usize>);

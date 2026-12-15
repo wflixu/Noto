@@ -1,7 +1,6 @@
 //! 文件树各行名字的过渡：合并显示的目录展开、折叠时，以及放不下的名字随鼠标展开、收回时。
 //!
 //! 宽度缓动到新值；相同的前缀保持不动，其余部分旧的先淡出，新的随后淡入，节奏与状态栏相同。
-//! 提交视图的改动列表用同一套（键是文件和目录，见 `CommitName`），两处的名字展开、收回一致。
 
 use std::borrow::Borrow;
 use std::borrow::Cow;
@@ -258,14 +257,6 @@ impl<K: Hash + Eq + Clone> TreeLabels<K> {
 impl App {
     /// 文件树名字本帧是否播放过渡；没有窗口、动态效果关闭时为假。
     pub(crate) fn animate_tree_labels(&mut self) -> bool {
-        self.clock(STATUS_SLIDE).is_some()
-    }
-
-    /// 改动列表名字的过渡条件同 [`App::animate_tree_labels`]；拖动或侧栏开合时直接采用当前布局。
-    pub(crate) fn animate_commit_names(&mut self) -> bool {
-        if !self.idle_pointer() {
-            return false;
-        }
         self.clock(STATUS_SLIDE).is_some()
     }
 }

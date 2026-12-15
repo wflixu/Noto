@@ -20,15 +20,12 @@ const STATUS_GAP: f32 = 15.0;
 /// 状态栏右端相邻两个图标的墨迹之间的距离（逻辑像素）；图标按墨迹宽度排开，宽窄不同的图标
 /// 间隙一致。取自调参：略宽于图标本身，各图标清楚分开，与文字项之间的 `STATUS_GAP` 相近。
 const ICON_GAP: f32 = 16.0;
-/// 状态栏各图标墨迹的宽度（逻辑像素），按 2 倍缩放渲染实测：设置的齿轮、锁、查看提交记录的
-/// 时钟，以及终端和远端主机共用的圆角框。
+/// 状态栏各图标墨迹的宽度（逻辑像素），按 2 倍缩放渲染实测：设置的齿轮、锁，以及各状态按钮
+/// 共用的圆角框。
 const GEAR_INK: f32 = 14.0;
 /// 见 [`GEAR_INK`]。
 const LOCK_INK: f32 = 12.0;
 /// 见 [`GEAR_INK`]。
-const HISTORY_INK: f32 = 13.0;
-/// 见 [`GEAR_INK`]。
-const BOX_INK: f32 = 16.0;
 /// 提示种类图标的墨迹宽度（逻辑像素），与图标的绘制大小 11×11 相同。
 const MARK_INK: f32 = 11.0;
 
@@ -51,7 +48,6 @@ const DOCUMENT: &[StatusKey] = &[
     StatusKey::Encoding,
     StatusKey::Indent,
     StatusKey::Language,
-    StatusKey::Lsp,
 ];
 
 /// 图片预览组的项，按从左到右的顺序。
@@ -64,23 +60,6 @@ const PICTURE: &[StatusKey] = &[
 
 /// PDF 预览组的项。
 const PDF: &[StatusKey] = &[StatusKey::PdfPage];
-
-/// 分支图标的宽度（逻辑像素），位于分支名左侧。
-const BRANCH_ICON: f32 = 14.0;
-
-/// 下拉箭头的宽度（逻辑像素），位于分支名右侧。
-const BRANCH_ARROW: f32 = 12.0;
-
-/// 更新按钮中图标所占的宽度（逻辑像素）：直径 11 的图标，加上与文字之间的间距。
-const UPDATE_ICON: f32 = 16.0;
-
-/// 更新失败时按钮的底色：出错色的不透明度，悬停时为第二个值。
-///
-/// 取 0.18：与搜索面板中将被替换的文字的底色相同，红字在上面清楚可读。
-const UPDATE_ERROR_TINT: (f32, f32) = (0.18, 0.27);
-
-/// 分支图标的线条超出内容左边的最大距离（逻辑像素，取自调参），裁剪时为其留出余量。
-const ICON_OVERHANG: f32 = 2.0;
 
 /// 状态项文字中代表错误图标的字符（Unicode 私用区）：绘制时换成图标，其后是条数。
 const ERROR_MARK: char = '\u{E000}';
@@ -121,19 +100,11 @@ fn draw_group(
     let entries = entries
         .into_iter()
         .map(|(key, text, item)| {
-            let extra = match item {
-                Some(StatusItem::Branch | StatusItem::Worktree) => BRANCH_ICON + BRANCH_ARROW,
-                Some(StatusItem::Update) => UPDATE_ICON,
-                _ => 0.0,
-            };
-            // 下载的百分比按「100%」计宽：从个位数涨到 100 时按钮不变宽。
-            let stable: String = if key == StatusKey::Update && text.ends_with('%') {
-                format!("{widest}{widest}{widest}%")
-            } else {
-                text.chars()
-                    .map(|c| if c.is_ascii_digit() { widest } else { c })
-                    .collect()
-            };
+            let extra = 0.0;
+            let stable: String = text
+                .chars()
+                .map(|c| if c.is_ascii_digit() { widest } else { c })
+                .collect();
             StatusEntry {
                 key,
                 content: measure_marked(frame, size, &text) + extra,
@@ -154,22 +125,7 @@ fn draw_group(
             w + 2.0 * CRUMB_PAD,
             bar.h - 8.0,
         );
-        // 更新按钮一直铺着底色，出现、消失时随宽度伸缩、随文字淡入淡出；图标在左端。
-        if row.key == StatusKey::Update
-            && let Some(button) = update_button(app)
-        {
-            let hovered =
-                row.item.is_some() && app.pointer.hover == Hover::Status(StatusItem::Update);
-            let (fill, ink) = button.colors(p, hovered);
-            let alpha = row.alpha.max(row.previous.as_ref().map_or(0.0, |f| f.2)) * opacity;
-            frame.rect_clipped(pill, RADIUS_ROW, fill.alpha(fill.a * alpha), bar);
-            let clip = bar.intersect(pill);
-            let center = (*right + UPDATE_ICON / 2.0 - 2.5, bar.y + bar.h / 2.0);
-            button.draw_icon(frame, center, ink.alpha(ink.a * row.alpha * opacity), clip);
-            if let Some(item) = row.item.filter(|_| opacity >= 1.0) {
-                hits.push((pill, item));
-            }
-        } else if let Some(item) = row.item.filter(|_| opacity >= 1.0) {
+        if let Some(item) = row.item.filter(|_| opacity >= 1.0) {
             // 可点击项与路径各段的样式相同：悬停时铺按钮底色，菜单打开时显示为按下状态。
             draw_button(
                 frame,
@@ -177,44 +133,25 @@ fn draw_group(
                 pill,
                 bar,
                 app.pointer.hover == Hover::Status(item),
-                app.overlays.menu_button == Some(MenuButton::Status(item))
-                    || (item == StatusItem::Branch
-                        && app.branch_picker_from(crate::app::GitAnchor::Status)),
+                app.overlays.menu_button == Some(MenuButton::Status(item)),
             );
             hits.push((pill, item));
         }
-        // 内容靠右对齐（更新按钮除外，见下）。宽度过渡途中内容可能宽于占用宽度，超出部分不绘制，
-        // 以免与左侧的项重叠。裁剪范围向左多留 `ICON_OVERHANG`：分支图标的线条略超出内容的左边，
-        // 不留时会被裁去。
-        let clip = bar.intersect(Rect::new(
-            *right - ICON_OVERHANG,
-            bar.y,
-            w + ICON_OVERHANG,
-            bar.h,
-        ));
-        // 更新按钮的文字紧跟在左端的图标后面，百分比按「100%」留出的空位在右边。
-        let start = |content: f32| {
-            if row.key == StatusKey::Update {
-                *right
-            } else {
-                *right + w - content
-            }
-        };
+        // 内容靠右对齐。宽度过渡途中内容可能宽于占用宽度，超出部分不绘制，
+        // 以免与左侧的项重叠。
+        let clip = bar.intersect(Rect::new(*right, bar.y, w, bar.h));
         if let Some((text, content, alpha)) = &row.previous {
-            let x = start(*content);
+            let x = *right + w - content;
             draw_content(frame, app, x, bar, clip, text, row.key, alpha * opacity);
         }
         let (text, content) = &row.text;
-        let x = start(*content);
+        let x = *right + w - content;
         draw_content(frame, app, x, bar, clip, text, row.key, row.alpha * opacity);
         *right -= STATUS_GAP * row.share;
     }
 }
 
 /// 在 `x` 处绘制 `key` 一项的内容，不透明度为 `alpha`，超出 `clip` 的部分不绘制。
-///
-/// 工作树和分支的左侧是图标，右侧是下拉箭头。更新按钮的图标由 `draw_group` 画在按钮左端，
-/// 这里只画文字，颜色随按钮的状态变化。
 #[allow(clippy::too_many_arguments)]
 fn draw_content(
     frame: &mut Frame<'_>,
@@ -231,41 +168,9 @@ fn draw_content(
     }
     let p = &*app.palette;
     let fade = |c: Color| c.alpha(c.a * alpha);
-    let hovered = app.pointer.hover == Hover::Status(StatusItem::Update);
-    let ink = match update_button(app).filter(|_| key == StatusKey::Update) {
-        Some(button) => button.colors(p, hovered).1,
-        None => p.text_muted,
-    };
-    let picker = matches!(key, StatusKey::Branch | StatusKey::Worktree);
-    let icon = match key {
-        _ if picker => BRANCH_ICON,
-        StatusKey::Update => UPDATE_ICON,
-        _ => 0.0,
-    };
-    if picker {
-        let cy = icon_center_y(app, bar, app.fonts.ui_small);
-        let text_w = frame.measure(Font::ui(app.fonts.ui_small), text);
-        if key == StatusKey::Branch {
-            icons::branch_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
-        } else {
-            icons::folder_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
-        }
-        let arrow = (x + icon + text_w + 7.0, cy);
-        icons::chevron(frame, arrow, 5.5, Direction::Down, fade(p.text_dim), clip);
-    }
-    let mut x = x + icon;
-    if key == StatusKey::Branch {
-        // 分支名后面和上游差的提交数：落后蓝色、领先绿色，其余文字的颜色不变。
-        let (name, counts, rest) = branch_parts(text);
-        x = ui_text_small(frame, app, x, bar, name, fade(ink), clip);
-        if !counts.is_empty() {
-            x += frame.measure(Font::ui(app.fonts.ui_small), " ");
-        }
-        let paint = |side| fade(git::track::ink(p, side));
-        x = git::track::draw(frame, app, (x, bar), &counts, clip, paint);
-        ui_text_small(frame, app, x, bar, rest, fade(ink), clip);
-        return;
-    }
+    let ink = p.text_muted;
+    let _ = key;
+    let mut x = x;
     // 文字中的图标记号换成错误、警告图标，颜色与行号栏的问题圆点相同。
     let mut rest = text;
     while let Some(at) = rest.find([ERROR_MARK, WARNING_MARK]) {
@@ -295,113 +200,6 @@ fn measure_marked(frame: &mut Frame<'_>, size: f32, text: &str) -> f32 {
     words + MARK_ADVANCE * marks as f32
 }
 
-/// 返回语言服务器状态项的文字：状态文案，就绪时其后是错误、警告的图标记号和条数，没有的一项
-/// 省略。
-fn lsp_label(mut label: String, counts: Option<(usize, usize)>) -> String {
-    use std::fmt::Write as _;
-    let (errors, warnings) = counts.unwrap_or_default();
-    for (mark, count) in [(ERROR_MARK, errors), (WARNING_MARK, warnings)] {
-        if count > 0 {
-            let _ = write!(label, "{mark}{count}");
-        }
-    }
-    label
-}
-
-/// 状态栏上的更新按钮：按钮上显示点击会做什么，版本号、进度的细节和失败的原因在悬停提示里。
-struct UpdateButton {
-    /// 按钮左端的图标。
-    icon: UpdateIcon,
-    /// 按钮上的文字。
-    label: String,
-}
-
-/// 更新按钮的图标，表示更新进行到哪一步。
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum UpdateIcon {
-    /// 找到了新版本，点击下载安装（macOS 上打开 Sparkle 的更新窗口）。
-    Download,
-    /// 正在下载，已下载的百分比。
-    Progress(u8),
-    /// 已经装好（Windows 上为已下载），点击重新启动。
-    Restart,
-    /// 下载或安装失败，点击重试。
-    Retry,
-}
-
-impl UpdateButton {
-    /// 返回按钮的底色和文字、图标的颜色；`hovered` 为鼠标是否在按钮上。
-    ///
-    /// 平时铺淡强调色，不和代码抢注意力；只有「重新启动」铺满强调色：更新要等这一步才完成。
-    /// 「更新」悬停时也铺满，表示可以点；失败时铺淡的出错色（[`UPDATE_ERROR_TINT`]）。
-    fn colors(&self, p: &Palette, hovered: bool) -> (Color, Color) {
-        match self.icon {
-            UpdateIcon::Restart => (p.accent_fill, p.text_on_accent),
-            UpdateIcon::Download if hovered => (p.accent_fill, p.text_on_accent),
-            UpdateIcon::Retry => {
-                let (rest, hover) = UPDATE_ERROR_TINT;
-                (p.error.alpha(if hovered { hover } else { rest }), p.error)
-            }
-            UpdateIcon::Download | UpdateIcon::Progress(_) => (p.selected, p.accent),
-        }
-    }
-
-    /// 以 `center` 为中心、用 `color` 绘制按钮的图标。
-    fn draw_icon(&self, frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-        match self.icon {
-            UpdateIcon::Download => icons::download(frame, center, color, clip),
-            UpdateIcon::Progress(percent) => {
-                let track = color.alpha(color.a * 0.3);
-                let fraction = f32::from(percent) / 100.0;
-                icons::progress_ring(frame, center, fraction, color, track, clip);
-            }
-            UpdateIcon::Restart => icons::refresh(frame, center, color, clip),
-            UpdateIcon::Retry => icons::warning(frame, center, color, clip),
-        }
-    }
-}
-
-/// 返回状态栏上的更新按钮；后台检查没有找到新版本时为 `None`。
-///
-/// macOS 上下载、安装和重新启动都在 Sparkle 的窗口里进行，按钮一直是「更新」。
-fn update_button(app: &App) -> Option<UpdateButton> {
-    use crate::winc::UpdateState;
-    app.link.shared.update.borrow().as_ref()?;
-    let (icon, label) = match &*app.link.shared.update_state.borrow() {
-        UpdateState::Downloading(_, percent) => {
-            (UpdateIcon::Progress(*percent), format!("{percent}%"))
-        }
-        UpdateState::Ready(_) => (
-            UpdateIcon::Restart,
-            t!("workspace-status-update-restart").to_owned(),
-        ),
-        UpdateState::InstallFailed(_) => (
-            UpdateIcon::Retry,
-            t!("workspace-status-update-retry").to_owned(),
-        ),
-        _ => (
-            UpdateIcon::Download,
-            t!("workspace-status-update").to_owned(),
-        ),
-    };
-    Some(UpdateButton { icon, label })
-}
-
-/// 返回更新按钮的悬停提示：与「关于」页的更新状态相同，写明版本号、进度或失败的原因。
-///
-/// 找到新版本后再次检查失败时，按钮仍是「更新」，提示仍写找到的版本。
-pub(in crate::view) fn update_tooltip(app: &App) -> Option<String> {
-    use crate::winc::UpdateState;
-    let version = app.link.shared.update.borrow().clone()?;
-    let tip = match &*app.link.shared.update_state.borrow() {
-        UpdateState::Downloading(..) | UpdateState::Ready(_) | UpdateState::InstallFailed(_) => {
-            return Some(super::settings::update_status(app).0);
-        }
-        _ => t!("settings-updates-found", version = version.as_str()),
-    };
-    Some(tip)
-}
-
 /// 绘制状态栏，并更新路径段和右侧可点击项的命中区域（`StatusState::crumb_hits`、
 /// `StatusState::hits`）。
 pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
@@ -424,9 +222,7 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
 
     let doc = app.editor.active();
     // 无法显示文本的文件没有光标、编码等信息；仍在读取中的文件这些信息也尚不可用。
-    // 「未提交的更改」标签下面是一个空文档，没有光标、编码和语言可说。
-    let combined = app.combined_active();
-    let shown = doc.filter(|d| d.shows_text() && !d.is_pending() && !combined);
+    let shown = doc.filter(|d| d.shows_text() && !d.is_pending());
     let mut right = bar.right() - 14.0;
     let mut status_hits = Vec::new();
 
@@ -439,90 +235,9 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
     icons::gear(frame, center, color, bar);
     status_hits.push((pill, item));
 
-    // 终端模块开着时左边是终端面板的开关：悬停时与其他可点击项一样铺按钮底色，面板开着时图标亮、
-    // 保存时灰。面板保存、后台有命令结束了时右上角一个小点（失败了是红的），和标签上的一样。开关模
-    // 块时淡入淡出，左边的几项跟着滑过去（`App::track_modules`）；消失途中点不到。
-    let enabled = app.terminal_enabled();
-    let share = app.motion.module_fx.terminal.share(enabled);
-    let opacity = app.motion.module_fx.terminal.opacity(enabled);
-    if share > 0.0 {
-        let item = StatusItem::Terminal;
-        let (pill, center) = icon_slot(bar, &mut right, BOX_INK, share);
-        let open = app.terminal.primary.open;
-        let hovered = enabled && app.pointer.hover == Hover::Status(item);
-        frame.with_opacity(opacity, |frame| {
-            draw_button(frame, p, pill, bar, hovered, false);
-        });
-        let color = if open || hovered {
-            p.text
-        } else {
-            p.text_muted
-        };
-        icons::terminal(frame, center, color.alpha(opacity), bar);
-        let t = &app.terminal;
-        let unseen = (0..t.group_count())
-            .filter(|&at| {
-                if t.editor_at(at).is_none()
-                    && t.group_dock(at) == crate::app::terminal::Dock::Other
-                {
-                    !t.group_shown(at)
-                } else {
-                    !open
-                }
-            })
-            .flat_map(|at| t.group_tabs(at))
-            .filter_map(|tab| tab.group_mark())
-            .filter(|&mark| mark != crate::app::terminal::TabMark::Busy);
-        // 收起的终端里最要紧的一个点：运行中的不算。
-        if let Some(mark) = unseen.min() {
-            let dot = terminal::mark_color(p, mark);
-            let at = Rect::new(pill.right() - 7.0, pill.y + 2.0, 5.0, 5.0);
-            frame.rect_clipped(at, 2.5, dot.alpha(opacity), bar);
-        }
-        if app.terminal_enabled() {
-            status_hits.push((pill, item));
-        }
-    }
-
-    draw_other_terminal_toggle(app, frame, bar, &mut right, &mut status_hits);
-    draw_git_panel_toggle(app, frame, bar, &mut right, &mut status_hits);
-
-    // 远程模块开着时终端开关左边是连接远端主机的按钮：点击打开主机面板。打开的目录在远端
-    // 主机上时图标亮，否则灰。出现、消失的方式与终端开关相同。
-    let enabled = app.remote_enabled();
-    let share = app.motion.module_fx.remote.share(enabled);
-    let opacity = app.motion.module_fx.remote.opacity(enabled);
-    if share > 0.0 {
-        let item = StatusItem::Remote;
-        let (pill, center) = icon_slot(bar, &mut right, BOX_INK, share);
-        let connected = app.editor.root().is_some_and(noto_backend::is_remote);
-        let hovered = enabled && app.pointer.hover == Hover::Status(item);
-        // 转发的菜单开着时按钮画成按下的样子。
-        let pressed = app.overlays.menu_button == Some(MenuButton::Status(item));
-        frame.with_opacity(opacity, |frame| {
-            draw_button(frame, p, pill, bar, hovered, pressed);
-        });
-        // 打开着远端目录而连接已断开、或对端迟迟没有响应时用提醒色。
-        let troubled = (app.editor.root().and_then(noto_backend::locate)).is_some_and(|at| {
-            !noto_backend::remote::is_connected(&at.target)
-                || noto_backend::remote::is_stalled(&at.target)
-        });
-        let color = if troubled {
-            p.warning
-        } else if connected || hovered {
-            p.text
-        } else {
-            p.text_muted
-        };
-        icons::remote(frame, center, color.alpha(opacity), bar);
-        if enabled {
-            status_hits.push((pill, item));
-        }
-    }
-
     draw_missed_notices(app, frame, bar, &mut right, &mut status_hits);
 
-    // 只读开关位于远程按钮左侧；文档因自身的状态而只读时不显示。
+    // 文档因自身的状态而只读时不显示。
     if let Some(doc) = shown.filter(|doc| doc.can_lock()) {
         let item = StatusItem::ReadOnly;
         let (pill, center) = icon_slot(bar, &mut right, LOCK_INK, 1.0);
@@ -537,81 +252,6 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         };
         icons::status_lock(frame, center, !locked, color, bar);
         status_hits.push((pill, item));
-    }
-
-    // 后台检查更新找到了新版本：在终端开关左边放一个更新按钮（见 [`update_button`]）。
-    let mut items = Vec::new();
-    if let Some(button) = update_button(app) {
-        items.push((StatusKey::Update, button.label, Some(StatusItem::Update)));
-    }
-    draw_group(
-        frame,
-        app,
-        &mut motion,
-        animate,
-        &[StatusKey::Update],
-        items,
-        1.0,
-        bar,
-        &mut right,
-        &mut status_hits,
-    );
-
-    // Git 模块开着、目录在仓库里时是工作树（有多个位置时）和分支名，分支名有上游时跟着领先落后的
-    // 提交数，有分支操作在跑时跟着在做什么。点击弹出系统菜单。开关模块、换仓库时淡入淡出
-    // （`App::track_modules`），消失途中用最后绘制的分支名。排在文档信息右侧：光标位置、选区和字数
-    // 改变宽度时不移动分支名。
-    let live = app
-        .git
-        .status
-        .as_ref()
-        .and_then(branch_label)
-        .map(|mut label| {
-            if let Some(running) = &app.git.branch.running {
-                label.push_str(" · ");
-                label.push_str(&t!(
-                    "workspace-status-branch-running",
-                    task = running.as_str()
-                ));
-            } else if let Some(operation) = app.git.status.as_ref().and_then(|s| s.operation) {
-                label.push_str(" · ");
-                let operation = operation.label();
-                label.push_str(&t!(
-                    "workspace-status-branch-operation",
-                    operation = operation
-                ));
-            }
-            label
-        });
-    let share = app.motion.module_fx.branch.share(live.is_some());
-    let opacity = app.motion.module_fx.branch.opacity(live.is_some());
-    if live.is_some() {
-        app.motion.module_fx.branch_label.clone_from(&live);
-    }
-    if let Some(label) = live.or_else(|| app.motion.module_fx.branch_label.clone())
-        && share > 0.0
-    {
-        let start = right;
-        let mut items = Vec::new();
-        if app.git.status.is_some() && app.git_has_locations() {
-            let (name, worktree) = app.git_location_label();
-            let name = worktree.map_or(name.clone(), |worktree| format!("{name} › {worktree}"));
-            items.push((StatusKey::Worktree, name, Some(StatusItem::Worktree)));
-        }
-        items.push((StatusKey::Branch, label, Some(StatusItem::Branch)));
-        draw_group(
-            frame,
-            app,
-            &mut motion,
-            animate,
-            &[StatusKey::Worktree, StatusKey::Branch],
-            items,
-            opacity,
-            bar,
-            &mut right,
-            &mut status_hits,
-        );
-        right = start - (start - right) * share;
     }
 
     // 图片、SVG 预览：依次显示图片大小（像素）、文件大小、格式，以及 SVG 中未能绘制的特性。
@@ -743,10 +383,6 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
             (StatusKey::Position, position, Some(StatusItem::Position)),
             (StatusKey::Encoding, hex, Some(StatusItem::Encoding)),
         ];
-    }
-    if let Some(label) = app.lsp_status() {
-        let label = lsp_label(label, app.lsp_counts());
-        items.push((StatusKey::Lsp, label, Some(StatusItem::Lsp)));
     }
     draw_group(
         frame,
@@ -921,43 +557,6 @@ fn draw_command_line(app: &mut App, frame: &mut Frame<'_>) {
     app.hits.status = Vec::new();
 }
 
-/// 状态栏上的分支：分支名（分离头指针时是提交号），和上游有差异时加上落后的 `↓N`、领先的
-/// `↑M`。
-fn branch_label(status: &noto_editor::git::Status) -> Option<String> {
-    use noto_editor::git::Head;
-    let mut label = match status.head.as_ref()? {
-        Head::Branch(name) => name.clone(),
-        Head::Detached(oid) => format!("({oid})"),
-    };
-    for count in git::track::counts(status.ahead, status.behind) {
-        label.push(' ');
-        label.push_str(&count.text);
-    }
-    Some(label)
-}
-
-/// 把 [`branch_label`] 写出的文字（其后可以接着 ` · ` 和正在做的事）拆成分支名、提交数和其余
-/// 的文字。Git 的分支名里没有空格，名字之后以空格隔开的 `↓N`、`↑M` 就是提交数。
-fn branch_parts(text: &str) -> (&str, Vec<git::track::Count>, &str) {
-    let name = text.split(' ').next().unwrap_or_default();
-    let mut rest = &text[name.len()..];
-    let mut counts = Vec::new();
-    while let Some(word) = rest.strip_prefix(' ') {
-        let word = word.split(' ').next().unwrap_or_default();
-        let side = match word.chars().next() {
-            Some('↓') => git::track::Side::Behind,
-            Some('↑') => git::track::Side::Ahead,
-            _ => break,
-        };
-        counts.push(git::track::Count {
-            text: word.to_owned(),
-            side,
-        });
-        rest = &rest[1 + word.len()..];
-    }
-    (name, counts, rest)
-}
-
 /// 在 `right` 左边排一个墨迹宽 `ink` 的图标按钮，`right` 左移该宽度与 [`ICON_GAP`]（乘以
 /// `share`：开关模块时左边各项跟着滑动）；返回按钮底色的范围和图标的中心。
 fn icon_slot(bar: Rect, right: &mut f32, ink: f32, share: f32) -> (Rect, (f32, f32)) {
@@ -968,8 +567,8 @@ fn icon_slot(bar: Rect, right: &mut f32, ink: f32, share: f32) -> (Rect, (f32, f
     (pill, (cx, bar.y + bar.h / 2.0))
 }
 
-/// 绘制错过提示的提醒：有未经查看即收起的警告或出错时排在终端、Git 面板和远程按钮的左边，
-/// 图标为其中最严重的种类；出现、消失的方式与终端开关相同。`right` 是左边剩下的右沿，画完后左移。
+/// 绘制错过提示的提醒：有未经查看即收起的警告或出错时出现，图标为其中最严重的种类。`right`
+/// 是左边剩下的右沿，画完后左移。
 fn draw_missed_notices(
     app: &App,
     frame: &mut Frame<'_>,
@@ -978,11 +577,11 @@ fn draw_missed_notices(
     hits: &mut Vec<(Rect, StatusItem)>,
 ) {
     let missed = app.notices.missed();
-    let share = app.motion.module_fx.notices.share(missed.is_some());
+    let share = app.motion.presence_fx.notices.share(missed.is_some());
     if share <= 0.0 {
         return;
     }
-    let opacity = app.motion.module_fx.notices.opacity(missed.is_some());
+    let opacity = app.motion.presence_fx.notices.opacity(missed.is_some());
     let item = StatusItem::Notices;
     let (pill, center) = icon_slot(bar, right, MARK_INK, share);
     let hovered = missed.is_some() && app.pointer.hover == Hover::Status(item);
@@ -992,69 +591,6 @@ fn draw_missed_notices(
         super::overlays::draw_kind_icon(app, frame, kind, center, bar);
     });
     if missed.is_some() {
-        hits.push((pill, item));
-    }
-}
-
-/// 绘制状态栏上另一侧终端面板的开关：该面板中有终端时位于终端面板的开关左边，图标是该面板所在
-/// 一侧（右侧或下方）的面板，面板开着时亮，否则灰；出现、消失的方式与终端开关相同。`right` 是
-/// 左边剩下的右沿，画完后左移；位置记入 `hits`。
-fn draw_other_terminal_toggle(
-    app: &App,
-    frame: &mut Frame<'_>,
-    bar: Rect,
-    right: &mut f32,
-    hits: &mut Vec<(Rect, StatusItem)>,
-) {
-    use crate::app::terminal::Dock;
-    let p = &*app.palette;
-    let enabled = app.other_terminal_button();
-    let share = app.motion.module_fx.other_terminal.share(enabled);
-    if share <= 0.0 {
-        return;
-    }
-    let opacity = app.motion.module_fx.other_terminal.opacity(enabled);
-    let item = StatusItem::OtherTerminal;
-    let (pill, center) = icon_slot(bar, right, BOX_INK, share);
-    let hovered = enabled && app.pointer.hover == Hover::Status(item);
-    frame.with_opacity(opacity, |frame| {
-        draw_button(frame, p, pill, bar, hovered, false);
-    });
-    let lit = app.terminal.other.open || hovered;
-    let color = if lit { p.text } else { p.text_muted };
-    let side = app.dock_right(Dock::Other);
-    icons::panel(frame, center, side, color.alpha(opacity), bar);
-    if enabled {
-        hits.push((pill, item));
-    }
-}
-
-/// 绘制状态栏上 Git 面板的开关：日志在 Git 面板中时位于终端开关左边，面板显示着时图标亮，否则
-/// 灰；出现、消失的方式与终端开关相同。`right` 是左边剩下的右沿，画完后左移；位置记入 `hits`。
-fn draw_git_panel_toggle(
-    app: &App,
-    frame: &mut Frame<'_>,
-    bar: Rect,
-    right: &mut f32,
-    hits: &mut Vec<(Rect, StatusItem)>,
-) {
-    let p = &*app.palette;
-    let enabled = app.git_panel_button();
-    let share = app.motion.module_fx.git_panel.share(enabled);
-    if share <= 0.0 {
-        return;
-    }
-    let opacity = app.motion.module_fx.git_panel.opacity(enabled);
-    let item = StatusItem::GitPanel;
-    let (pill, center) = icon_slot(bar, right, HISTORY_INK, share);
-    let hovered = enabled && app.pointer.hover == Hover::Status(item);
-    frame.with_opacity(opacity, |frame| {
-        draw_button(frame, p, pill, bar, hovered, false);
-    });
-    let lit = app.git_panel_shown() || hovered;
-    let color = if lit { p.text } else { p.text_muted };
-    icons::history(frame, center, color.alpha(opacity), bar);
-    if enabled {
         hits.push((pill, item));
     }
 }

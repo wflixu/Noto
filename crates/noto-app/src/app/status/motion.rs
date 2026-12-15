@@ -24,10 +24,6 @@ const STILL: f32 = 0.5;
 /// 状态栏右侧的一项，按从左到右的顺序声明；各组的项按该顺序排列。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StatusKey {
-    /// 当前的仓库或工作树（有多个位置时）。
-    Worktree,
-    /// Git 分支名，以及领先、落后的提交数。
-    Branch,
     /// SVG 中未能绘制的特性。
     PictureMissing,
     /// 图片尺寸（像素）。
@@ -50,10 +46,6 @@ pub enum StatusKey {
     Indent,
     /// 语言。
     Language,
-    /// 语言服务器及当前文档的诊断。
-    Lsp,
-    /// 新版本提示。
-    Update,
 }
 
 /// 一项在本帧应显示的内容；`K` 是项的标识，状态栏用 [`StatusKey`]。

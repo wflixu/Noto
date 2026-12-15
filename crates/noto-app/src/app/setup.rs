@@ -64,6 +64,20 @@ pub(crate) struct SetupKeys {
 }
 
 impl App {
+    /// 记下当前运行的版本；第一次运行（状态为空）时开始首次设置：开始页只显示「首次设置」，
+    /// 直到用户点击「完成」。版本与上次运行时相同时不写入。
+    pub(crate) fn note_version(&mut self) {
+        let current = noto_version::VERSION;
+        if self.state.version.as_deref() == Some(current) {
+            return;
+        }
+        let first_run = self.state == noto_config::State::default();
+        self.update_state(move |state| {
+            state.version = Some(current.to_owned());
+            state.setup_pending |= first_run;
+        });
+    }
+
     /// 开始页是否正在显示「首次设置」：首次设置尚未完成，且没有打开目录，也没有打开的标签。
     ///
     /// 是否完成记在状态中（`State::setup_pending`），各窗口和各进程看到的是同一份。

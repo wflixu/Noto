@@ -74,8 +74,6 @@ fn only_windows_uses_the_conversion() {
     assert!(!available());
     assert_eq!(temp_dir(Path::new("/repo")), std::env::temp_dir());
     assert_eq!(temp_dir(root), std::env::temp_dir());
-    let linux = PathBuf::from("/home/me/a.rs");
-    assert_eq!(from_terminal(root, linux.clone()), linux);
     assert!(reachable(root));
     assert!(same_system(root, Path::new("/home/me")));
     assert_eq!(home_dir(root), std::env::var_os("HOME").map(PathBuf::from));
@@ -363,19 +361,6 @@ fn windows_converts_paths_inside_a_distribution() {
     assert_eq!(resolve(root, ".git"), root.join(".git"));
     let other = Path::new(r"\\wsl.localhost\Ubuntu\repo.worktrees\feat");
     assert_eq!(git_arg(root, other), "/repo.worktrees/feat");
-    assert_eq!(
-        from_terminal(root, PathBuf::from("/home/me/a.rs")),
-        PathBuf::from(r"\\wsl.localhost\Ubuntu\home\me\a.rs")
-    );
-    assert_eq!(
-        from_terminal(root, PathBuf::from("a.rs")),
-        PathBuf::from("a.rs")
-    );
-    let local = Path::new(r"C:\repo");
-    assert_eq!(
-        from_terminal(local, PathBuf::from("/a")),
-        PathBuf::from("/a")
-    );
     assert!(same_system(root, other));
     assert!(same_system(root, Path::new(r"\\WSL$\ubuntu\srv")));
     assert!(!same_system(

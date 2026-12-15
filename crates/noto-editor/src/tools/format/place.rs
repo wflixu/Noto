@@ -1,14 +1,12 @@
-//! 格式化工具运行的位置（本机、WSL 发行版或远端主机），以及在那里查找工具的结果。
+//! 格式化工具运行的位置（本机、WSL 发行版），以及在那里查找工具的结果。
 //!
-//! 设置页不等待查询：WSL 发行版和远端主机上的工具在后台按位置成批查找
+//! 设置页不等待查询：WSL 发行版上的工具在后台按位置成批查找
 //! （[`Formatter::probe_tools`]），设置页按已有的结果显示（[`Formatter::has_at`]），每次打开
 //! 设置重新查找。
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{MutexGuard, PoisonError};
-
-use noto_backend::{Target, host_path};
 
 use super::{Formatter, Program, is_executable};
 
@@ -20,16 +18,11 @@ pub enum ToolPlace {
     Local,
     /// WSL 发行版，参数为发行版名称。
     Wsl(String),
-    /// 经 SSH 连接的远端主机。
-    Remote(Target),
 }
 
 impl ToolPlace {
     /// 返回格式化 `file` 时工具运行的位置；只看路径，不访问磁盘。
     pub fn of(file: &Path) -> Self {
-        if let Some(at) = noto_backend::locate(file) {
-            return Self::Remote(at.target);
-        }
         match crate::wsl::locate_here(file) {
             Some(at) => Self::Wsl(at.distro),
             None => Self::Local,
@@ -44,35 +37,22 @@ impl ToolPlace {
         }
     }
 
-    /// 是否为 Windows 远端主机：命令中的路径按 Windows 写法解释。
-    fn windows(&self) -> bool {
-        matches!(self, Self::Remote(target) if crate::remote_env::on_windows(target))
-    }
-
     /// 把命令中写成路径的程序 `name` 解释为要运行的程序：该位置上的绝对路径原样使用，相对路径
     /// 相对于 `base`；`name` 不是路径时返回 `None`，在 `PATH` 中查找。
     pub(super) fn command_path(&self, name: &str, base: &Path) -> Option<Program> {
-        let windows = self.windows();
         let absolute = match self {
             Self::Local => name.contains('/') && Path::new(name).is_absolute(),
             Self::Wsl(_) => {
                 name.starts_with('/') || crate::wsl::locate_here(Path::new(name)).is_some()
             }
-            Self::Remote(_) => {
-                name.starts_with('/') || windows && host_path::from_windows_text(name).is_some()
-            }
         };
         if absolute {
             return Some(Program::Path(PathBuf::from(name)));
         }
-        if !name.contains('/') && !(windows && name.contains('\\')) {
+        if !name.contains('/') {
             return None;
         }
-        let path = match self {
-            Self::Remote(_) if windows => noto_backend::join(base, &name.replace('\\', "/")),
-            Self::Remote(_) => noto_backend::join(base, name),
-            _ => base.join(name),
-        };
+        let path = base.join(name);
         Some(Program::Project {
             path,
             folder: base.to_path_buf(),
@@ -101,26 +81,6 @@ impl ToolPlace {
                     }
                     (at.windows_path(text), path.to_path_buf())
                 }
-            }
-            Self::Remote(target) => {
-                let windows = noto_backend::remote::host(target)?.is_windows();
-                let wire = if let Some(at) = noto_backend::locate(path) {
-                    if at.target != *target {
-                        return Some(None);
-                    }
-                    at.path
-                } else if windows {
-                    host_path::from_windows_text(path.to_str()?)
-                        .unwrap_or_else(|| host_path::bytes(path.as_os_str()))
-                } else {
-                    host_path::bytes(path.as_os_str())
-                };
-                let native = if windows {
-                    PathBuf::from(host_path::windows_text(&wire)?)
-                } else {
-                    PathBuf::from(host_path::os_string(&wire).ok()?)
-                };
-                (noto_backend::virtual_path(target, &wire), native)
             }
         };
         match noto_backend::fs::metadata(access) {
@@ -262,7 +222,6 @@ impl Formatter {
                 let path = crate::wsl::login_path(distro);
                 crate::wsl::find_programs(distro, path.as_deref(), names)
             }
-            ToolPlace::Remote(target) => crate::remote_env::find_programs(target, names),
         }
     }
 

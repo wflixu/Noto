@@ -7,7 +7,7 @@ use std::cell::Cell;
 use noto_i18n::{Locale, t};
 
 use super::*;
-use crate::keymap::{self, Action, Context, Lookup, Module, Stroke};
+use crate::keymap::{self, Action, Context, Lookup, Stroke};
 use crate::macos::{CommandItem, CommandMenu, CommandMenuKind};
 
 /// 各命令菜单和其中的命令，`None` 是分隔线；关掉的模块的命令不列出。
@@ -75,8 +75,7 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
                 Some(ToggleSidebar),
                 Some(ShowFiles),
                 Some(ShowOutline),
-                Some(ToggleTerminal),
-                Some(GitShowLog),
+                None,
                 None,
                 Some(SplitRight),
                 Some(SplitDown),
@@ -113,7 +112,7 @@ const MENUS: [(CommandMenuKind, &[Option<Action>]); 6] = {
 const TAG_STRIDE: isize = 100;
 
 /// 建菜单时的状态：键位表、界面语言和各模块的开关；与上次相同时不重建。
-type Built = (usize, Locale, [bool; 4]);
+type Built = (usize, Locale);
 
 thread_local! {
     /// 上次建菜单时的状态；还没建过时为 `None`。只在主线程上使用。
@@ -124,16 +123,13 @@ thread_local! {
 }
 
 impl App {
-    /// 使菜单栏的命令菜单与当前的键位、界面语言和模块的开关一致，有变化时重建。没有窗口时
-    /// （测试中）不建。
+    /// 使菜单栏的命令菜单与当前的键位和界面语言一致，有变化时重建。没有窗口时（测试中）不建。
     pub(crate) fn sync_command_menus(&self) {
         if self.window.handle.is_none() {
             return;
         }
-        let modules = [Module::Git, Module::Terminal, Module::Remote, Module::Lsp]
-            .map(|module| self.module_enabled(Some(module)));
         let table = std::sync::Arc::as_ptr(&keymap::current()).cast::<()>() as usize;
-        let state = (table, noto_i18n::locale(), modules);
+        let state = (table, noto_i18n::locale());
         if BUILT.get() == Some(state) {
             return;
         }
@@ -212,13 +208,11 @@ impl App {
                         }
                         continue;
                     };
-                    if self.module_enabled(action.module()) {
-                        items.push(Some(CommandItem {
-                            title: action.title().to_owned(),
-                            tag: m as isize * TAG_STRIDE + i as isize,
-                            key: menu_key(*action),
-                        }));
-                    }
+                    items.push(Some(CommandItem {
+                        title: action.title().to_owned(),
+                        tag: m as isize * TAG_STRIDE + i as isize,
+                        key: menu_key(*action),
+                    }));
                 }
                 if items.last().is_some_and(Option::is_none) {
                     items.pop();

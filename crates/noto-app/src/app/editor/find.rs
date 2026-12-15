@@ -10,13 +10,6 @@ use super::*;
 
 use crate::app::scroll::set_scroll_line;
 
-/// 返回用于输入分支名、标签名的输入框。
-///
-/// 依据 `git check-ref-format` 的规则，名称中不能含空白和 `~ ^ : ? * [ \`，输入框拒绝这些字符。
-pub(in crate::app) fn ref_name_field() -> TextField {
-    TextField::with_filter(|c| !c.is_whitespace() && !"~^:?*[\\".contains(c))
-}
-
 impl App {
     /// 打开查找条。
     ///
@@ -26,15 +19,17 @@ impl App {
         self.open_find(replace, true);
     }
 
+    /// 是否可以在当前标签中替换。
+    pub(crate) fn can_replace(&self) -> bool {
+        true
+    }
+
     /// 打开查找条：`seed` 为真时预填选中的文字或光标下的词（见 [`Self::search_seed`]），否则
     /// 清空查找内容，打开时不查找。
     pub(in crate::app) fn open_find(&mut self, replace: bool, seed: bool) {
-        // 差异中查找该侧的文字，不为此打开右侧的文件（见 `update_diff_find`）。只读的差异快照
-        // 不能替换，按只查找打开。
-        let snapshot = self.diff_active() || self.combined_active();
         let replace = replace && self.can_replace();
         let preview = self.markdown_focused();
-        if !snapshot && !preview && !self.editor.active().is_some_and(|d| d.edits_text()) {
+        if !preview && !self.editor.active().is_some_and(|d| d.edits_text()) {
             return;
         }
         self.finish_name_input();
@@ -67,7 +62,7 @@ impl App {
     }
 
     /// 返回在文件中查找（侧栏或对话框）时预填的内容：焦点在编辑区或它的查找条上时同
-    /// [`Self::search_seed`]；焦点在文件树、终端等别处时为 `None`，编辑区里的光标与这次查找
+    /// [`Self::search_seed`]；焦点在文件树等别处时为 `None`，编辑区里的光标与这次查找
     /// 无关，查询沿用上一次的。
     pub(in crate::app) fn files_search_seed(&self) -> Option<String> {
         matches!(self.focus, Focus::Editor | Focus::Search | Focus::Replace)
@@ -85,24 +80,7 @@ impl App {
             let text = self.markdown_selected_text()?;
             return (text.chars().count() < 200 && !text.contains('\n')).then_some(text);
         }
-        let active = self.editor.active()?;
-        // 差异中取只读一侧的选区，光标在右侧文件中时取该文件的选区。
-        let doc = match active.diff.as_deref() {
-            Some(view) => match self.diff_editing_doc(view) {
-                Some(source) => source,
-                None => {
-                    let selected = view.read_selection?;
-                    let (a, b) = selected.range;
-                    let text = &view.side(selected.side).text;
-                    let selection = Selection::new(a, b);
-                    let range = seed_range(text, selection);
-                    return usable_seed(range, selection, |from, to| {
-                        Some(text.slice(from..to).to_string())
-                    });
-                }
-            },
-            None => active,
-        };
+        let doc = self.editor.active()?;
         let selection = doc.selection;
         let range = seed_range(doc.text(), selection);
         usable_seed(range, selection, |from, to| doc.text_range(from, to))
@@ -116,20 +94,7 @@ impl App {
         let Some(doc) = self.editor.active() else {
             return false;
         };
-        let term = if let Some(view) = doc.diff.as_deref() {
-            if let Some(read) = view.read_selection {
-                let (a, b) = read.range;
-                highlight_seed(&view.side(read.side).text, Selection::new(a, b))
-            } else if let Some(path) = view.new.path.as_deref().filter(|_| view.editing) {
-                self.editor
-                    .documents
-                    .iter()
-                    .find(|doc| doc.path.as_deref() == Some(path))
-                    .and_then(|doc| highlight_seed(doc.text(), doc.selection))
-            } else {
-                None
-            }
-        } else if doc.shows_text() {
+        let term = if doc.shows_text() {
             highlight_seed(doc.text(), doc.selection)
         } else {
             None
@@ -191,13 +156,8 @@ impl App {
     /// 显示行，上下移动、滚动、行号都只经过保留的行。查询或选项改变时筛选结果随之更新；
     /// 关闭查找条或再次切换时恢复显示全部行。
     fn toggle_line_filter(&mut self) {
-        // 差异两侧按改动对齐，只显示匹配的行没有意义；查找 Markdown 预览或在可编辑的预览中
-        // 查找原文时，同样没有可筛选的行。
-        if self.diff_active()
-            || self.combined_active()
-            || self.markdown_focused()
-            || self.markdown_live()
-        {
+        // 查找 Markdown 预览或在可编辑的预览中查找原文时没有可筛选的行。
+        if self.markdown_focused() || self.markdown_live() {
             return;
         }
         if self.bars.find.filter_lines {
@@ -235,8 +195,7 @@ impl App {
         }
         self.bars.find.filter_key = None;
         self.caches.sticky_cache = None;
-        // 「未提交的更改」自身的文档不可见。
-        if let Some(line) = top.filter(|_| !self.combined_active()) {
+        if let Some(line) = top {
             self.scroll_to_line(line, 1.0 / 3.0, true);
         }
         self.request_redraw();
@@ -338,13 +297,6 @@ impl App {
     ///
     /// 选区不是匹配时，只选中下一个匹配，再次执行才替换。
     pub(in crate::app) fn replace_current(&mut self) {
-        // 只读的差异快照不能替换。可编辑的差异替换右侧的文件，之后的匹配仍在差异中选中。
-        if self.diff_active() || self.combined_active() {
-            if self.editable_diff_active() && self.in_diff_replace(App::replace_current).is_some() {
-                self.search_changed();
-            }
-            return;
-        }
         if self.markdown_focused() {
             return;
         }
@@ -371,12 +323,6 @@ impl App {
 
     /// 替换全部匹配，并在状态栏提示替换的处数。
     pub(in crate::app) fn replace_all(&mut self) {
-        if self.diff_active() || self.combined_active() {
-            if self.editable_diff_active() {
-                self.in_diff_replace(App::replace_all);
-            }
-            return;
-        }
         if self.markdown_focused() {
             return;
         }
@@ -405,11 +351,6 @@ impl App {
 
     /// 处理查找内容的变化：重新搜索，并选中光标处或其后的第一个结果。
     pub(in crate::app) fn search_changed(&mut self) {
-        if let Some((_, selection)) = self.update_diff_find() {
-            self.jump_to_match(selection.from(), false);
-            self.request_redraw();
-            return;
-        }
         if self.markdown_focused() {
             if self.markdown_find_doc().is_some()
                 && let Some(doc) = &self.preview.markdown.find_doc
@@ -456,10 +397,6 @@ impl App {
         self.bars.find.pending_jump = None;
 
         let preview = self.markdown_focused();
-        let side = self
-            .editor
-            .active()
-            .and_then(|doc| self.bars.search.snapshot_side(doc));
         let found = self.bars.search.next_from(pos, backwards);
         if found.is_some() {
             // 跳转会移动视图，丢弃跳转前绘制过的范围，避免匹配窗口随即移回原来的位置。
@@ -467,7 +404,6 @@ impl App {
         }
         match found {
             Some((start, end)) if preview => self.select_in_markdown(start, end),
-            Some((start, end)) if let Some(side) = side => self.reveal_diff_match(side, start, end),
             Some((start, end)) => self.reveal_match(start, end),
             None if !self.bars.search.is_complete() => {
                 self.bars.find.pending_jump =
@@ -546,11 +482,6 @@ impl App {
         if self.bars.search.query.is_empty() {
             return;
         }
-        if let Some((_, selection)) = self.update_diff_find() {
-            let pos = self.bars.search.navigation_start(selection, backwards);
-            self.jump_to_match(pos, backwards);
-            return;
-        }
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -599,23 +530,6 @@ impl App {
         self.finish_name_input();
         let field = TextField::with_filter(|c| c.is_ascii_digit() || matches!(c, ':' | ',' | '-'));
         self.open_prompt(PromptKind::GoTo, field);
-    }
-
-    /// 打开储藏改动的输入条：输入说明（可为空），回车后储藏。
-    pub(in crate::app) fn open_stash_prompt(&mut self) {
-        self.open_prompt(PromptKind::Stash, TextField::default());
-    }
-
-    /// 打开输入条，输入要在提交 `at` 上创建的标签名（来自日志中提交的右键菜单）。
-    pub(in crate::app) fn open_tag_prompt(&mut self, at: String) {
-        self.open_prompt(PromptKind::NewTag { at }, ref_name_field());
-    }
-
-    /// 打开输入条，输入本地分支 `old` 的新名称；输入框预填当前名称并已全选。
-    pub(in crate::app) fn open_rename_prompt(&mut self, old: String) {
-        let mut field = ref_name_field();
-        field.set_text(&old);
-        self.open_prompt(PromptKind::RenameBranch { old }, field);
     }
 
     /// 打开 `kind` 的输入条，输入框为 `field`，焦点移到输入条上；文件树中正在进行的名称输入先结束。
@@ -700,10 +614,6 @@ impl App {
         match std::mem::replace(&mut self.bars.prompt_kind, PromptKind::GoTo) {
             PromptKind::GoTo => self.goto_line(&input),
             PromptKind::GoToOffset => self.go_to_offset(&input),
-            PromptKind::Stash => self.git_stash(&input),
-            PromptKind::StashFiles(paths) => self.git_stash_files(&input, paths),
-            PromptKind::NewTag { at } => self.git_new_tag(&input, at),
-            PromptKind::RenameBranch { old } => self.git_rename_branch(old, &input),
             PromptKind::VimSearch { .. } | PromptKind::VimCommand => {
                 self.vim_prompt_submit(&input);
             }

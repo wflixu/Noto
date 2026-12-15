@@ -79,9 +79,6 @@ impl App {
         if event.state != ElementState::Pressed {
             return;
         }
-        if self.lsp_tip_key(event) {
-            return;
-        }
         self.dismiss_hover_card();
 
         let m = self.pointer.modifiers;
@@ -104,7 +101,6 @@ impl App {
         self.reset_blink();
         self.request_redraw();
         self.scroll.keyed = true;
-        self.check_lsp_rename();
 
         if matches!(event.logical_key, Key::Named(NamedKey::Escape))
             && self.tree_dragging().is_some()
@@ -125,14 +121,9 @@ impl App {
         // 名字旁边的提示气泡在按下任意键（单独按修饰键除外）时淡出。
         if !modifier {
             self.dismiss_hint();
-            self.dismiss_lsp_hover();
         }
         // 窗口内的提示框、菜单打开时，按键只给它们。
         if self.alert_key(&event.logical_key, cmd) || self.popup_key(event) {
-            return;
-        }
-        // 就地重命名时回车确认、`Esc` 取消，先于 Vim 层和键位表。
-        if self.lsp_rename_key(&event.logical_key) {
             return;
         }
         // 标签页切换列表打开时，选择用的按键先给它。
@@ -144,16 +135,8 @@ impl App {
             self.on_key_settings(event, &base, cmd);
             return;
         }
-        // 新建工作树对话框也是模态窗口。
+        // 对话框也是模态窗口。
         if self.overlays.form_dialog.is_some() {
-            if self.picker_chooses_form_base() {
-                if cmd && base == "v" {
-                    self.paste();
-                } else {
-                    self.on_key_picker(event, &base, cmd);
-                }
-                return;
-            }
             self.on_key_dialog(event, &base, cmd);
             return;
         }
@@ -165,7 +148,6 @@ impl App {
         // 链接地址的补全列表开着时，选择、写入和关掉列表的键先给它。
         if self.suggest_key(&event.logical_key)
             || matches!(event.logical_key, Key::Named(NamedKey::Escape))
-                && (self.escape_lsp_completion() || self.dismiss_lsp_signature())
         {
             return;
         }
@@ -175,7 +157,6 @@ impl App {
         // 两步组合键的第二步仍由键位表处理；Vim 没有带 `Alt` 的命令，应用绑定的 `Alt` 组合归应用。
         // 就地重命名期间按键照常输入，不交给 Vim 层。
         if self.vim.is_some()
-            && !self.lsp_renaming()
             && self.pending_chord.is_none()
             && !self.alt_shortcut(event, &base)
             && (self.vim_key_event(event) || self.vim_list_key(&event.logical_key, &base))
@@ -188,10 +169,6 @@ impl App {
         if let Some(stroke) = stroke
             && self.on_shortcut(stroke)
         {
-            // 快捷键把焦点挪走了：标签上正在改的名字照输入的算。
-            if self.focus != Focus::TerminalRename {
-                self.finish_terminal_rename(true);
-            }
             return;
         }
 
@@ -215,75 +192,20 @@ impl App {
             | Focus::GlobalInclude
             | Focus::GlobalExclude => self.on_key_panel_field(event, &base, cmd),
             Focus::Results => self.on_key_results(event),
-            Focus::CommitMessage => self.on_key_commit_message(event, &base, cmd),
-            Focus::CommitList => self.on_key_commit_list(event),
             Focus::Outline => self.outline_key(&event.logical_key),
-            Focus::LogFilter | Focus::LogBranchSearch => self.on_key_log_field(event, &base, cmd),
-            Focus::GitPanel if self.log_active() => self.log_key(&event.logical_key),
-            Focus::GitPanel => {}
-            Focus::Terminal => self.on_key_terminal(event),
-            // 这两个输入框使用终端的键位表，Linux 的 Ctrl+V 留给终端中的程序、不在表中，在此处理。
-            Focus::TerminalFind | Focus::TerminalRename if cmd && base == "v" => self.paste(),
-            Focus::TerminalFind => self.on_key_terminal_find(event, &base, cmd),
-            Focus::TerminalRename => self.on_key_terminal_rename(event, &base, cmd),
         }
-    }
-
-    /// 先于其他按键处理交给语言提示卡片的按键 `event`，返回是否已处理，见
-    /// [`Self::lsp_card_stroke`]。
-    fn lsp_tip_key(&mut self, event: &KeyEvent) -> bool {
-        let base = self.key_base(event);
-        let stroke = self.stroke_of(
-            &event.logical_key,
-            &base,
-            event.physical_key,
-            event.location,
-        );
-        self.lsp_card_stroke(&event.logical_key, stroke)
-    }
-
-    /// 处理交给语言提示卡片的按键 `key`（对应快捷键 `stroke`），返回是否已处理。
-    ///
-    /// 卡片中有选区时，复制的快捷键复制所选的文字，卡片保持显示；其余按键清除选区。指针在卡片上
-    /// 或有选区时单独按下修饰键不做处理，以便按下组合键。`Esc` 收起悬停说明和诊断卡片。未处理的
-    /// 按键之后照常处理，没有选区时复制的快捷键仍作用于编辑区。
-    pub(in crate::app) fn lsp_card_stroke(&mut self, key: &Key, stroke: Option<Stroke>) -> bool {
-        if is_modifier(key) && self.lsp_tip_held() {
-            return true;
-        }
-        if self.lsp_tip_selected() && self.pending_chord.is_none() {
-            let copy = stroke.is_some_and(|stroke| {
-                matches!(self.lookup_shortcut(stroke, None), Lookup::Run(actions)
-                    if actions.contains(&Action::Copy))
-            });
-            if copy && self.copy_lsp_tip() {
-                return true;
-            }
-            self.clear_lsp_tip_selection();
-        }
-        if matches!(key, Key::Named(NamedKey::Escape)) {
-            self.dismiss_hover_card();
-            self.dismiss_lsp_hover();
-        }
-        false
     }
 
     /// 返回当前焦点对应的键位上下文，键位表按它划分适用范围。
     pub(in crate::app) fn key_context(&self) -> Context {
         match self.focus {
             Focus::Editor if self.markdown_keys() => Context::Markdown,
-            // Git 面板中的日志沿用编辑区的键位：日志的命令（如 `F2` 编辑说明）绑定在编辑区上。
-            // 编辑文字的命令在面板中不可用，见 `App::action_available`。
-            Focus::Editor | Focus::GitPanel => Context::Editor,
+            Focus::Editor => Context::Editor,
             Focus::Search => Context::Find,
             Focus::Replace => Context::Replace,
             Focus::Tree => Context::Tree,
-            Focus::CommitList => Context::Changes,
             // 对话框用搜索面板的键位：切换大小写、全字、正则。
             Focus::SearchDialog | Focus::SearchMask => Context::Panel,
-            // 终端的查找框、标签上改名字的输入框也按终端的键位：`⌘W` 关的是终端标签，`⌘F` 回到
-            // 终端的查找，不进入编辑区（编辑用的快捷键见 `run_action`，留给输入框）。
-            Focus::Terminal | Focus::TerminalFind | Focus::TerminalRename => Context::Terminal,
             focus if focus.in_panel() => Context::Panel,
             _ => Context::Other,
         }
@@ -326,6 +248,37 @@ impl App {
     pub(in crate::app) fn binds(&self, stroke: Stroke) -> bool {
         let lookup = self.lookup_shortcut(stroke, None);
         !matches!(lookup, Lookup::None)
+    }
+
+    /// 查找当前窗口中的按键，被输入状态排除的命令不占用组合键第一段。
+    ///
+    /// 加粗与侧栏开关同键时（VS Code 方案），没有选区就让给侧栏开关。
+    pub(in crate::app) fn lookup_shortcut(
+        &self,
+        stroke: Stroke,
+        pending: Option<Stroke>,
+    ) -> Lookup {
+        keymap::lookup_allowed(
+            &keymap::current(),
+            stroke,
+            pending,
+            self.key_context(),
+            |binding| {
+                if binding.action == Action::MarkdownBold && self.bold_yields(binding) {
+                    return false;
+                }
+                true
+            },
+        )
+    }
+
+    /// 加粗与侧栏开关同键时（VS Code 方案），没有选区就让给侧栏开关。
+    fn bold_yields(&self, bold: &keymap::Binding) -> bool {
+        self.editor.active().is_some_and(|d| d.selection.is_empty())
+            && keymap::current().iter().any(|b| {
+                b.action == Action::ToggleSidebar
+                    && (b.first, b.second) == (bold.first, bold.second)
+            })
     }
 
     /// 放弃等待中的两段组合键，撤下状态栏的提示；没有在等待时不做任何事。
@@ -377,17 +330,6 @@ impl App {
     /// 是快捷键则执行并返回 `true`；是两步组合键的第一步则等待第二步，同样返回 `true`。
     /// 不是快捷键时返回 `false`，按键交给焦点所在的部件。
     pub(in crate::app) fn on_shortcut(&mut self, stroke: Stroke) -> bool {
-        let table = keymap::current();
-
-        // 程序开始运行或输入策略改变后，旧的组合键等待不能继续截获程序输入。
-        if self.focus == Focus::Terminal
-            && self.pending_chord.is_some()
-            && (!self.terminal_at_prompt()
-                || self.config.terminal_application_priority == Some(true))
-        {
-            self.cancel_chord();
-        }
-
         if let Some(chord) = self.pending_chord.take() {
             self.request_redraw();
             // 等待已经作废：这次按键按原来的含义处理。
@@ -412,23 +354,7 @@ impl App {
             return true;
         }
 
-        // 在提交列表里点文件后焦点留在列表上，差异显示在编辑区：在差异里导航的快捷键也要生效，焦点
-        // 不移动，上下键仍然在列表里选文件。
-        if self.focus == Focus::CommitList
-            && (self.diff_active() || self.combined_active())
-            && let Lookup::Run(actions) = keymap::lookup(&table, stroke, None, Context::Editor)
-            && let Some(&action) = actions.iter().find(|a| a.navigates_diff())
-        {
-            return self.run_action(action);
-        }
-
         match self.lookup_shortcut(stroke, None) {
-            Lookup::Run(actions)
-                if self.focus == Focus::Terminal
-                    && self.run_terminal_shortcut(stroke, &actions) =>
-            {
-                true
-            }
             Lookup::Run(actions) => actions
                 .into_iter()
                 .any(|a| self.run_action(self.keyboard_action(a))),
@@ -449,12 +375,9 @@ impl App {
     ///
     /// 没有打开的标签时（开始页），「关闭标签页」的快捷键改为关闭窗口：关掉最后一个标签后再按
     /// 一次 `⌘W`（其他平台为 `Ctrl+W`）关闭窗口，关的是最后一个窗口时按平台的规则退出。只对按键
-    /// 生效，在命令面板里选「关闭标签页」不会关闭窗口。焦点在 Git 面板中时关闭的是面板中的日志。
+    /// 生效，在命令面板里选「关闭标签页」不会关闭窗口。
     pub(in crate::app) fn keyboard_action(&self, action: Action) -> Action {
-        if action == Action::CloseTab
-            && self.editor.documents.is_empty()
-            && !self.git_panel_focused()
-        {
+        if action == Action::CloseTab && self.editor.documents.is_empty() {
             Action::CloseWindow
         } else {
             action
@@ -473,37 +396,8 @@ impl App {
             }
             return;
         }
-        // 面板模式下日志在 Git 面板中，按键经 `Focus::GitPanel` 交给它。
-        if !self.git.panel.docked && self.log_active() {
-            self.log_key(event.key);
-            return;
-        }
-        let diff = self.combined_active() || self.editor.active().is_some_and(|d| d.diff.is_some());
-        // 差异中查找条开着时 `Esc` 先关查找条（同普通编辑区），之后才收起选区、结束编辑或回到日志。
-        if diff && self.bars.find.open && *event.key == Key::Named(NamedKey::Escape) {
-            self.close_search();
-            return;
-        }
-        // 「未提交的更改」：当前段里有光标或选区时按键交给它，否则滚动整个标签。
-        if self.combined_active() {
-            if self.combined_caret()
-                && self
-                    .in_combined_current(|app| app.on_key_editor(event, cmd))
-                    .is_some()
-            {
-                return;
-            }
-            self.diff_key(event.key, cmd);
-            return;
-        }
         if self.hex_active() {
             self.hex_key(event.key, cmd);
-            return;
-        }
-        if self.editor.active().is_some_and(|d| d.diff.is_some()) {
-            if !self.diff_edit_key(event, cmd) {
-                self.diff_key(event.key, cmd);
-            }
             return;
         }
         if self.markdown_key(event.key, cmd)
@@ -512,13 +406,6 @@ impl App {
         {
             return;
         }
-        // 改动卡片开着时 `Esc` 先关卡片。
-        if self.git.changes.popup.is_some() && *event.key == Key::Named(NamedKey::Escape) {
-            self.git.changes.popup = None;
-            self.request_redraw();
-            return;
-        }
-
         let shift = self.pointer.modifiers.shift_key();
         // 带 `⌘` / `Ctrl` 但键位表中没有的组合不处理，不会被当作输入或移动。
         let control = cmd || (cfg!(target_os = "macos") && self.pointer.modifiers.control_key());
@@ -983,42 +870,12 @@ impl App {
 
     /// 处理对话框自身响应的按键（见 [`App::on_key_dialog`]）；按键须交给名称输入框时返回 `false`。
     pub(in crate::app) fn dialog_key(&mut self, key: &Key, base: &str, cmd: bool) -> bool {
-        let on_name = self.overlays.form_dialog.as_ref().is_none_or(|d| {
-            matches!(
-                d.focus,
-                crate::layout::DialogPart::Branch
-                    | crate::layout::DialogPart::Second
-                    | crate::layout::DialogPart::Third
-            )
-        });
-        // 交互式变基的信息框是多行的：回车换行，⌘回车开始变基。
-        let multiline = on_name
-            && (self.overlays.form_dialog.as_ref())
-                .is_some_and(|d| matches!(d.kind, crate::app::git::form::FormKind::Rebase(_)));
-        if !cmd
-            && !matches!(key, Key::Named(NamedKey::Escape | NamedKey::Tab))
-            && self.rebase_list_key(key, base)
-        {
-            return true;
-        }
         match key {
             Key::Named(NamedKey::Escape) => self.close_form_dialog(),
-            Key::Named(NamedKey::Tab) => self.form_focus_move(self.pointer.modifiers.shift_key()),
             _ if cmd && base == "w" => self.close_form_dialog(),
-            Key::Named(NamedKey::Enter) if multiline && !cmd => {
-                self.edit_field(|field| field.insert("\n"));
-            }
-            Key::Named(NamedKey::Enter) if on_name => self.submit_form_dialog(),
-            Key::Named(NamedKey::Enter | NamedKey::Space) if !on_name => self.form_activate(),
-            _ if !on_name => {}
-            _ if cmd && base == "v" => self.paste(),
-            _ => {
-                // 名称即将被修改，上一次提交失败的原因不再适用。
-                if let Some(dialog) = &mut self.overlays.form_dialog {
-                    dialog.error = None;
-                }
-                return false;
-            }
+            Key::Named(NamedKey::Enter) => self.submit_form_dialog(),
+            Key::Named(NamedKey::Tab) => {}
+            _ => return false,
         }
         true
     }
@@ -1092,17 +949,9 @@ impl App {
     /// 其余按键交给输入框，因为面板的输入部分就是一个普通的单行输入框。
     fn on_key_picker(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
         let ctrl = cfg!(target_os = "macos") && self.pointer.modifiers.control_key();
-        // 浏览远端目录时 `⇥` 进入选中的目录，输入为空时 `⌫` 回到上级。
-        if self.remote_picker_key(&event.logical_key) {
-            return;
-        }
-
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
-                // 选择远端目录时先回到上一步（主机面板），再按一次才关闭。
-                if !self.remote_picker_back() {
-                    self.close_picker();
-                }
+                self.close_picker();
                 return;
             }
             // 位置浮窗中 `⌘↩` 把列出的条目放进辅助栏，与在文件中查找的对话框相同。
@@ -1120,17 +969,6 @@ impl App {
             }
             Key::Named(NamedKey::ArrowUp) => {
                 self.picker_move(false);
-                return;
-            }
-            // 分支、位置选择器没有输入查询时，左右键展开、收起目录，右键打开操作菜单。
-            Key::Named(NamedKey::ArrowRight)
-                if self.branch_picker_side(true) || self.location_picker_side(true) =>
-            {
-                return;
-            }
-            Key::Named(NamedKey::ArrowLeft)
-                if self.branch_picker_side(false) || self.location_picker_side(false) =>
-            {
                 return;
             }
             // macOS 上 `⌃N` / `⌃P` 也可以上下选择（Cocoa 文本系统的标准按键绑定）。

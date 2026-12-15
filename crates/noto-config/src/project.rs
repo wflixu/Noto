@@ -1,8 +1,7 @@
 //! 项目文件（`.noto-project`）：一组目录的定义，可提交到版本库。
 //!
 //! 文件为 JSONC，`folders` 列出各目录：`path` 为相对项目文件所在目录的路径或绝对路径，`name`
-//! 为可选的显示名；远端目录另写 `host`（`ssh` 主机名），`path` 为远端绝对路径。第一项为打开的
-//! 目录，其余为附加目录。打开的标签等现场记在状态文件中（见 [`crate::Session`]），不写入项目
+//! 为可选的显示名。第一项为打开的目录，其余为附加目录。打开的标签等现场记在状态文件中（见 [`crate::Session`]），不写入项目
 //! 文件。改写时只替换 `folders` 的值，保留其余内容和注释。
 //!
 //! 其他编辑器的项目文件只读：VS Code 的 `.code-workspace`、Sublime Text 的 `.sublime-project`
@@ -99,9 +98,7 @@ pub fn read_project(path: &Path) -> Result<Vec<ProjectFolder>, ProjectError> {
 
 /// 解析项目文件的内容 `text`，相对路径按目录 `dir` 展开；无效或没有目录时返回 `None`。
 ///
-/// 各项的位置写在 `path` 中，远端的另有 `host`；VS Code 也可以写成 `uri`：本机的 `file://`，
-/// 或 SSH 远端的 `vscode-remote://ssh-remote+主机/路径`。`dir` 是远端的虚拟路径时，`path`
-/// 按 POSIX 的写法解析在同一主机上（见 [`noto_backend::resolve`]）。
+/// 各项的位置写在 `path` 中；VS Code 也可以写成 `uri`（本机的 `file://`）。
 pub fn parse_project(text: &str, dir: &Path) -> Option<Vec<ProjectFolder>> {
     let (root, _) = Json::parse_jsonc(text)?;
     let entries = root.as_object()?.get("folders")?.as_array()?;
@@ -109,17 +106,14 @@ pub fn parse_project(text: &str, dir: &Path) -> Option<Vec<ProjectFolder>> {
         .iter()
         .filter_map(|entry| {
             let entry = entry.as_object()?;
-            let host = entry.get("host").and_then(Json::as_str);
-            let path = match (host, entry.get("path").and_then(Json::as_str)) {
-                (_, Some("")) => return None,
-                (Some(host), Some(path)) => {
-                    let target = noto_backend::Target::new(host)?;
-                    noto_backend::virtual_path(&target, path.as_bytes())
-                }
-                (None, Some(path)) => {
-                    noto_backend::resolve(dir, path).unwrap_or_else(|| dir.join(path))
-                }
-                (_, None) => foreign::folder_uri(entry.get("uri")?.as_str()?)?,
+            // 写了 `host` 的项是旧版为远端目录写的，已经不再支持。
+            if entry.get("host").is_some() {
+                return None;
+            }
+            let path = match entry.get("path").and_then(Json::as_str) {
+                Some("") => return None,
+                Some(path) => dir.join(path),
+                None => foreign::folder_uri(entry.get("uri")?.as_str()?)?,
             };
             let name = entry.get("name").and_then(Json::as_str);
             Some(ProjectFolder {
@@ -165,18 +159,9 @@ pub fn write_project(path: &Path, folders: &[PathBuf]) -> io::Result<bool> {
     let entries: Vec<Entry> = folders
         .iter()
         .map(|folder| {
-            let name = name_of(folder);
-            match noto_backend::locate(folder) {
-                Some(at) => Entry {
-                    host: Some(at.target.as_str().to_owned()),
-                    path: String::from_utf8_lossy(&at.path).into_owned(),
-                    name,
-                },
-                None => Entry {
-                    host: None,
-                    path: portable_path(&relative(dir, folder)),
-                    name,
-                },
+            Entry {
+                path: portable_path(&relative(dir, folder)),
+                name: name_of(folder),
             }
         })
         .collect();
@@ -201,9 +186,8 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// 写入文件的一个目录：远端主机、路径和显示名。
+/// 写入文件的一个目录：路径和显示名。
 struct Entry {
-    host: Option<String>,
     path: String,
     name: Option<String>,
 }
@@ -214,11 +198,7 @@ fn folders_value(entries: &[Entry]) -> String {
     let lines: Vec<String> = entries
         .iter()
         .map(|entry| {
-            let mut fields = Vec::new();
-            if let Some(host) = &entry.host {
-                fields.push(format!("\"host\": {}", text(host)));
-            }
-            fields.push(format!("\"path\": {}", text(&entry.path)));
+            let mut fields = vec![format!("\"path\": {}", text(&entry.path))];
             if let Some(name) = &entry.name {
                 fields.push(format!("\"name\": {}", text(name)));
             }

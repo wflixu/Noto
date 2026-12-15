@@ -1,10 +1,5 @@
-//! 文件操作：函数名和语义与 `std::fs` 中的同名函数相同，路径可以是本机路径或虚拟路径。
-//!
-//! 虚拟路径经到该主机的连接访问（见 [`remote`]），此时还可能返回连接的错误：
-//! 没有连接时为 [`io::ErrorKind::NotConnected`]，当前线程不允许等待时为
-//! [`io::ErrorKind::WouldBlock`]，连接中断时为 [`io::ErrorKind::BrokenPipe`]。文件信息用本 crate
-//! 的 [`Metadata`] 表示：
-//! `std::fs::Metadata` 无法由远端的数据构造。
+//! 文件操作：函数名和语义与 `std::fs` 中的同名函数相同。文件信息用本 crate 的 [`Metadata`]
+//! 表示，带 Unix 上的属主、硬链接和 inode 编号。
 
 mod change;
 mod dir;
@@ -21,14 +16,12 @@ pub use dir::{Entry, ReadDir, read_dir};
 pub use open::{Handle, Opened, open};
 pub use save::{BeforeReplace, SaveError, SaveOptions, save};
 
-/// 远端文件一次读取最多返回的字节数（1 MiB）；分块读取远端文件时每块取这一长度，往返次数最少。
-pub const MAX_READ: u32 = remote::MAX_READ;
+/// 一次读取最多返回的字节数（1 MiB）；分块读取文件时每块取这一长度。
+pub const MAX_READ: u32 = 1 << 20;
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-use crate::{locate, remote};
 
 /// 文件的种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +75,7 @@ impl From<std::fs::FileType> for Kind {
 /// 修改时间：自 Unix 纪元起的秒数和秒内的纳秒数（0 到 999 999 999），纪元之前秒数为负。
 ///
 /// 只用于判断文件是否发生变化，按原样保存和比较，不换算为本机的时间类型：各系统时间类型的
-/// 精度不同，换算会丢失远端文件系统的纳秒部分。
+/// 精度不同，换算会丢失文件系统的纳秒部分。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Stamp {
     /// 自 Unix 纪元起的秒数。
@@ -195,75 +188,25 @@ impl From<&std::fs::Metadata> for Metadata {
 ///
 /// # Errors
 ///
-/// 与 `std::fs::metadata` 相同；`path` 是虚拟路径时还有连接的错误，见本模块的说明。
+/// 与 `std::fs::metadata` 相同。
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
-    let path = path.as_ref();
-    match locate(path) {
-        None => std::fs::metadata(path).map(|m| Metadata::from(&m)),
-        Some(at) => remote::connection(&at.target)?.metadata(&at.path, true),
-    }
+    std::fs::metadata(path).map(|m| Metadata::from(&m))
 }
 
 /// 返回 `path` 的文件信息，不跟随符号链接。
 ///
 /// # Errors
 ///
-/// 与 `std::fs::symlink_metadata` 相同；`path` 是虚拟路径时还有连接的错误，见本模块的说明。
+/// 与 `std::fs::symlink_metadata` 相同。
 pub fn symlink_metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
-    let path = path.as_ref();
-    match locate(path) {
-        None => std::fs::symlink_metadata(path).map(|m| Metadata::from(&m)),
-        Some(at) => remote::connection(&at.target)?.metadata(&at.path, false),
-    }
+    std::fs::symlink_metadata(path).map(|m| Metadata::from(&m))
 }
 
-/// 一个路径在调用方列表中的位置，以及它在远端的路径。
-type Indexed = (usize, Vec<u8>);
-
 /// 对若干路径逐个取文件信息（跟随符号链接），结果与 `paths` 的顺序一一对应。
-///
-/// 远端路径由一次请求完成，不逐个往返。
 pub fn metadata_many<P: AsRef<Path>>(paths: &[P]) -> Vec<io::Result<Metadata>> {
-    let mut results: Vec<Option<io::Result<Metadata>>> = Vec::new();
-    // 远端的路径按主机分组，每个主机一次往返；本机的路径逐个取。
-    let mut groups: Vec<(crate::Target, Vec<Indexed>)> = Vec::new();
-    for (index, path) in paths.iter().enumerate() {
-        let path = path.as_ref();
-        match locate(path) {
-            None => {
-                let found = std::fs::metadata(path).map(|m| Metadata::from(&m));
-                results.push(Some(found));
-            }
-            Some(at) => {
-                results.push(None);
-                match groups.iter_mut().find(|(target, _)| *target == at.target) {
-                    Some((_, group)) => group.push((index, at.path)),
-                    None => groups.push((at.target, vec![(index, at.path)])),
-                }
-            }
-        }
-    }
-    for (target, group) in groups {
-        let remote: Vec<&[u8]> = group.iter().map(|(_, path)| path.as_slice()).collect();
-        let found = remote::connection(&target).and_then(|c| c.metadata_many(&remote));
-        match found {
-            Ok(found) => {
-                for ((index, _), metadata) in group.iter().zip(found) {
-                    results[*index] = Some(metadata);
-                }
-            }
-            // 整组失败（没有连接、连接中断）：每个路径都是同一种错误。
-            Err(error) => {
-                for (index, _) in &group {
-                    results[*index] = Some(Err(io::Error::new(error.kind(), error.to_string())));
-                }
-            }
-        }
-    }
-    (results.into_iter())
-        .map(|result| {
-            result.unwrap_or_else(|| Err(remote::unavailable(remote::Unavailable::NotConnected)))
-        })
+    paths
+        .iter()
+        .map(|path| metadata(path.as_ref()))
         .collect()
 }
 
@@ -305,13 +248,9 @@ pub fn exists(path: impl AsRef<Path>) -> bool {
 ///
 /// # Errors
 ///
-/// 与 `std::fs::read` 相同；`path` 是虚拟路径时还有连接的错误，见本模块的说明。
+/// 与 `std::fs::read` 相同。
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
-    let path = path.as_ref();
-    match locate(path) {
-        None => std::fs::read(path),
-        Some(at) => remote::connection(&at.target)?.read(&at.path),
-    }
+    std::fs::read(path)
 }
 
 /// 读取 `path` 从 `offset` 起至多 `len` 字节，返回数据和是否已到文件末尾；`len` 超过 1 MiB 时
@@ -321,15 +260,10 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// 与 `std::fs::File` 的打开、定位和读取相同；`path` 是虚拟路径时还有连接的错误，见本模块的
-/// 说明。
+/// 与 `std::fs::File` 的打开、定位和读取相同。
 pub fn read_range(path: impl AsRef<Path>, offset: u64, len: u32) -> io::Result<(Vec<u8>, bool)> {
     use std::io::{Read, Seek};
-    let path = path.as_ref();
-    let len = len.min(remote::MAX_READ);
-    if let Some(at) = locate(path) {
-        return remote::connection(&at.target)?.read_range(&at.path, offset, len);
-    }
+    let len = len.min(MAX_READ);
     let mut file = std::fs::File::open(path)?;
     file.seek(io::SeekFrom::Start(offset))?;
     let mut data = Vec::new();
@@ -343,35 +277,16 @@ pub fn read_range(path: impl AsRef<Path>, offset: u64, len: u32) -> io::Result<(
 ///
 /// # Errors
 ///
-/// 与 `std::fs::read_to_string` 相同；`path` 是虚拟路径时还有连接的错误，见本模块的说明。
+/// 与 `std::fs::read_to_string` 相同。
 pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
-    let path = path.as_ref();
-    match locate(path) {
-        None => std::fs::read_to_string(path),
-        Some(at) => {
-            let bytes = remote::connection(&at.target)?.read(&at.path)?;
-            String::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData.into())
-        }
-    }
+    std::fs::read_to_string(path)
 }
 
 /// 返回符号链接 `path` 指向的目标。
 ///
 /// # Errors
 ///
-/// 与 `std::fs::read_link` 相同。`path` 是虚拟路径时，结果是远端的目标原样的写法，不是虚拟路径。
+/// 与 `std::fs::read_link` 相同。
 pub fn read_link(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-    let path = path.as_ref();
-    match locate(path) {
-        None => std::fs::read_link(path),
-        Some(at) => {
-            let target = remote::connection(&at.target)?.read_link(&at.path)?;
-            #[cfg(unix)]
-            let target: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(target);
-            // Windows 的字符串无法表示不是有效 UTF-8 的目标，换成替换字符。
-            #[cfg(not(unix))]
-            let target = String::from_utf8_lossy(&target).into_owned();
-            Ok(PathBuf::from(target))
-        }
-    }
+    std::fs::read_link(path)
 }

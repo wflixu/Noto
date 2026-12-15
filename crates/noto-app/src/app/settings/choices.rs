@@ -6,44 +6,25 @@ use super::*;
 impl App {
     /// 放大或缩小字号（`⌘+` `⌘−`），`⌘0` 还原（`up` 为 `None`）。
     ///
-    /// 焦点在终端时调整终端字号，否则调整编辑区字号，两者互不影响；还原即回到默认字号。改动
-    /// 写回配置，界面字号不变。
+    /// 当前标签是 PDF 或图片时缩放预览，否则调整编辑区字号。改动写回配置，界面字号不变。
     pub(in crate::app) fn step_font_size(&mut self, up: Option<bool>) {
         // 当前标签是 PDF 或图片时缩放预览。
-        if !self.focus.in_terminal() && (self.zoom_pdf(up, None) || self.zoom_picture(up, None)) {
+        if self.zoom_pdf(up, None) || self.zoom_picture(up, None) {
             return;
         }
-        self.step_font_size_in(self.focus.in_terminal(), up);
-    }
-
-    /// 同 [`Self::step_font_size`]，由 `terminal` 指定调整终端还是编辑区的字号。
-    pub(in crate::app) fn step_font_size_in(&mut self, terminal: bool, up: Option<bool>) {
-        let pick = |fonts: ViewFonts| if terminal { fonts.terminal } else { fonts.code };
-        let current = pick(ViewFonts::of(&self.config));
+        let current = ViewFonts::of(&self.config).code;
         let next = up.map(|up| step(current, up, Config::EDITOR_SIZE_RANGE));
         if next == Some(current) {
-            let size = current.to_string();
-            self.flash(if terminal {
-                t!("settings-terminal-font-size-limit", size = size)
-            } else {
-                t!("settings-font-size-limit", size = size)
-            });
+            self.flash(t!("settings-font-size-limit", size = current.to_string()));
             return;
         }
-        if terminal {
-            self.config.terminal_size = next;
-        } else {
-            self.config.editor_size = next;
-        }
-
-        let size = pick(ViewFonts::of(&self.config)).to_string();
+        self.config.editor_size = next;
         self.apply_font_sizes();
         self.save_config();
-        self.flash(if terminal {
-            t!("settings-terminal-font-size", size = size)
-        } else {
-            t!("settings-font-size", size = size)
-        });
+        self.flash(t!(
+            "settings-font-size",
+            size = ViewFonts::of(&self.config).code.to_string()
+        ));
     }
 
     /// 按档位（[`ZOOM_STEPS`]）放大或缩小界面（`up` 为 `true` 时放大），`up` 为 `None` 时还原为
@@ -102,17 +83,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置 `git` 程序的路径；`None` 表示在 `PATH` 里查找。随后重新查找 `git` 并刷新。
-    pub(in crate::app) fn set_git_path(&mut self, path: Option<String>) {
-        if self.config.git_path == path {
-            return;
-        }
-        self.config.git_path = path;
-        self.save_config();
-        self.git_program_changed();
-        self.request_redraw();
-    }
-
     /// 设置编译 LaTeX 的程序，`None` 表示自动查找。
     pub(in crate::app) fn set_latex_path(&mut self, path: Option<String>) {
         if self.config.latex_path == path {
@@ -125,38 +95,9 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置点击工作树时在哪个窗口打开它。
-    pub(in crate::app) fn set_open_worktree(&mut self, choice: noto_config::WorktreeOpen) {
-        self.config.git_open_worktree = Some(choice);
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设置日志和文件历史显示的位置，已打开的日志随之移过去。
-    pub(in crate::app) fn set_log_placement(&mut self, choice: noto_config::LogPlacement) {
-        self.config.git_log_placement = Some(choice);
-        self.save_config();
-        self.apply_log_placement(true);
-        self.request_redraw();
-    }
-
     /// 设置启动且无可恢复的内容时打开的页面。
     pub(in crate::app) fn set_startup_view(&mut self, choice: noto_config::StartupView) {
         self.config.startup_view = Some(choice);
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设置拉取、同步时合并还是变基。
-    pub(in crate::app) fn set_pull_mode(&mut self, choice: noto_config::PullMode) {
-        self.config.git_pull = Some(choice);
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设置调用模型的接口协议。
-    pub(in crate::app) fn set_ai_protocol(&mut self, choice: noto_config::AiProtocol) {
-        self.config.ai_protocol = Some(choice);
         self.save_config();
         self.request_redraw();
     }
@@ -185,14 +126,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置新建终端时运行的命令（`terminal.shell`）；`None` 表示系统默认。已打开的终端不受影响。
-    pub(in crate::app) fn set_terminal_shell(&mut self, command: Option<String>) {
-        self.settings.selected = Setting::TerminalShell;
-        self.config.terminal_shell = command;
-        self.save_config();
-        self.request_redraw();
-    }
-
     /// 设置分栏时预览所在的位置，并更新布局及配置文件。
     pub(in crate::app) fn set_split_preview_position(
         &mut self,
@@ -200,32 +133,6 @@ impl App {
     ) {
         self.config.split_preview_position = Some(position);
         self.relayout();
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设置终端面板的位置：`right` 为编辑区右侧，否则为下方。
-    pub(in crate::app) fn set_terminal_position(&mut self, right: bool) {
-        if right != self.terminal_right() {
-            self.toggle_terminal_position();
-        }
-    }
-
-    /// 设置终端标签的位置：`right` 为右侧，否则为顶部。
-    pub(in crate::app) fn set_terminal_tab_position(&mut self, right: bool) {
-        self.settings.selected = Setting::TerminalTabPosition;
-        if right == (self.config.terminal_vertical_tabs == Some(true)) {
-            return;
-        }
-        self.config.terminal_vertical_tabs = Some(right);
-        self.relayout();
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设置终端中用作 Meta 键的 ⌥。
-    pub(in crate::app) fn set_option_as_meta(&mut self, choice: noto_config::OptionAsMeta) {
-        self.config.option_as_meta = Some(choice);
         self.save_config();
         self.request_redraw();
     }

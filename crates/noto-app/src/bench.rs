@@ -1,7 +1,7 @@
 //! 测量钩子：设置环境变量 `NOTO_BENCH` 后启用，供 `cargo xtask bench` 使用。
 //!
-//! 环境变量的值决定测量模式：`startup` 在首帧呈现后退出；`scroll`、`preview`、`terminal:<命令>`
-//! 分别在滚动文本、滚动预览、终端输出期间统计帧耗时；`vim`、`typing`、`live-typing` 逐帧执行 Vim
+//! 环境变量的值决定测量模式：`startup` 在首帧呈现后退出；`scroll`、`preview` 分别在滚动文本、
+//! 滚动预览期间统计帧耗时；`vim`、`typing`、`live-typing` 逐帧执行 Vim
 //! 按键、键入字符或在可编辑的预览中键入字符，统计按键到出帧的耗时；`wheel` 送出鼠标滚轮滚动并统计
 //! 帧间隔和画面的跟随情况；`search:<内容>`、`picker` 完成后保持运行，由外部进程采样内存；
 //! `find:<内容>`、`highlight` 输出耗时、帧数和 CPU 时间后退出；其他值只输出时间戳并保持运行。
@@ -51,10 +51,6 @@ enum Mode {
     LiveMoves,
     /// 首帧呈现后切换到只显示预览（Markdown、SVG），之后与 [`Mode::Scroll`] 相同。
     Preview,
-    /// 首帧呈现后打开终端面板并运行给定的命令，统计此后 [`SCROLL_FRAMES`] 帧的耗时后退出。
-    ///
-    /// 帧由终端的输出触发：命令必须持续输出，否则采集不满，进程不会退出。
-    Terminal(String),
     /// 按 [`WHEEL_INTERVAL`] 送出 [`WHEEL_NOTCHES`] 格鼠标滚轮滚动，画面停止后输出统计并退出。
     Wheel,
     /// 首帧呈现后在打开的目录里搜索给定的内容，之后保持运行。
@@ -88,8 +84,6 @@ pub enum Next {
     },
     /// 把当前标签切换到只显示预览。
     Preview,
-    /// 打开终端面板。
-    Terminal,
     /// 测量完成，退出事件循环。
     Exit,
     /// 在打开的目录里搜索给定的内容。
@@ -115,8 +109,6 @@ pub struct Bench {
     waiting: usize,
     /// 滚轮测量的进度；只在 [`Mode::Wheel`] 下、首帧呈现之后存在。
     wheel: Option<WheelRun>,
-    /// 终端测量中尚未写给终端的命令，见 [`Bench::terminal_command`]。
-    command: Option<String>,
 }
 
 /// 滚轮测量的进度。
@@ -147,7 +139,6 @@ impl Bench {
             progress: None,
             waiting: 0,
             wheel: None,
-            command: None,
         }
     }
 
@@ -168,10 +159,7 @@ impl Bench {
             Ok(value) => match (value.strip_prefix("search:"), value.strip_prefix("find:")) {
                 (Some(query), _) => Mode::Search(query.to_owned()),
                 (_, Some(query)) => Mode::Find(query.to_owned()),
-                _ => match value.strip_prefix("terminal:") {
-                    Some(command) => Mode::Terminal(command.to_owned()),
-                    None => Mode::Idle,
-                },
+                _ => Mode::Idle,
             },
         };
 
@@ -182,7 +170,6 @@ impl Bench {
             progress: None,
             waiting: 0,
             wheel: None,
-            command: None,
         }
     }
 
@@ -248,20 +235,14 @@ impl Bench {
                     });
                 }
                 Mode::Preview | Mode::LiveTyping | Mode::LiveMoves => return Next::Preview,
-                Mode::Terminal(command) => {
-                    self.command = Some(command.clone());
-                    return Next::Terminal;
-                }
                 Mode::Off | Mode::Idle | Mode::Scroll | Mode::Vim | Mode::Typing => {}
             }
         }
 
-        let terminal = matches!(self.mode, Mode::Terminal(_));
         let keys = matches!(self.mode, Mode::Vim | Mode::Typing | Mode::LiveTyping);
         let moves = self.mode == Mode::LiveMoves;
-        let timed = terminal || keys || moves || matches!(self.mode, Mode::Scroll | Mode::Preview);
-        // 终端测量只统计命令写入终端之后的帧。
-        if !timed || presented < 2 || self.command.is_some() {
+        let timed = keys || moves || matches!(self.mode, Mode::Scroll | Mode::Preview);
+        if !timed || presented < 2 {
             return Next::Continue;
         }
 
@@ -277,9 +258,7 @@ impl Bench {
         }
 
         if self.frame_times.len() < SCROLL_FRAMES {
-            return if terminal {
-                Next::Continue
-            } else if moves {
+            return if moves {
                 Next::Move {
                     step: self.frame_times.len(),
                 }
@@ -313,11 +292,6 @@ impl Bench {
     /// 记录按键测量中一次按键的处理耗时 `elapsed`，计入随后一帧的耗时。
     pub fn key_handled(&mut self, elapsed: Duration) {
         self.key_time = elapsed;
-    }
-
-    /// 返回终端测量中待写入终端的命令：终端可以写入（`ready`）后返回一次，其余情况返回 `None`。
-    pub fn terminal_command(&mut self, ready: bool) -> Option<String> {
-        self.command.take_if(|_| ready)
     }
 
     /// 返回滚轮测量中是否已到送出下一格的时刻，以及之后需要唤醒的时刻；不在滚轮测量中或已

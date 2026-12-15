@@ -94,7 +94,6 @@ fn add_requires_existing_local_directories() {
     for path in [
         "Cargo.toml",
         "missing-folder-for-add",
-        "ssh://box/work",
         ".:12",
     ] {
         let parsed = args(&["-a", path]).unwrap();
@@ -116,7 +115,7 @@ fn existing_files_with_colons_open_as_they_are() {
 }
 
 /// `-d`、`--diff` 之后的两个参数是要比较的文件（不拆出行号，不当作选项），可以多次给出，可与
-/// 其他目标和 `--wait` 一起使用；不足两个文件时说明原因，不能与 `ssh://` 参数一起使用。
+/// 其他目标和 `--wait` 一起使用；不足两个文件时说明原因。
 #[test]
 fn diffs_take_two_files_each() {
     let diff = |left: &str, right: &str| Diff {
@@ -131,12 +130,10 @@ fn diffs_take_two_files_each() {
     for list in [&["-d"][..], &["--diff", "a"]] {
         assert!(args(list).unwrap_err().contains("--diff"), "{list:?}");
     }
-    let mixed = args(&["ssh://host/srv/a.rs", "-d", "a", "b"]).unwrap_err();
-    assert!(mixed.contains("ssh://"), "{mixed}");
 }
 
 /// `-m`、`--merge` 之后的四个参数依次是当前、对方、共同祖先和结果（不拆出行号，不当作选项）；
-/// 结果文件同时作为目标打开。不足四个文件时说明原因，不能与 `ssh://` 参数一起使用。
+/// 结果文件同时作为目标打开。不足四个文件时说明原因。
 #[test]
 fn merges_take_four_files_and_open_the_result() {
     let parsed = args(&["-w", "-m", "l.rs", "-r.rs", "b.rs", "out.rs:3"]).unwrap();
@@ -151,8 +148,6 @@ fn merges_take_four_files_and_open_the_result() {
     for list in [&["-m", "a", "b", "c"][..], &["--merge"]] {
         assert!(args(list).unwrap_err().contains("--merge"), "{list:?}");
     }
-    let mixed = args(&["ssh://host/srv/a.rs", "-m", "a", "b", "c", "d"]).unwrap_err();
-    assert!(mixed.contains("ssh://"), "{mixed}");
 }
 
 /// 要比较的文件、要合并的三个版本都存在且是文件时才通过检查，合并的结果可以不存在；目录和不存在
@@ -272,99 +267,6 @@ fn noto_links_open_files_at_a_line() {
     let parsed = args(&[&format!("{url}/a.rs:2")]).unwrap();
     assert_eq!(parsed.targets, [at(&format!("{dir}/a.rs"), Some(1), None)]);
     assert!(args(&[&format!("{url}/%zz")]).is_err());
-}
-
-/// `ssh://` 参数：主机按 `ssh` 的写法校验，路径按百分号编码解码，末尾的行号和列号拆出；按写法
-/// 分出项目目录和文件；写回参数后解析出同样的目标。
-#[test]
-fn ssh_arguments_name_a_remote_folder_and_files() {
-    let host = noto_backend::Target::new("me@devbox:2222").unwrap();
-    let at = |path: &str, line, col| Target {
-        path: noto_backend::virtual_path(&host, path.as_bytes()),
-        pos: position(line, col),
-    };
-    let parsed = args(&[
-        "ssh://me@devbox:2222/home/me/project",
-        "SSH://me@devbox:2222/home/me/project/src/a%20b.py:12:3?x#y",
-    ])
-    .unwrap();
-    let (folder, file) = (
-        at("/home/me/project", None, None),
-        at("/home/me/project/src/a b.py", Some(11), Some(2)),
-    );
-    assert_eq!(parsed.targets, [folder.clone(), file.clone()]);
-    let open = remote_open(&parsed.targets).unwrap();
-    assert_eq!(
-        open,
-        RemoteOpen {
-            target: host.clone(),
-            folder: folder.path.clone(),
-            files: vec![file.clone()],
-        }
-    );
-    // 带范围的位置写回参数时用行号锚点，起点的列号不会被读成同一行内的结束列。
-    let ranged = Target {
-        pos: Some(TargetPos {
-            col: Some(5),
-            ..lines(10, 20).unwrap()
-        }),
-        ..file.clone()
-    };
-    for target in [&folder, &file, &ranged] {
-        let again = parse([argument(target)]).unwrap();
-        assert_eq!(again.targets, std::slice::from_ref(target));
-    }
-
-    // IPv6 地址。
-    let scoped = noto_backend::Target::new("me@[fe80::1%eth0]:2222").unwrap();
-    let parsed = args(&["ssh://me@[fe80::1%25eth0]:2222/srv/app/a.rs:3"]).unwrap();
-    assert_eq!(
-        parsed.targets[0].path,
-        noto_backend::virtual_path(&scoped, b"/srv/app/a.rs")
-    );
-    assert_eq!(parsed.targets[0].pos, position(Some(2), None));
-
-    // 只有一个不带行号的参数是目录；只给出文件时项目是它所在的目录；`%3A` 不当作行号。
-    let one = |text: &str| remote_open(&args(&[text]).unwrap().targets).unwrap();
-    let open = one("ssh://me@devbox:2222/srv/app");
-    assert_eq!(
-        (open.folder, open.files),
-        (at("/srv/app", None, None).path, vec![])
-    );
-    let open = one("ssh://me@devbox:2222/srv/app/main.rs:3");
-    let main = at("/srv/app/main.rs", Some(2), None);
-    assert_eq!(
-        (open.folder, open.files),
-        (at("/srv/app", None, None).path, vec![main])
-    );
-    let twice = args(&[
-        "ssh://me@devbox:2222/srv/app",
-        "ssh://me@devbox:2222/srv/app",
-    ])
-    .unwrap();
-    assert_eq!(remote_open(&twice.targets).unwrap().files, []);
-    let colon = args(&["ssh://me@devbox:2222/srv/a%3A3"]).unwrap();
-    assert_eq!(colon.targets, [at("/srv/a:3", None, None)]);
-
-    // 主机以 `-` 开头会被 `ssh` 当作选项，不接受；没有路径、编码不完整时同样报错。
-    for bad in [
-        "ssh://-oProxyCommand=x/srv",
-        "ssh://devbox",
-        "ssh://dev box/srv",
-        "ssh://devbox/srv/%zz",
-    ] {
-        assert!(args(&[bad]).is_err(), "{bad}");
-    }
-    // 不能与本机路径、其他主机、`--wait` 一起使用；两个互不包含的目录无法决定项目。
-    for list in [
-        &["ssh://devbox/srv", "/no/such/local"][..],
-        &["/no/such/local", "ssh://devbox/srv"],
-        &["ssh://devbox/srv", "ssh://other/srv/a.rs:1"],
-        &["-w", "ssh://devbox/srv/a.rs:1"],
-        &["ssh://devbox/srv/a", "ssh://devbox/srv/b"],
-    ] {
-        assert!(args(list).is_err(), "{list:?}");
-    }
 }
 
 /// 资源管理器在盘符根目录传入的 `"C:\"` 到程序里是 `C:"`：补回结尾的反斜杠。

@@ -24,7 +24,7 @@ pub const DEFAULT_EXCLUDE: &[&str] = &[
     // 笔记库：Obsidian 的配置目录和回收站不应该出现在文件树、快速打开和搜索里。
     ".obsidian",
     ".trash",
-    // 本应用在库里留下的运行配置（`.noto/run.json`）。
+    // 本应用在库里留下的项目配置（`.noto/config.json`）。
     ".noto",
 ];
 

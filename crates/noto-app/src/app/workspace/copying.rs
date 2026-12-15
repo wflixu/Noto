@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use noto_editor::Copying;
-use noto_editor::paste::{CopyError, DownloadOutcome};
+use noto_editor::paste::CopyError;
 use noto_i18n::t;
 use noto_preview::image::size_label;
 
@@ -33,7 +33,7 @@ pub struct Copies {
 // 用到它的测试只在 Unix 上编译。
 #[cfg(all(test, unix))]
 impl Copies {
-    /// 把 `copying` 记为正在进行、已到显示进度的时刻的一次复制；`download` 表示是下载。
+    /// 把 `copying` 记为正在进行、已到显示进度的时刻的一次复制。
     pub(in crate::app) fn track(&mut self, copying: Arc<Copying>, download: bool) {
         self.running.push((copying, download));
         self.due = Some(Instant::now());
@@ -85,14 +85,13 @@ impl App {
     /// 内容经网络传输时可能很久，不占用共用的线程池。
     pub(in crate::app) fn spawn_copy<R: Send + 'static>(
         &mut self,
-        remote: bool,
         download: bool,
         work: impl FnOnce(&Copying) -> R + Send + 'static,
         done: impl FnOnce(R, Arc<Copying>) -> UserEvent + Send + 'static,
     ) -> Option<R> {
         let copying = Arc::new(Copying::default());
         let Some(proxy) = self.link.proxy.clone() else {
-            return Some(noto_backend::remote::allow_blocking(|| work(&copying)));
+            return Some(work(&copying));
         };
         (self.panels.tree.copies.running).push((Arc::clone(&copying), download));
         if self.panels.tree.copies.due.is_none() {
@@ -102,11 +101,7 @@ impl App {
             let result = work(&copying);
             let _ = proxy.send_event(done(result, copying));
         };
-        if remote {
-            noto_editor::background::spawn_blocking(task);
-        } else {
-            noto_editor::background::spawn(task);
-        }
+        noto_editor::background::spawn_blocking(task);
         None
     }
 
@@ -130,70 +125,6 @@ impl App {
         copying.is_cancelled()
     }
 
-    /// 把远端的各项 `paths` 下载到本机的目录 `dir`（文件树的「下载…」），在后台进行。
-    ///
-    /// 目录连同其中的内容一起下载；重名时不覆盖，副本改名（见 `noto_editor::paste::copy_into`）。
-    pub(in crate::app) fn download(&mut self, paths: Vec<PathBuf>, dir: PathBuf) {
-        let copy =
-            move |copying: &Copying| noto_editor::paste::download_into(&paths, &dir, copying);
-        let done = |outcome, copying| UserEvent::Downloaded(outcome, copying);
-        if let Some(outcome) = self.spawn_copy(true, true, copy, done) {
-            self.downloaded(outcome, false);
-        }
-    }
-
-    /// 下载结束后提示结果：出错时提示出错位置和原因，否则提示已下载的内容，并提供在文件管理器中
-    /// 显示的按钮；有跳过的子项时一并列出，以警告级别提示。`canceled` 为真时不提示。
-    pub(in crate::app) fn downloaded(&mut self, outcome: DownloadOutcome, canceled: bool) {
-        self.request_redraw();
-        if canceled {
-            return;
-        }
-        let DownloadOutcome {
-            done,
-            skipped,
-            failed,
-        } = outcome;
-        let list = (!skipped.is_empty()).then(|| skipped_list(&skipped));
-        if let Some((name, error)) = failed {
-            let error = error.to_string();
-            let failed = t!("workspace-download-failed", name = name, error = error);
-            let message = match list {
-                Some(paths) => t!(
-                    "workspace-download-failed-skipped",
-                    failed = failed,
-                    paths = paths
-                ),
-                None => failed,
-            };
-            self.notify(NoticeKind::Error, message);
-            return;
-        }
-        let Some(last) = done.last().cloned() else {
-            return;
-        };
-        let downloaded = match done.as_slice() {
-            [one] => t!(
-                "workspace-download-done-one",
-                name = noto_editor::display_name(one)
-            ),
-            many => t!("workspace-download-done-many", count = many.len()),
-        };
-        let (kind, message) = match list {
-            Some(paths) => {
-                let count = skipped.len();
-                let message = t!(
-                    "workspace-download-skipped",
-                    downloaded = downloaded,
-                    count = count,
-                    paths = paths
-                );
-                (NoticeKind::Warning, message)
-            }
-            None => (NoticeKind::Done, downloaded),
-        };
-        self.notify_with(kind, message, NoticeAction::Reveal(last));
-    }
 
     /// 取消正在进行的各次复制：各自正在复制的一项停止，已复制完的各项保留。
     pub(in crate::app) fn cancel_copies(&mut self) {
@@ -220,33 +151,6 @@ impl App {
         let next = now + PROGRESS_REFRESH;
         self.panels.tree.copies.due = Some(next);
         Some(next)
-    }
-}
-
-/// 提示中最多列出的跳过项数；提示框宽度有限，超出部分只给出数目。
-const SKIPPED_SHOWN: usize = 3;
-
-/// 生成提示中的跳过项列表，超过 [`SKIPPED_SHOWN`] 项时只列出前几项。
-fn skipped_list(skipped: &[noto_editor::paste::Skipped]) -> String {
-    let shown = skipped.iter().take(SKIPPED_SHOWN).map(|item| {
-        t!(
-            "workspace-download-skipped-item",
-            name = item.name.clone(),
-            reason = item.reason.clone()
-        )
-    });
-    let paths = shown.collect::<Vec<_>>().join(t!("common-list-separator"));
-    match skipped
-        .len()
-        .checked_sub(SKIPPED_SHOWN)
-        .filter(|rest| *rest > 0)
-    {
-        Some(rest) => t!(
-            "workspace-download-skipped-more",
-            paths = paths,
-            rest = rest
-        ),
-        None => paths,
     }
 }
 

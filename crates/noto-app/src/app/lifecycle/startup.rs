@@ -19,9 +19,6 @@ impl App {
         let compact = config.compact_folders != Some(false);
         let sort_order = config.tree_sort_order.unwrap_or_default();
         let details = config.tree_show_details == Some(true);
-        let staging = config.git_staging_area == Some(true);
-        let docked =
-            config.git_log_placement.unwrap_or_default() == noto_config::LogPlacement::Panel;
         let mut needs_rescan = false;
         if let Some(ws) = &mut editor.workspace {
             ws.set_compact(compact);
@@ -55,9 +52,7 @@ impl App {
 
         let mut app = Self {
             editor,
-            terminal: terminal::TerminalPanel::default(),
-            run: terminal::run::RunConfigs::default(),
-            remote_projects: Default::default(),
+            docks: dock::Docks::default(),
             store: crate::app::settings::Store {
                 saved_config: config.clone(),
                 config_path: None,
@@ -68,9 +63,7 @@ impl App {
             config,
             theme_choice,
             state: State::default(),
-            lsp: Default::default(),
             backup: backup::BackupState::default(),
-            opened_terminal: None,
             one_off: Default::default(),
             palette,
             themes,
@@ -81,7 +74,6 @@ impl App {
             pointer: crate::app::input::Pointer {
                 hover: Hover::None,
                 modifiers: ModifiersState::empty(),
-                option_side: (false, false),
                 link: None,
                 mouse: (0.0, 0.0),
                 drag: Drag::None,
@@ -104,12 +96,10 @@ impl App {
             tabs: TabBar::default(),
             tab_switch: Default::default(),
             panes: Default::default(),
-            diff: Default::default(),
             status: Default::default(),
             caches: crate::app::editor::EditorCaches {
                 sticky_cache: None,
                 wraps: Arc::default(),
-                compares: Default::default(),
                 minimap: Default::default(),
                 max_scroll_x: None,
                 line_widths: ((noto_editor::DocumentId(0), 0, 0, 0), Default::default()),
@@ -139,12 +129,10 @@ impl App {
                 dialog_card: Default::default(),
                 alert_card: Default::default(),
                 search_card: Default::default(),
-                module_fx: Default::default(),
+                presence_fx: Default::default(),
                 fold_motion: None,
-                diff_fold: None,
                 caret_motion: None,
             },
-            release_notes: Default::default(),
             wallpaper: Default::default(),
             key_path: Default::default(),
             panels: crate::app::workspace::Panels {
@@ -174,7 +162,6 @@ impl App {
             },
             overlays: crate::app::input::Overlays {
                 form_dialog: None,
-                parked_dialog: None,
                 alert: None,
                 picker: Default::default(),
                 context_menu: None,
@@ -211,7 +198,6 @@ impl App {
                 saves: Default::default(),
                 loads: Default::default(),
                 file_work: Default::default(),
-                compares: Default::default(),
                 ordered: None,
             },
             history: crate::app::workspace::History {
@@ -226,15 +212,6 @@ impl App {
             settings: SettingsState::default(),
             format: FormatState::new(formatter()),
             http: Default::default(),
-            hex_copy: Default::default(),
-            git: {
-                let mut git = git::GitState::default();
-                git.commit.set_compact(compact);
-                git.commit.set_staging(staging);
-                git.panel.docked = docked;
-                git
-            },
-            remote: Default::default(),
             trash: crate::system::move_to_trash,
             closing: Default::default(),
             ask_on_quit: Arc::new(AtomicBool::new(false)),
@@ -263,7 +240,6 @@ impl App {
             opening: crate::app::lifecycle::Opening {
                 cascade: None,
                 fullscreen: false,
-                terminal: false,
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
                 #[cfg(all(unix, not(target_os = "macos")))]
@@ -276,39 +252,15 @@ impl App {
         if needs_rescan {
             app.rescan_tree(|_| {});
         }
-        app.prepare_remote_servers(true);
         app
     }
 
-    /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`
-    /// 和应用内更新（菜单中的「检查更新」、定时检查）。
+    /// 注册 macOS 的系统回调：菜单栏的「设置…」、右键菜单和目录菜单的选中项、`⌘Q`。
     ///
-    /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改、终端中
-    /// 运行的程序）时，`⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并
-    /// 发送 `QuitRequested`，由事件循环询问。
+    /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改）时，
+    /// `⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并发送
+    /// `QuitRequested`，由事件循环询问。
     pub(super) fn install_system_hooks(&mut self) {
-        // 其他平台：以 AppImage 运行或由安装包安装时由应用自行更新（`updates.rs`），
-        // 结果同样交给应用层。
-        #[cfg(not(target_os = "macos"))]
-        if let Some(proxy) = self
-            .link
-            .proxy
-            .as_ref()
-            .map(crate::winc::WindowProxy::active)
-        {
-            let (found, state, tick) = (proxy.clone(), proxy.clone(), proxy);
-            crate::updates::start(
-                move |version| {
-                    let _ = found.send_event(UserEvent::UpdateFound(version));
-                },
-                move |update| {
-                    let _ = state.send_event(UserEvent::UpdateState(update));
-                },
-                move || {
-                    let _ = tick.send_event(UserEvent::UpdateTick);
-                },
-            );
-        }
         // 系统中的最近目录（程序坞菜单、任务栏跳转列表）独立保存：启动时按当前的最近列表核对
         // 一次，之后随列表变化重写。
         self.sync_system_recents();
@@ -331,11 +283,6 @@ impl App {
                     let _ = install.send_event(UserEvent::InstallShellCommand);
                 });
             }
-
-            let notes = proxy.clone();
-            crate::macos::add_release_notes_menu(move || {
-                let _ = notes.send_event(UserEvent::OpenReleaseNotes);
-            });
 
             // 菜单在事件回调中弹出，选中结果不能在该回调内直接处理，因此转成用户事件。
             let menu = proxy.clone();
@@ -361,22 +308,6 @@ impl App {
             crate::macos::on_reopen(move || {
                 let _ = reopen.send_event(UserEvent::Reopen);
             });
-
-            // 应用内更新：后台检查的结果和定时检查都交给应用层（`Winc`），各窗口一起提示。
-            let found = proxy.clone();
-            let state = proxy.clone();
-            let tick = proxy.clone();
-            crate::macos::start_updates(
-                move |version| {
-                    let _ = found.send_event(UserEvent::UpdateFound(version));
-                },
-                move |update| {
-                    let _ = state.send_event(UserEvent::UpdateState(update));
-                },
-                move || {
-                    let _ = tick.send_event(UserEvent::UpdateTick);
-                },
-            );
 
             let ask = Arc::clone(&self.ask_on_quit);
             crate::macos::intercept_quit(move || {

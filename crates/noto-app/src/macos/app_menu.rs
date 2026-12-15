@@ -508,65 +508,6 @@ unsafe fn app_menu_and_delegate<'a>() -> Option<(&'a AnyObject, &'a AnyObject)> 
     }
 }
 
-/// 菜单栏「更新日志」被选中时调用的回调；只在主线程上设置和调用。
-type ReleaseNotesHandler = Box<dyn Fn() + Send + Sync>;
-
-static RELEASE_NOTES_HANDLER: OnceLock<ReleaseNotesHandler> = OnceLock::new();
-
-/// 菜单项「更新日志」的动作名，添加在 `winit` 的应用委托上。
-const RELEASE_NOTES_ACTION: &CStr = c"wincReleaseNotes:";
-
-/// 在应用菜单的「关于」下面添加一项「更新日志」，选中时调用 `open`。
-///
-/// 必须在事件循环开始之后调用；只有第一次调用生效。「检查更新」之后才加入，同样放在「关于」
-/// 下面，因此排在本项之前。
-pub fn add_release_notes_menu(open: impl Fn() + Send + Sync + 'static) {
-    if RELEASE_NOTES_HANDLER.set(Box::new(open)).is_err() {
-        return;
-    }
-
-    /// 实现 `- (void)wincReleaseNotes:(id)sender`：菜单项「更新日志」的动作。
-    extern "C-unwind" fn release_notes(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) {
-        if let Some(open) = RELEASE_NOTES_HANDLER.get() {
-            open();
-        }
-    }
-
-    let Some(delegate) = AnyClass::get(DELEGATE) else {
-        return;
-    };
-    add_method(delegate, RELEASE_NOTES_ACTION, release_notes);
-    let (Some(title), Some(key)) = (
-        ns_string(noto_i18n::t!("menu-release-notes")),
-        ns_string(""),
-    ) else {
-        return;
-    };
-    // SAFETY: 在主线程调用；`app_menu_and_delegate` 返回的菜单和委托由 AppKit 持有，调用内有效。
-    // `NSMenu`、`NSMenuItem` 是公开 API；标题和空的快捷键字符串由 `ns_string` 创建并持有到块
-    // 末尾。菜单项 `alloc` 后 +1，加入菜单后由菜单持有，`release` 抵消。插入下标不超过项数。
-    unsafe {
-        let Some((app_menu, target)) = app_menu_and_delegate() else {
-            return;
-        };
-        let item: *mut AnyObject = msg_send![class!(NSMenuItem), alloc];
-        let item: *mut AnyObject = msg_send![
-            item,
-            initWithTitle: &*title,
-            action: Sel::register(RELEASE_NOTES_ACTION),
-            keyEquivalent: &*key
-        ];
-        let Some(item) = item.as_ref() else {
-            return;
-        };
-        let () = msg_send![item, setTarget: target];
-        // 「关于」是第 0 项，本项紧跟在它后面。
-        let count: isize = msg_send![app_menu, numberOfItems];
-        let () = msg_send![app_menu, insertItem: item, atIndex: count.min(1)];
-        let () = msg_send![item, release];
-    }
-}
-
 /// 在应用菜单 `app_menu` 中，动作对象为 `target` 的「设置…」下面插入「安装 winc 命令…」，返回
 /// 是否插入；找不到「设置…」时不插入。
 ///

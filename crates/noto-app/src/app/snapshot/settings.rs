@@ -9,7 +9,6 @@ mod format;
 mod network;
 mod search;
 mod shortcuts;
-mod terminal;
 mod transfer;
 mod vim;
 
@@ -62,8 +61,6 @@ fn settings_is_a_modal_over_the_whole_window() {
 fn settings_keyboard_walks_every_item_and_adjusts() {
     let dir = search_folder("settings-keys");
     let mut app = app_with(&dir, false);
-    // 终端模块开启时才列出「终端」页。
-    app.config.terminal_enabled = Some(true);
     app.open_settings();
 
     // 从第一页走到最后一页：依次经过通用到模块各页的每一行、快捷键页的搜索框，最后是关于页的各行，
@@ -82,36 +79,24 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     );
     assert_eq!(app.settings.selected, Setting::License);
     assert_eq!(app.settings_layout().page, SettingsPage::About);
-    // 往回走过关于页的八行（版本、更新、更新日志和五个链接），回到快捷键页的搜索框。
-    for _ in 0..8 {
+    // 往回走过关于页的六行（版本和五个链接），回到快捷键页的搜索框。
+    for _ in 0..6 {
         app.settings_move(false);
     }
     assert_eq!(app.settings.selected, Setting::KeySearch);
     assert_eq!(app.settings_layout().page, SettingsPage::Keys);
     assert_eq!(app.focus, Focus::KeySearch);
-    // 向回走一步，回到模块页最后的语言服务器开关，焦点回到浮层。再往回是远程、终端和 Git 开关，
-    // 再走一步是 AI 页最后的「添加请求头…」，走过该页的十项后是终端页的最后一项（macOS 上是
-    // 「Meta 键」，其他平台是「终端应用优先」）。
-    app.settings_move(false);
-    assert_eq!(app.settings.selected, Setting::LspModule);
-    assert_eq!(app.focus, Focus::Settings);
-    app.settings_move(false);
-    assert_eq!(app.settings.selected, Setting::RemoteModule);
-    app.settings_move(false);
-    assert_eq!(app.settings.selected, Setting::TerminalModule);
+    // 向回走一步，回到模块页最后的 Git 开关，焦点回到浮层。再往回是 AI 页最后的「添加请求
+    // 头…」，走过该页的十项后是 Git 页的最后一项。
     app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::GitModule);
+    assert_eq!(app.focus, Focus::Settings);
     app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::AddAiHeader);
     for _ in 0..10 {
         app.settings_move(false);
     }
-    let last = if cfg!(target_os = "macos") {
-        Setting::TerminalOptionAsMeta
-    } else {
-        Setting::TerminalApplicationPriority
-    };
-    assert_eq!(app.settings.selected, last);
+    assert_eq!(app.settings.selected, Setting::GitAutoFetch);
 
     // 回到第一项；步数按全部设置项计算，原因同上。
     for _ in 0..Setting::all(&app.settings.listed, app.settings_modules()).len() {
@@ -310,6 +295,33 @@ fn turning_off_window_restore_forgets_the_saved_frame() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 启动时记下当前版本：第一次运行（状态为空）时开始首次设置，之后不再开始；版本没变时不写。
+#[test]
+fn the_version_is_noted_and_only_the_first_run_starts_setup() {
+    let current = noto_version::VERSION;
+    // 第一次运行：记下版本，开始首次设置。
+    let mut app = blank_app(false);
+    app.state = noto_config::State::default();
+    app.note_version();
+    assert_eq!(app.state.version.as_deref(), Some(current));
+    assert!(app.state.setup_pending);
+
+    // 上次已经运行过：只记下版本，不开始首次设置。
+    let mut app = blank_app(false);
+    app.state = noto_config::State::default();
+    app.state.recent = vec![std::path::PathBuf::from("/项目")];
+    app.note_version();
+    assert_eq!(app.state.version.as_deref(), Some(current));
+    assert!(!app.state.setup_pending);
+
+    // 版本没有变化时不写入，尚未完成的首次设置保持原样。
+    let mut app = blank_app(false);
+    app.state.version = Some(current.to_owned());
+    app.state.setup_pending = true;
+    app.note_version();
+    assert!(app.state.setup_pending);
+}
+
 /// 首次设置尚未完成时开始页只有「首次设置」：外观、主题和模块的修改立即生效并写入配置，语言
 /// 和主题从菜单中选。点击「继续」或按回车进入快捷键一页，选好方案后点击「完成」或按回车换回
 /// 开始操作，状态中记下已经完成。
@@ -385,14 +397,6 @@ fn the_start_page_shows_only_first_time_setup_until_it_is_finished() {
     assert!(app.git_enabled());
     pick(&mut app, StartAction::Module(Module::Git));
     assert!(!app.git_enabled());
-    // 语言服务器模块与其他模块一样默认关闭。
-    assert_eq!(right(&app, StartAction::Module(Module::Lsp)) - 6.0, edge);
-    assert!(!app.lsp_enabled());
-    pick(&mut app, StartAction::Module(Module::Lsp));
-    assert_eq!(app.config.lsp_enabled, Some(true));
-    pick(&mut app, StartAction::Module(Module::Lsp));
-    assert!(!app.lsp_enabled());
-
     // 快捷键一页：各方案在前，默认选中 IDEA 方案；选 VS Code 后完成，写入配置。「返回」回到
     // 上一页，选择保留。
     pick(&mut app, StartAction::SetupNext);

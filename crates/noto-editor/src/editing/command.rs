@@ -323,8 +323,7 @@ impl Document {
                     whole: &mut self.whole,
                     marks: &mut self.marks,
                     parked: &mut self.parked,
-                    lsp: &mut self.lsp,
-                    inlays: &mut self.inlays,
+                    swatches: &mut self.swatches,
                     run: &mut self.run,
                 };
                 let result = if undo {
@@ -387,8 +386,8 @@ impl Document {
                     tab_width,
                 },
             ),
-            // 内联提示和色块的宽度因行而异，按各行自己的显示列换算。
-            None if !self.inlays.is_empty() => self.inlay_vertical(delta, tab_width),
+            // 色块的宽度因行而异，按各行自己的显示列换算。
+            None if !self.swatches.is_empty() => self.swatch_vertical(delta, tab_width),
             None => movement::vertical(
                 &self.text,
                 self.selection.head,
@@ -402,9 +401,9 @@ impl Document {
         self.skip_hidden(before);
     }
 
-    /// 返回光标上下移动 `delta` 行后的（位置，目标显示列），显示列计入各行的内联提示；越过首尾
+    /// 返回光标上下移动 `delta` 行后的（位置，目标显示列），显示列计入各行的色块；越过首尾
     /// 的规则见 [`movement::vertical`]。
-    fn inlay_vertical(&self, delta: isize, tab_width: usize) -> (usize, usize) {
+    fn swatch_vertical(&self, delta: isize, tab_width: usize) -> (usize, usize) {
         let (line, col) = self.text.pos_to_line_col(self.selection.head);
         let goal = (self.goal_cell).unwrap_or_else(|| self.col_to_cell(line, col, tab_width));
         let Some(target) = line.checked_add_signed(delta) else {

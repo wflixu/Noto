@@ -73,7 +73,7 @@ fn spawn_waiter() -> std::io::Result<()> {
 #[cfg(windows)]
 fn spawn_waiter() -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
-    // 以 `-Command` 传入，不受执行策略限制（同更新程序，见 `updates::installer`）。
+    // 以 `-Command` 传入，不受执行策略限制。
     let script = "Wait-Process -Id $env:NOTO_RESTART_PARENT -ErrorAction SilentlyContinue; \
                   Start-Process -FilePath $env:NOTO_RESTART_PROGRAM";
     Command::new("powershell.exe")

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use noto_editor::goto::TargetPos;
 
-use crate::cli::{Diff, Merge, Target};
+use crate::cli::Target;
 
 /// 消息的第一行：协议名和版本。第 1 版不带激活令牌。
 const HELLO: &str = "noto-open 1\n";
@@ -58,14 +58,10 @@ impl Handoff {
 /// 新启动的 winc 交来的内容。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Launch {
-    /// 要打开的目录和文件；与 `folders`、`diffs` 都为空时把当前窗口切到前台。
+    /// 要打开的目录和文件；与 `folders` 都为空时把当前窗口切到前台。
     pub targets: Vec<Target>,
     /// 要加到本机项目窗口的目录（`--add`）。
     pub folders: Vec<PathBuf>,
-    /// 要比较的文件（`--diff`）。
-    pub diffs: Vec<Diff>,
-    /// 要三路合并的文件（`--merge`）；结果文件同时列在 `targets` 中。
-    pub merges: Vec<Merge>,
     /// 新进程收到的激活令牌（见 [`LaunchTokens`]）；没有时为 `None`。
     pub token: Option<String>,
     /// 新进程要等 `targets` 的标签全部关闭（`--wait`）：对方收下后保持连接，关闭后才断开。
@@ -144,19 +140,10 @@ pub fn app_socket_path() -> Option<PathBuf> {
     private_file("app", "sock")
 }
 
-/// 返回只属于本进程的套接字路径：本进程不是接收启动请求的那一个时，自己终端中的 `winc --wait`
-/// 连到这里。
+/// 返回只属于本进程的套接字路径：本进程不是接收启动请求的那一个时使用。
 #[cfg(unix)]
 fn own_socket_path() -> Option<PathBuf> {
     private_file(&std::process::id().to_string(), "sock")
-}
-
-/// 本进程终端中的 `winc --wait` 连接的地址。
-static OWN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-/// 返回本进程正在监听的地址；没有监听时返回 `None`。
-pub(crate) fn own_address() -> Option<&'static Path> {
-    OWN.get().map(PathBuf::as_path)
 }
 
 /// 返回当前用户私有目录中名为 `noto-{name}.{extension}` 的文件路径。
@@ -288,16 +275,12 @@ fn without_ranges(launch: &Launch) -> Launch {
 /// 把 `launch` 编码成消息字节。
 ///
 /// 第 1、2 版在消息头之后每项依次为路径、行号、列号三个以 NUL 结尾的字段，行号与列号从 0 起，
-/// 未指定时为空。第 3 版每项先写种类，`open` 之后同上，`diff` 之后是左右两个路径，`merge`
-/// 之后依次是当前、对方、共同祖先和结果，`add` 之后是目录路径。位置带范围时用第 4 版：同第 3 版，
+/// 未指定时为空。第 3 版每项先写种类，`open` 之后同上，`add` 之后是目录路径。位置带范围时用第 4 版：同第 3 版，
 /// `open` 之后是路径和位置（见 [`encode_pos`]）。
 fn encode(launch: &Launch) -> Vec<u8> {
     let token = launch.token.as_deref().filter(|token| valid_token(token));
     let extended = launch.wait || launch.targets.iter().any(ranged);
-    let tagged = extended
-        || !launch.diffs.is_empty()
-        || !launch.merges.is_empty()
-        || !launch.folders.is_empty();
+    let tagged = extended || !launch.folders.is_empty();
     let mut out = if extended {
         let hello = if launch.wait { HELLO_WAIT } else { HELLO_POS };
         format!("{hello}{}\n", token.unwrap_or_default()).into_bytes()
@@ -330,17 +313,6 @@ fn encode(launch: &Launch) -> Vec<u8> {
     for folder in &launch.folders {
         field(b"add");
         field(folder.as_os_str().as_encoded_bytes());
-    }
-    for diff in &launch.diffs {
-        field(b"diff");
-        field(diff.left.as_os_str().as_encoded_bytes());
-        field(diff.right.as_os_str().as_encoded_bytes());
-    }
-    for merge in &launch.merges {
-        field(b"merge");
-        for path in [&merge.ours, &merge.theirs, &merge.base, &merge.result] {
-            field(path.as_os_str().as_encoded_bytes());
-        }
     }
     if launch.wait {
         field(b"wait");
@@ -379,7 +351,7 @@ fn decode(bytes: &[u8]) -> Option<Launch> {
 }
 
 impl Launch {
-    /// 只打开 `targets` 的内容，没有要比较、合并的文件和令牌。
+    /// 只打开 `targets` 的内容，没有令牌。
     fn with_targets(targets: Vec<Target>) -> Self {
         Self {
             targets,
@@ -403,7 +375,7 @@ fn decode_targets(body: &[u8]) -> Option<Vec<Target>> {
         .collect()
 }
 
-/// 解码第 3、4 版消息头之后的各项：要打开的目标、要比较和合并的文件；格式不对时返回 `None`。
+/// 解码第 3、4 版消息头之后的各项：要打开的目标和附加的目录；格式不对时返回 `None`。
 ///
 /// `ranged` 为真（第 4 版）时打开的一项是路径和位置（见 [`decode_pos`]），否则是路径、行号和
 /// 列号（见 [`target_from`]）。
@@ -423,16 +395,6 @@ fn decode_items(body: &[u8], ranged: bool) -> Option<Launch> {
                 (launch.targets).push(target_from(fields.next()?, fields.next()?, fields.next()?)?)
             }
             b"add" => launch.folders.push(path_from_bytes(fields.next()?)?),
-            b"diff" => launch.diffs.push(Diff {
-                left: path_from_bytes(fields.next()?)?,
-                right: path_from_bytes(fields.next()?)?,
-            }),
-            b"merge" => launch.merges.push(Merge {
-                ours: path_from_bytes(fields.next()?)?,
-                theirs: path_from_bytes(fields.next()?)?,
-                base: path_from_bytes(fields.next()?)?,
-                result: path_from_bytes(fields.next()?)?,
-            }),
             b"wait" => launch.wait = true,
             _ => return None,
         }
@@ -482,8 +444,6 @@ fn deliver(launch: &Launch, send: impl Fn(&[u8]) -> std::io::Result<String>) -> 
         Ok(line)
             if line.is_empty()
                 && token
-                && current.diffs.is_empty()
-                && current.merges.is_empty()
                 && current.folders.is_empty() =>
         {
             let untokened = Launch {
@@ -605,11 +565,6 @@ mod imp {
         /// 在只属于本进程的套接字上等待，`open` 的约定同 [`Listener::bind_app`]。
         pub fn bind_own(open: impl Fn(Launch, Sender<bool>) + Send + 'static) -> Option<Listener> {
             Self::bind_at(own_socket_path()?, open)
-        }
-
-        /// 记下监听的地址，供本进程开出的终端使用。
-        pub fn advertise(&self) {
-            let _ = super::OWN.set(self.path.clone());
         }
 
         /// 在套接字 `path` 上等待交给整个应用的目标，`open` 的约定同 [`Listener::bind_app`]。
@@ -946,11 +901,6 @@ mod imp {
             Self::bind_at(super::pipe_name(&std::process::id().to_string()), open)
         }
 
-        /// 记下监听的地址，供本进程开出的终端使用。
-        pub fn advertise(&self) {
-            let _ = super::OWN.set(self.pipe.clone());
-        }
-
         /// 在命名管道 `pipe` 上等待交给整个应用的目标，`open` 的约定同 [`Listener::bind_app`]。
         ///
         /// 无法创建管道时返回 `None`。
@@ -1063,12 +1013,10 @@ mod imp {
             None
         }
 
-        /// 不支持的平台上没有可记下的地址。
-        pub fn advertise(&self) {}
     }
 }
 
-pub use imp::{Listener, forward_to, forward_to_app};
+pub use imp::{Listener, forward_to_app};
 #[cfg(windows)]
 pub(crate) use imp::{connect as connect_pipe, create as create_pipe};
 
@@ -1155,7 +1103,7 @@ pub fn claim(handoff: impl Fn() -> Handoff) -> Claim {
 /// 交给另一个进程前需要先解析相对路径。相对路径相对于 shell 的当前目录（见 `shell_cwd`），
 /// 即用户在 shell 中看到的路径；对方判断是否为同一个目录时按真实路径比较。
 pub fn absolute(path: &Path) -> PathBuf {
-    if noto_backend::is_remote(path) || path.is_absolute() {
+    if path.is_absolute() {
         return noto_editor::given_path(path);
     }
     noto_editor::given_path(&shell_cwd().join(path))

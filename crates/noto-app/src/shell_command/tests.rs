@@ -306,7 +306,7 @@ fn a_display_is_needed_to_go_to_the_background() {
     assert!(has_display(None, Some(OsStr::new("wayland-0"))));
 }
 
-/// 只有程序位于 `APPDIR` 内才算 AppImage：内置终端里运行其他安装方式的 `winc` 时变量同样存在。
+/// 只有程序位于 `APPDIR` 内才算 AppImage：运行其他安装方式的 `winc` 时变量同样存在。
 #[test]
 fn inherited_appimage_variables_are_ignored() {
     use std::ffi::OsStr;

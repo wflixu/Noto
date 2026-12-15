@@ -11,7 +11,6 @@ homepage.workspace = true
 [dependencies]
 noto-backend.workspace = true
 noto-core.workspace = true
-noto-lsp.workspace = true
 noto-search.workspace = true
 noto-syntax.workspace = true
 noto-config.workspace = true

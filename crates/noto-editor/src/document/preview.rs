@@ -12,7 +12,7 @@ impl Document {
         }
     }
 
-    /// 是否在编辑区显示文本：不是图片、差异、日志、阅读、终端标签或无法打开的文件，且 SVG
+    /// 是否在编辑区显示文本：不是图片、阅读、终端标签或无法打开的文件，且 SVG
     /// 没有切换到预览。
     ///
     /// 光标、查找、折叠等只对文本有意义。
@@ -21,11 +21,8 @@ impl Document {
             && self.picture.is_none()
             && (self.table.is_none() || self.split)
             && !self.rendered
-            && self.diff.is_none()
-            && self.log.is_none()
             && self.hex.is_none()
             && self.reading.is_none()
-            && !self.terminal
     }
 
     /// 是否能编辑文本：显示文本（见 [`Document::shows_text`]），或者是 Markdown 的预览（预览

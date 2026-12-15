@@ -144,11 +144,6 @@ impl App {
         // Markdown 预览只取选区，没有选区时 `search_seed` 返回 `None`。
         let selected = if self.markdown_focused() {
             true
-        } else if let Some(view) = self.editor.active().and_then(|d| d.diff.as_deref()) {
-            match self.diff_editing_doc(view) {
-                Some(source) => !source.selection.is_empty(),
-                None => (view.read_selection).is_some_and(|read| read.range.0 != read.range.1),
-            }
         } else {
             !self.editor.active()?.selection.is_empty()
         };
@@ -161,16 +156,11 @@ impl App {
     pub(in crate::app) fn open_file_picker(&mut self, recent: bool) {
         self.finish_name_input();
         self.overlays.picker.places = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.recent_files = recent;
         self.overlays.picker.languages = false;
-        self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.vim_list = None;
-        self.overlays.picker.remote = None;
-        self.overlays.picker.compare_file = None;
         self.overlays.picker.open = true;
         // 上一次没能列出远端的文件：打开面板时重试。
         let index = &mut self.overlays.picker.index;
@@ -196,24 +186,17 @@ impl App {
     ///
     /// 位置浮窗关闭后淡出：按关闭时的状态再绘制 100 ms（见 [`PlacesGhost`]）。
     pub(in crate::app) fn close_picker(&mut self) {
-        let form = self.picker_chooses_form_base();
         self.drop_symbols();
         self.end_goto_preview(false);
         self.overlays.picker.goto = None;
         self.overlays.picker.index.forget_query();
         self.overlays.picker.open = false;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.recent_files = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.vim_list = None;
-        self.overlays.picker.remote = None;
-        self.overlays.picker.compare_file = None;
         self.hits.picker_parts.clear();
-        self.overlays.picker.fold = None;
         self.overlays.picker.places_in = None;
         if let Some(places) = self.overlays.picker.places.take()
             && let Some(clock) = self.clock(POPUP_OUT)
@@ -229,20 +212,8 @@ impl App {
             });
         }
         self.ime.field_preedit.clear();
-        // 选目录期间收起的对话框放回；其间又打开了别的对话框时不再放回。
-        if let Some(dialog) = self.overlays.parked_dialog.take()
-            && self.overlays.form_dialog.is_none()
-        {
-            self.overlays.form_dialog = Some(dialog);
-        }
-
         if self.focus == Focus::Picker {
-            self.focus = if form { Focus::Dialog } else { Focus::Editor };
-        }
-        if form {
-            self.pointer.drag = crate::app::Drag::None;
-            self.set_hover(crate::app::Hover::None);
-            self.update_cursor_icon();
+            self.focus = Focus::Editor;
         }
 
         self.relayout();
@@ -265,7 +236,7 @@ impl App {
         let target = self.layout.picker.h;
         // 位置浮窗和分支、位置选择器都依附于触发位置，筛选时高度直接到位：卡片边沿的滑动会使
         // 列表看起来在滚动。
-        if self.overlays.picker.places.is_some() || self.picker_is_git() {
+        if self.overlays.picker.places.is_some() {
             self.overlays.picker.motion = None;
             self.overlays.picker.height = Some((target, size));
             return;
@@ -333,11 +304,6 @@ impl App {
         self.layout.picker = Rect::new(x, y.round(), w, h);
     }
 
-    /// 面板是否为分支选择器或位置选择器。
-    pub(crate) fn picker_is_git(&self) -> bool {
-        self.picker_lists_branches() || self.picker_lists_locations()
-    }
-
     /// 位置浮窗是否在名字上方。
     pub(crate) fn places_above(&self) -> bool {
         self.overlays.picker.places_bottom.is_some()
@@ -345,11 +311,7 @@ impl App {
 
     /// 返回当前文档中位置 `pos` 在窗口中的横坐标，以及它所在显示行的顶边纵坐标（逻辑像素）。
     pub(crate) fn anchor_point(&self, pos: usize) -> Option<(f32, f32)> {
-        // 差异的文字在两侧，不在标签的文档中：挂在差异的光标处。
-        if self.editor.active().is_some_and(|d| d.diff.is_some()) {
-            return self.diff_caret_point();
-        }
-        let doc = self.editor.active().filter(|_| !self.combined_active())?;
+        let doc = self.editor.active()?;
         let text = self.layout.text;
         let row = doc.row_at(pos) as f64;
         let y = text.y + (row - doc.scroll_line) as f32 * self.fonts.line_height;
@@ -385,15 +347,12 @@ impl App {
     pub(crate) fn picker_in_text_mode(&self) -> bool {
         let picker = &self.overlays.picker;
         picker.places.is_none()
-            && !self.picker_lists_branches()
-            && !self.picker_lists_locations()
             && !picker.folders
             && !picker.recent_files
             && !picker.languages
-            && picker.python.is_none()
             && !picker.notices
             && picker.vim_list.is_none()
-            && picker.remote.is_none()
+
     }
 
     /// 按输入框中的文字重新生成结果列表，每次键入都调用。
@@ -406,17 +365,6 @@ impl App {
             self.places_refresh();
             return;
         }
-        self.overlays.picker.fold = None;
-        if self.picker_lists_branches() {
-            self.drop_symbols();
-            self.branch_picker_refresh();
-            return;
-        }
-        if self.picker_lists_locations() {
-            self.drop_symbols();
-            self.location_picker_refresh();
-            return;
-        }
         if self.overlays.picker.folders {
             self.drop_symbols();
             self.folder_picker_refresh();
@@ -427,19 +375,9 @@ impl App {
             self.language_picker_refresh();
             return;
         }
-        if self.overlays.picker.python.is_some() {
-            self.drop_symbols();
-            self.python_picker_refresh();
-            return;
-        }
         if self.overlays.picker.notices {
             self.drop_symbols();
             self.notice_history_refresh();
-            return;
-        }
-        if self.overlays.picker.remote.is_some() {
-            self.drop_symbols();
-            self.remote_picker_refresh();
             return;
         }
         if self.overlays.picker.vim_list.is_some() {
@@ -519,7 +457,7 @@ impl App {
         };
         let mut query = query;
         let mut hits = search(&query);
-        // 从 `git diff` 的输出中复制的路径带 `a/`、`b/`：原样找不到时去掉再找。
+        // 从补丁里复制的路径带 `a/`、`b/`：原样找不到时去掉再找。
         if hits.is_empty()
             && let Some(stripped) = goto::strip_diff_prefix(&query)
         {
@@ -622,13 +560,9 @@ impl App {
 
         let files = !self.picker_lists_commands()
             && !self.picker_lists_symbols()
-            && !self.picker_lists_branches()
-            && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
-            && self.overlays.picker.python.is_none()
             && !self.overlays.picker.notices
-            && self.overlays.picker.remote.is_none()
             && self.overlays.picker.vim_list.is_none();
         if self.overlays.picker.open && files && self.overlays.picker.places.is_none() {
             let scroll = self.overlays.picker.scroll;
@@ -672,10 +606,7 @@ impl App {
         }
 
         let last = self.overlays.picker.hits.len() - 1;
-        self.overlays.picker.default = None;
-        self.overlays.picker.selected = if self.picker_lists_branches() {
-            self.branch_picker_step(down)
-        } else if down {
+        self.overlays.picker.selected = if down {
             (self.overlays.picker.selected + 1).min(last)
         } else {
             self.overlays.picker.selected.saturating_sub(1)
@@ -685,8 +616,6 @@ impl App {
         if self.picker_lists_symbols() {
             self.symbols_preview();
         }
-        // 浏览远端目录时提前读取选中的子目录。
-        self.prefetch_remote_listing();
         self.request_redraw();
     }
 
@@ -711,14 +640,6 @@ impl App {
             self.places_accept();
             return;
         }
-        if self.picker_lists_branches() {
-            self.branch_picker_accept();
-            return;
-        }
-        if self.picker_lists_locations() {
-            self.location_picker_accept();
-            return;
-        }
         if self.overlays.picker.folders {
             self.folder_picker_accept();
             return;
@@ -727,16 +648,8 @@ impl App {
             self.language_picker_accept();
             return;
         }
-        if self.overlays.picker.python.is_some() {
-            self.python_picker_accept();
-            return;
-        }
         if self.overlays.picker.notices {
             self.notice_history_accept();
-            return;
-        }
-        if self.overlays.picker.remote.is_some() {
-            self.remote_picker_accept();
             return;
         }
         if self.overlays.picker.vim_list.is_some() {
@@ -800,8 +713,6 @@ impl App {
         self.overlays.picker.index.apply(noto_editor::Changes {
             paths,
             rescan: false,
-            git: false,
-            repository: false,
         });
     }
 
@@ -862,6 +773,15 @@ pub(crate) fn picker_span(app: &App) -> f32 {
     picker_parts(app, app.picker_rect()).list.h
 }
 
+/// 选择面板里可点击的按钮。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerPart {
+    /// 「停靠到侧栏」。
+    DockPlaces,
+    /// 最近目录一行右端的「从列表中移除」，参数为列表下标。
+    ForgetFolder(usize),
+}
+
 /// 返回卡片 `card` 的各部件：列出位置（定义、用法、书签）时是带底栏的位置浮窗，否则是快速
 /// 打开面板。
 ///
@@ -869,14 +789,6 @@ pub(crate) fn picker_span(app: &App) -> f32 {
 pub(crate) fn picker_parts(app: &App, card: Rect) -> PickerParts {
     if app.overlays.picker.places.is_some() {
         PickerParts::places(card)
-    } else if app.picker_is_git() {
-        use crate::app::git::branch::picker::GIT_PICKER_ACTIONS;
-        let actions = if app.picker_has_actions() {
-            GIT_PICKER_ACTIONS
-        } else {
-            0.0
-        };
-        PickerParts::menu(card, actions, app.git_picker_footer())
     } else {
         PickerParts::new(card)
     }
@@ -896,16 +808,11 @@ pub struct Picker {
     pub(crate) hits: Vec<usize>,
     /// 当前选中的结果在 `Picker::hits` 中的序号（从 0 起）。
     pub(crate) selected: usize,
-    /// 分支选择器打开时自动选中的行（`Picker::selected` 的值）；移动选中项或输入查询后为 `None`。
-    ///
-    /// 自动选中的行不一定是当前分支：只列出最近使用的分支时，默认选中上一个用过的分支，
-    /// 回车即切回。该行因此以浅色底显示，避免强调色底被误认为当前分支；当前分支由行首的对勾标出。
-    pub(crate) default: Option<usize>,
     /// 结果开头属于「最近打开」的条数（未输入查询时列在最前面）。
     pub(crate) recent: usize,
     /// 查询末尾的位置，打开文件后选中该处；只写 `:位置` 时是当前文件中的位置。
     pub(crate) goto: Option<TargetPos>,
-    /// 文件列表实际匹配的查询：去掉了位置、粘贴的工作区目录和 `git diff` 的路径前缀。
+    /// 文件列表实际匹配的查询：去掉了位置、粘贴的工作区目录和补丁的路径前缀。
     pub(crate) query: String,
     /// 是否需要在下次打开 ⌘P 时于后台重新扫描文件表。
     ///
@@ -917,12 +824,6 @@ pub struct Picker {
     pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
     /// 转到定义找到多个位置时，卡片中列出的位置。
     pub(crate) places: Option<crate::app::editor::definition::Places>,
-    /// 面板列出分支（分支选择器）时的各行。
-    pub(crate) branch_rows: Option<Vec<crate::app::git::branch::picker::BranchRow>>,
-    /// 表单选择器中改变过的目录展开状态，与其他分支选择器各自保存。
-    pub(in crate::app) form_branch_folders: std::collections::HashSet<(bool, String)>,
-    /// 面板列出位置（位置选择器）时的各行。
-    pub(crate) location_rows: Option<Vec<crate::app::git::location_picker::Place>>,
     /// 面板是否列出最近打开的目录（`⌃R`）；为真时 `Picker::hits` 是最近列表中的下标。
     pub(crate) folders: bool,
     /// 面板是否只列出本窗口最近打开的文件（「打开最近的文件」）；为真时 `Picker::hits` 仍是
@@ -931,24 +832,13 @@ pub struct Picker {
     /// 面板是否列出语言（更改文件的语言）；为真时 `Picker::hits` 的含义见
     /// `status::language_picker::LanguageRow::of`。
     pub(crate) languages: bool,
-    /// 列出 Python 解释器（「选择 Python 解释器」）；为 `None` 时不是这一列表。
-    pub(crate) python: Option<crate::app::terminal::python::picker::PythonList>,
     /// 面板是否列出最近的提示；为真时 `Picker::hits` 是 `Notices::history` 中的下标。
     pub(crate) notices: bool,
-    /// 面板用于连接远端主机（选主机、浏览目录）时的内容；`Picker::hits` 是其各行的下标。
-    pub(crate) remote: Option<crate::app::remote::picker::RemoteList>,
     /// 面板列出 Vim 模式的寄存器、标记或文档时的各行；`Picker::hits` 是其中的下标。
     pub(crate) vim_list: Option<crate::app::vim::VimList>,
-    /// 分支选择器、位置选择器的展开位置。
-    pub(crate) anchor: GitAnchor,
-    /// 「与分支比较…」选中的仓库根目录与文件路径，选择分支后用于打开差异；两者相同时比较整个
-    /// 分支。
-    pub(crate) compare_file: Option<(PathBuf, PathBuf)>,
     /// ⌘P 面板上次排版时的高度，以及当时的窗口大小。
     pub(crate) height: Option<(f32, (f32, f32))>,
     pub(in crate::app) motion: Option<PickerMotion>,
-    /// 分支、位置选择器中目录或分组展开、收起的动画。
-    pub(crate) fold: Option<crate::app::git::branch::picker::PickerFold>,
     /// `⌘P` 面板出现、消失的动画。
     pub(crate) card: crate::app::animation::CardFx,
     /// 位置浮窗（定义、用法、书签）位于名字上方时浮窗底边的纵坐标。
@@ -972,7 +862,6 @@ impl Default for Picker {
             input: TextField::default(),
             hits: Vec::new(),
             selected: 0,
-            default: None,
             recent: 0,
             goto: None,
             query: String::new(),
@@ -980,26 +869,40 @@ impl Default for Picker {
             scroll: 0.0,
             symbols: None,
             places: None,
-            branch_rows: None,
-            form_branch_folders: Default::default(),
-            location_rows: None,
             folders: false,
             recent_files: false,
             languages: false,
-            python: None,
             notices: false,
-            remote: None,
             vim_list: None,
-            anchor: GitAnchor::Branch,
-            compare_file: None,
             height: None,
             motion: None,
-            fold: None,
             card: Default::default(),
             places_bottom: None,
             places_wheel: 0.0,
             places_in: None,
             places_out: None,
         }
+    }
+}
+
+
+impl App {
+    /// 绘制用的滚动量。
+    pub(crate) fn picker_drawn_scroll(&self) -> f32 {
+        self.overlays.picker.scroll
+    }
+
+    /// 点击选择面板里的 `part`。
+    pub(in crate::app) fn press_picker_part(&mut self, part: PickerPart) {
+        match part {
+            PickerPart::ForgetFolder(row) => self.forget_picker_folder(row),
+            PickerPart::DockPlaces => self.pin_places(),
+        }
+        self.request_redraw();
+    }
+
+    /// 选择面板的第 `row` 行能否选中。
+    pub(in crate::app) fn picker_row_selectable(&self, _row: usize) -> bool {
+        true
     }
 }

@@ -50,15 +50,7 @@ impl App {
         let save = move || {
             let _ = sender.send((id, quiet, job.run()));
         };
-        // 远端的文件与改名、移动、删除在同一个线程上按顺序执行。
-        let remote = (self.editor.document(id))
-            .and_then(|doc| doc.path.as_deref())
-            .is_some_and(noto_backend::is_remote);
-        if remote {
-            self.spawn_ordered_then(UserEvent::Saved, save);
-        } else {
-            self.spawn_then(UserEvent::Saved, save);
-        }
+        self.spawn_then(UserEvent::Saved, save);
     }
 
     /// 收取后台保存完成的文档。
@@ -76,38 +68,19 @@ impl App {
     }
 
     /// 等待所有后台保存完成：关闭、退出之前未保存的状态必须准确。
-    ///
-    /// 远端的连接没有响应时不再等，见 [`App::wait_while_saving`]。
     pub(in crate::app) fn wait_for_saves(&mut self) {
         self.wait_while_saving(|app| !app.disk.saves.running.is_empty());
     }
 
     /// `pending` 为真期间等待后台保存完成并逐个收取。
-    ///
-    /// 只剩远端的保存、而那些主机的连接都已中断或没有响应时不再等：网络停滞时保存不会返回，
-    /// 界面和退出不能一直等下去。没有写完的文档仍是未保存的，退出时仍然写入备份。
     fn wait_while_saving(&mut self, pending: impl Fn(&App) -> bool) {
         while pending(self) {
             match self.disk.saves.results.1.recv_timeout(STALL_CHECK) {
                 Ok(done) => self.saved_in_background(done),
-                Err(mpsc::RecvTimeoutError::Timeout) if self.saves_stalled() => return,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
         }
-    }
-
-    /// 是否正在后台保存的文档都在连接已中断或没有响应的远端主机上。
-    fn saves_stalled(&self) -> bool {
-        use noto_backend::remote;
-        self.disk.saves.running.iter().all(|id| {
-            let path = self
-                .editor
-                .document(*id)
-                .and_then(|doc| doc.path.as_deref());
-            let target = path.and_then(noto_backend::locate).map(|at| at.target);
-            target.is_some_and(|t| !remote::is_connected(&t) || remote::is_stalled(&t))
-        })
     }
 
     fn saved_in_background(&mut self, (id, quiet, saved): Done) {
@@ -122,10 +95,7 @@ impl App {
                 if !quiet {
                     self.flash(noto_i18n::t!("workspace-saved", name = name));
                 }
-                self.blame_saved(id);
                 self.latex_saved(id);
-                self.lsp_saved(id);
-                self.run_file_saved(id);
                 self.exclude_file_saved(id);
                 self.config_file_saved(id);
                 if let Some(path) = &path

@@ -125,38 +125,6 @@ fn find_in_files_reads_its_values() {
 }
 
 #[test]
-fn terminal_cursor_settings_round_trip_and_reject_invalid_values() {
-    let default = Config::default();
-    assert_eq!(default.terminal_cursor_style, None);
-    assert_eq!(default.terminal_cursor_blinking, None);
-    for (style, expected) in [
-        ("line", CursorStyle::Line),
-        ("block", CursorStyle::Block),
-        ("underline", CursorStyle::Underline),
-    ] {
-        for blink in [true, false] {
-            let text =
-                format!(r#"{{"terminal":{{"cursorStyle":"{style}","cursorBlinking":{blink}}}}}"#);
-            let (config, problems) = Config::parse(&text);
-            assert!(problems.is_empty(), "{problems:?}");
-            assert_eq!(config.terminal_cursor_style, Some(expected));
-            assert_eq!(config.terminal_cursor_blinking, Some(blink));
-            assert_eq!(Config::parse(&config.to_json()), (config, Vec::new()));
-        }
-    }
-    let (invalid, problems) =
-        Config::parse(r#"{"terminal":{"cursorStyle":"bar","cursorBlinking":"false"}}"#);
-    assert_eq!(invalid, default);
-    assert_eq!(problems.len(), 2);
-    for name in ["terminal.cursorStyle", "terminal.cursorBlinking"] {
-        assert!(
-            problems.iter().any(|problem| problem.contains(name)),
-            "{problems:?}"
-        );
-    }
-}
-
-#[test]
 fn empty_and_partial_configs_fall_back_to_defaults() {
     let (config, problems) = Config::parse("{}");
     assert_eq!(config, Config::default());
@@ -312,119 +280,6 @@ fn bad_format_settings_are_reported_one_by_one() {
     assert_eq!(problems.len(), 9, "{problems:?}");
 }
 
-/// `lsp.commands` 的值可以是一条命令或按顺序排列的多条命令。空白和重复的命令略过，空数组表示
-/// 不启动服务器。
-#[test]
-fn lsp_commands_accept_a_command_or_a_list() {
-    let (config, problems) = Config::parse(
-        r#"{"lsp": {"commands": {
-                "python": ["ty server", " ", 3, "ruff server", "ty server"],
-                "rust": " rust-analyzer ",
-                "go": 1,
-                "lua": []
-            }}}"#,
-    );
-    assert_eq!(
-        config.lsp_commands,
-        BTreeMap::from([
-            (
-                "python".to_owned(),
-                vec!["ty server".to_owned(), "ruff server".to_owned()]
-            ),
-            ("rust".to_owned(), vec!["rust-analyzer".to_owned()]),
-            ("lua".to_owned(), Vec::new()),
-        ])
-    );
-    for expected in [
-        "lsp.commands.python 中的项应为字符串",
-        "lsp.commands.go 应为字符串或字符串数组",
-    ] {
-        assert!(
-            problems.iter().any(|p| p.contains(expected)),
-            "{expected}：{problems:?}"
-        );
-    }
-    assert_eq!(problems.len(), 2, "{problems:?}");
-}
-
-/// `lsp.servers` 的每一项中写错的部分逐项报告并略过，其余部分照常读入。
-#[test]
-fn lsp_servers_keep_the_parts_written_correctly() {
-    let (config, problems) = Config::parse(
-        r#"{"lsp": {"servers": {
-                "gopls": {"settings": [], "env": {"GOFLAGS": "-tags=dev"}, "trace": 1},
-                "clangd": {"initializationOptions": null, "env": {"A": 1}},
-                "ty": "server"
-            }}}"#,
-    );
-    let gopls = LspServer {
-        env: BTreeMap::from([("GOFLAGS".to_owned(), "-tags=dev".to_owned())]),
-        ..LspServer::default()
-    };
-    let clangd = LspServer {
-        initialization_options: Some(Json::Null),
-        ..LspServer::default()
-    };
-    let expected = BTreeMap::from([("clangd".to_owned(), clangd), ("gopls".to_owned(), gopls)]);
-    assert_eq!(config.lsp_servers, expected);
-    for expected in [
-        "lsp.servers.gopls.settings 应为对象",
-        "无法识别 lsp.servers.gopls.trace",
-        "lsp.servers.clangd.env 应为值为字符串的对象",
-        "lsp.servers.ty 应为对象",
-    ] {
-        assert!(
-            problems.iter().any(|p| p.contains(expected)),
-            "{expected}：{problems:?}"
-        );
-    }
-    assert_eq!(problems.len(), 4, "{problems:?}");
-}
-
-/// `remote.localFolders`：键规范为 `目标:/路径`（空段、`.`、`..` 与远端位置的比较方式相同），
-/// 写法不对、目标无效、规范后重复的项逐项报告。
-#[test]
-fn remote_local_folders_are_normalised_and_checked() {
-    let (config, problems) = Config::parse(
-        r#"{"remote": {"localFolders": {
-                "devbox:/home//me/./proj/../": "Z:\\",
-                "devbox:/home/me": "W:\\",
-                "devbox:2222:/": " /mnt/devbox ",
-                "devbox:/srv": "",
-                "devbox": "Y:\\",
-                "/srv": "X:\\",
-                "-oProxyCommand=x:/": "V:\\",
-                "devbox:/opt": 3
-            }}}"#,
-    );
-    assert_eq!(
-        config.remote_local_folders,
-        BTreeMap::from([
-            ("devbox:/home/me".to_string(), r"Z:\".to_string()),
-            ("devbox:2222:/".to_string(), "/mnt/devbox".to_string()),
-        ])
-    );
-    for expected in [
-        "remote.localFolders.devbox：键应写成「主机:/远端目录」",
-        "remote.localFolders./srv：键应写成「主机:/远端目录」",
-        "remote.localFolders.-oProxyCommand=x:/：键应写成「主机:/远端目录」",
-        "remote.localFolders.devbox:/home/me：与前面的一项是同一个远端目录",
-        "remote.localFolders.devbox:/opt 应为字符串",
-    ] {
-        assert!(
-            problems.iter().any(|p| p.contains(expected)),
-            "{expected}：{problems:?}"
-        );
-    }
-    assert_eq!(problems.len(), 5, "{problems:?}");
-    let (wrong, problems) = Config::parse(r#"{"remote": {"localFolders": ["Z:"]}}"#);
-    assert!(wrong.remote_local_folders.is_empty());
-    assert!(
-        problems[0].contains("remote.localFolders 应为对象"),
-        "{problems:?}"
-    );
-}
-
 /// `editor.extensionLanguages`：扩展名去掉开头的点、转成小写，语言写名字也存成 id；不是扩展名
 /// 的键、认不出的语言和不是字符串的值逐项报告。
 #[test]
@@ -529,7 +384,6 @@ fn round_trips_through_json() {
         editor_rulers: vec![80, 120],
         render_line_endings: Some(true),
         inline_diagnostics: Some(true),
-        hover_above: Some(true),
         color_decorators: Some(false),
         cursor_style: Some(CursorStyle::Underline),
         cursor_blinking: Some(false),
@@ -552,7 +406,7 @@ fn round_trips_through_json() {
         quit_on_last_window_close: Some(true),
         close_when_empty: Some(true),
         restore_folder: Some(false),
-        startup_view: Some(StartupView::Terminal),
+        startup_view: Some(StartupView::NewFile),
         record_recent_folders: Some(false),
         record_recent_files: Some(false),
         default_language: Some("markdown".to_string()),
@@ -574,8 +428,6 @@ fn round_trips_through_json() {
         bracket_pair_guides: Some(BracketGuides::Active),
         bracket_pair_guides_horizontal: Some(BracketGuides::All),
         highlight_active_bracket_pair: Some(false),
-        diff_inline: Some(true),
-        diff_collapse_unchanged: Some(false),
         line_numbers: Some(false),
         status_bar: Some(false),
         full_tab_names: Some(false),
@@ -605,7 +457,6 @@ fn round_trips_through_json() {
         markdown_image_name: Some("${date}".to_string()),
         latex_path: Some("/Library/TeX/texbin/latexmk".to_string()),
         latex_focus: Some(true),
-        update_auto_check: Some(false),
         confirm_drag_and_drop: Some(false),
         compact_folders: Some(false),
         preview_on_click: Some(true),
@@ -613,7 +464,6 @@ fn round_trips_through_json() {
         tree_sort_order: Some(TreeSortOrder::Modified),
         tree_show_details: Some(true),
         ui_expand_long_names: Some(false),
-        external_terminal: Some("test-terminal".to_string()),
         vim_enabled: Some(true),
         vim_clipboard: Some(VimClipboard::Always),
         vim_find_bar: Some(true),
@@ -630,29 +480,6 @@ fn round_trips_through_json() {
             keys: "jk".to_owned(),
             to: "<Esc>".to_owned(),
         }],
-        terminal_enabled: Some(true),
-        terminal_font: Some("Menlo".to_owned()),
-        terminal_size: Some(12.0),
-        terminal_font_weight: Some(450),
-        terminal_cursor_style: Some(CursorStyle::Line),
-        terminal_cursor_blinking: Some(false),
-        terminal_scrollback: Some(5000),
-        option_as_meta: Some(OptionAsMeta::Both),
-        terminal_minimum_contrast: Some(4.5),
-        terminal_shell: Some("wsl.exe -d Ubuntu".to_owned()),
-        terminal_start_folder: Some("~/work".to_owned()),
-        terminal_shell_integration: Some(false),
-        terminal_mark_errors: Some(true),
-        terminal_confirm_close: Some(false),
-        terminal_restore_output: Some(false),
-        terminal_prompt: Some(false),
-        terminal_git_editor: Some(true),
-        terminal_copy_on_select: Some(true),
-        terminal_right_click: Some(TerminalRightClick::CopyOrPaste),
-        terminal_bold_is_bright: Some(true),
-        terminal_right: Some(true),
-        terminal_vertical_tabs: Some(true),
-        terminal_application_priority: Some(true),
         git_enabled: Some(true),
         git_confirm_push: Some(false),
         drop_folder: Some(FolderDrop::Add),
@@ -675,31 +502,6 @@ fn round_trips_through_json() {
         git_pull: Some(PullMode::Rebase),
         git_log_placement: Some(LogPlacement::Editor),
         git_path: Some("C:\\Tools\\wslgit.exe".to_string()),
-        remote_enabled: Some(true),
-        remote_remember_passwords: Some(false),
-        remote_local_folders: BTreeMap::from([
-            ("devbox:2222:/home/me".to_string(), r"Z:\".to_string()),
-            ("me@build:/".to_string(), "~/mnt/build".to_string()),
-        ]),
-        remote_git_identity: Some(true),
-        remote_hosts: BTreeMap::from([
-            (
-                "me@build:2222".to_owned(),
-                RemoteHost {
-                    lsp_commands: BTreeMap::from([("rust".to_owned(), Vec::new())]),
-                    format_commands: BTreeMap::from([("python".to_owned(), NO_TOOL.to_owned())]),
-                    shell: Some("/bin/zsh".to_owned()),
-                    env: BTreeMap::from([("PATH".to_owned(), "/opt/x/bin:$PATH".to_owned())]),
-                    server_dir: Some("/scratch/winc".to_owned()),
-                    forward_ports: vec![ForwardPort {
-                        host: "db.internal".to_owned(),
-                        port: 5432,
-                        local: Some(15432),
-                    }],
-                },
-            ),
-            ("devbox".to_owned(), RemoteHost::default()),
-        ]),
         keymap: Some("eclipse".to_owned()),
         shortcuts: [
             ("quickOpen".to_owned(), vec!["cmd+p".to_owned()]),
@@ -727,27 +529,6 @@ fn round_trips_through_json() {
         )]),
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
-        lsp_enabled: Some(false),
-        lsp_auto_start: Some(true),
-        lsp_inlay_hints: Some(false),
-        lsp_commands: BTreeMap::from([
-            (
-                "python".to_owned(),
-                vec!["ty server".to_owned(), "ruff server".to_owned()],
-            ),
-            ("rust".to_owned(), vec!["rust-analyzer".to_owned()]),
-        ]),
-        lsp_servers: BTreeMap::from([
-            (
-                "rust-analyzer".to_owned(),
-                LspServer {
-                    settings: Json::parse(r#"{"rust-analyzer":{"check":{"command":"clippy"}}}"#),
-                    initialization_options: Some(Json::Bool(true)),
-                    env: BTreeMap::from([("RA_LOG".to_owned(), "info".to_owned())]),
-                },
-            ),
-            ("clangd".to_owned(), LspServer::default()),
-        ]),
     };
 
     let (parsed, problems) = Config::parse(&config.to_json());
@@ -838,11 +619,6 @@ fn moved_settings_are_read_from_the_old_place_and_written_to_the_new_one() {
     // 改名的设置同样处理，旧的开关值换成对应的选项。
     let renamed = Config::parse(r#"{"editor":{"newFileOnStartup":true}}"#).0;
     assert_eq!(renamed.startup_view, Some(StartupView::NewFile));
-    let both = r#"{"editor":{"newFileOnStartup":true,"startupView":"terminal"}}"#;
-    assert_eq!(
-        Config::parse(both).0.startup_view,
-        Some(StartupView::Terminal)
-    );
 
     let dir = std::env::temp_dir().join(format!("noto-config-moved-{}", std::process::id()));
     let path = dir.join("config.json");
@@ -1340,49 +1116,4 @@ fn bracket_guides_read_their_values() {
     let (config, problems) = Config::parse(r#"{"editor":{"bracketPairGuides":"all"}}"#);
     assert_eq!(config.bracket_pair_guides, None);
     assert!(!problems.is_empty());
-}
-
-/// `remote.hosts` 中写错的主机、重复的主机、不认识的键和不可用的变量名各报告一次，其余仍然读入。
-#[test]
-fn remote_hosts_report_each_mistake_and_keep_the_rest() {
-    let (config, problems) = Config::parse(
-        r#"{"remote":{"hosts":{
-            "me@build:2222":{"shell":" /bin/zsh ","env":{"JAVA_HOME":"/opt/jdk","A=B":"x"},"color":1},
-            "me@build:2222 ":{},
-            "not a host":{}
-        }}}"#,
-    );
-    assert_eq!(problems.len(), 4, "{problems:?}");
-    let host = config.host("me@build:2222").unwrap();
-    assert_eq!(host.shell.as_deref(), Some("/bin/zsh"));
-    assert_eq!(host.env.keys().collect::<Vec<_>>(), ["JAVA_HOME"]);
-    assert_eq!(config.remote_hosts.len(), 1);
-}
-
-/// 转发的端口写法：端口、主机加端口、方括号中的 IPv6 地址；不合法的写法认不出，且不能含可以
-/// 改变 `-L` 参数的字符。
-#[test]
-fn forwarded_ports_are_parsed_from_their_remote_side() {
-    let parsed = |text: &str| ForwardPort::parse(text).map(|p| (p.host, p.port));
-    assert_eq!(parsed("5173"), Some(("localhost".into(), 5173)));
-    assert_eq!(
-        parsed(" db.internal:5432 "),
-        Some(("db.internal".into(), 5432))
-    );
-    assert_eq!(parsed("[::1]:80"), Some(("::1".into(), 80)));
-    for bad in [
-        "",
-        "0",
-        "65536",
-        "::1:80",
-        "a b:1",
-        "a/b:1",
-        "me@host:1",
-        "host:",
-        ":80",
-    ] {
-        assert_eq!(parsed(bad), None, "{bad:?}");
-    }
-    assert_eq!(ForwardPort::parse("[::1]:80").unwrap().remote(), "[::1]:80");
-    assert_eq!(ForwardPort::parse("localhost:80").unwrap().remote(), "80");
 }

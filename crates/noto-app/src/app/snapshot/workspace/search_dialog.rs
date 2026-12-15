@@ -131,11 +131,11 @@ fn the_search_dialog_finds_moves_and_stays_open() {
 
 /// 放进面板的书签与查找结果各占一个标签：切换时各自的列表和选中项留着，书签标签不在前面时增删
 /// 的书签在切回来时列出；再放进书签时换掉原来的书签标签；关闭正在看的标签时显示余下的一个。
-/// 结果标签上没有终端的按钮。
+
 #[test]
 fn pinned_lists_take_their_own_tabs() {
     use crate::app::editor::definition::PlacesKind::Bookmarks;
-    use crate::app::terminal::HeaderHit;
+    use crate::app::dock::PanelHit;
     use crate::keymap::Action;
 
     let dir = search_folder("search-pins");
@@ -161,9 +161,9 @@ fn pinned_lists_take_their_own_tabs() {
     let tab = |app: &App, tab| {
         let hit = app
             .hits
-            .terminal
+            .dock
             .iter()
-            .find(|(_, h)| *h == HeaderHit::AuxTab(crate::app::AuxTab::Result(tab)));
+            .find(|(_, h)| *h == PanelHit::AuxTab(crate::app::AuxTab::Result(tab)));
         let rect = hit.unwrap().0;
         (rect.x + 8.0, rect.y + rect.h / 2.0)
     };
@@ -194,9 +194,8 @@ fn pinned_lists_take_their_own_tabs() {
     assert_eq!(app.search_dialog.hits.len(), count);
 
     paint(&mut app);
-    let hits: Vec<HeaderHit> = app.hits.terminal.iter().map(|&(_, hit)| hit).collect();
-    assert!(hits.contains(&HeaderHit::SearchDialog));
-    assert!(!hits.contains(&HeaderHit::New) && !hits.contains(&HeaderHit::Split));
+    let hits: Vec<PanelHit> = app.hits.dock.iter().map(|&(_, hit)| hit).collect();
+    assert!(hits.contains(&PanelHit::SearchDialog));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -229,15 +228,15 @@ fn the_aux_panel_layout_returns_with_the_folder() {
     app.move_aux_tab(Result(None), false);
     app.show_aux_tab(Outline);
     app.show_aux_tab(Result(None));
-    (app.terminal.height, app.terminal.width) = (222.0, 333.0);
+    (app.docks.height, app.docks.width) = (222.0, 333.0);
     let layout = |app: &App| {
         let (bottom, right) = (app.side_dock(false), app.side_dock(true));
-        let open = |dock| app.terminal.dock(dock).open;
+        let open = |dock| app.docks.dock(dock).open;
         (
             [app.aux_tabs_in(bottom), app.aux_tabs_in(right)],
             [app.shown_aux_tab_in(bottom), app.shown_aux_tab_in(right)],
             [open(bottom), open(right)],
-            (app.terminal.height, app.terminal.width),
+            (app.docks.height, app.docks.width),
         )
     };
     let before = layout(&app);
@@ -249,7 +248,7 @@ fn the_aux_panel_layout_returns_with_the_folder() {
 
     app.open_path(&other);
     assert!(app.result_tabs().is_empty());
-    (app.terminal.height, app.terminal.width) = (0.0, 0.0);
+    (app.docks.height, app.docks.width) = (0.0, 0.0);
     app.open_path(&root);
     assert_eq!(layout(&app), before);
     let d = &app.search_dialog;
@@ -285,7 +284,7 @@ fn search_results_move_to_the_bottom_panel() {
     app.dock_search_results();
     paint(&mut app);
     assert!(!app.search_dialog.open);
-    assert!(app.docked_search_shown() && app.terminal.primary.open);
+    assert!(app.docked_search_shown() && app.docks.primary.open);
     assert_eq!(app.focus, Focus::SearchDock);
     assert_eq!(app.search_dialog.hits.len(), count);
     let dock = app.docked_parts().unwrap();
@@ -320,8 +319,8 @@ fn search_results_move_to_the_bottom_panel() {
 
     // 面板标题栏上有「在对话框中打开」；标签里的查询框可以直接改查询、重新搜索。
     paint(&mut app);
-    let reopen = crate::app::terminal::HeaderHit::SearchDialog;
-    assert!(app.hits.terminal.iter().any(|(_, h)| *h == reopen));
+    let reopen = crate::app::dock::PanelHit::SearchDialog;
+    assert!(app.hits.dock.iter().any(|(_, h)| *h == reopen));
     let field = app.docked_parts().unwrap().query;
     app.press_docked_search(DialogPart::Query, field.x + 4.0, field.y + 4.0);
     assert!(app.docked_query_focused());
@@ -336,9 +335,9 @@ fn search_results_move_to_the_bottom_panel() {
     assert!(app.docked_search_shown() && !app.search_dialog.open);
 
     // 收起底部面板或关闭「搜索」标签时，焦点从标签里的查询回到编辑区。
-    app.set_terminal_open(false);
+    app.set_primary_dock_open(false);
     assert_eq!(app.focus, Focus::Editor);
-    app.set_terminal_open(true);
+    app.set_primary_dock_open(true);
     paint(&mut app);
     let field = app.docked_parts().unwrap().query;
     app.press_docked_search(DialogPart::Query, field.x + 4.0, field.y + 4.0);
@@ -346,7 +345,7 @@ fn search_results_move_to_the_bottom_panel() {
     app.close_result_tab(None);
     assert_eq!(app.focus, Focus::Editor);
     assert!(!app.search_dialog.docked);
-    assert!(!app.terminal.primary.open);
+    assert!(!app.docks.primary.open);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -588,12 +587,11 @@ fn right_clicks_on_the_search_dialog_reach_no_menu() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 回归：底部面板的「搜索」标签盖在终端上，在它上面右键不弹出终端的菜单。
+/// 回归：底部面板的「搜索」标签上右键不弹出菜单。
 #[cfg(unix)]
 #[test]
 fn right_clicks_on_the_search_tab_reach_no_menu() {
     let (mut app, dir) = search_dialog_with_results("search-tab-menu");
-    let _term = super::super::terminal::show_terminal(&mut app, "$ ");
     app.dock_search_results();
     paint(&mut app);
     assert!(app.docked_search_shown());
@@ -604,8 +602,8 @@ fn right_clicks_on_the_search_tab_reach_no_menu() {
         .row(0, app.search_dialog.scroll);
     let at = (row.x + 40.0, row.y + 4.0);
     assert!(
-        app.layout.terminal.contains(at.0, at.1),
-        "「搜索」标签盖在终端上"
+        app.dock_card(crate::app::dock::Dock::Primary).contains(at.0, at.1),
+        "「搜索」标签在辅助栏中"
     );
     right_click(&mut app, at);
     assert!(app.overlays.context_menu.is_none());

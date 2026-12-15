@@ -62,32 +62,6 @@ fn string_at(
     (!value.is_empty()).then_some(value)
 }
 
-/// 返回 Git for Windows 安装程序登记的安装目录（`Software\GitForWindows` 中的 `InstallPath`），
-/// 末尾不带 `\`：先查当前用户的安装，再查本机 64 位、32 位注册表视图中的安装。按需逐项读取，
-/// 不是绝对路径的值略过。
-pub(crate) fn git_for_windows_installs() -> impl Iterator<Item = String> {
-    let mut text = vec![0u16; PATH_LEN];
-    [
-        (HKEY_CURRENT_USER, 0),
-        (HKEY_LOCAL_MACHINE, RRF_SUBKEY_WOW6464KEY),
-        (HKEY_LOCAL_MACHINE, RRF_SUBKEY_WOW6432KEY),
-    ]
-    .into_iter()
-    .filter_map(move |(root, view)| {
-        let dir = string_at(
-            root,
-            r"Software\GitForWindows",
-            "InstallPath",
-            view,
-            &mut text,
-        )?;
-        // 先判断再去掉末尾的 `\`：`C:\` 去掉之后不再是绝对路径，`C:\bin` 仍然拼得出来。
-        std::path::Path::new(&dir)
-            .is_absolute()
-            .then(|| dir.trim_end_matches('\\').to_owned())
-    })
-}
-
 /// 读取 `HKLM\key` 中的 32 位整数值 `name`；不存在或类型不对时返回 `None`。
 pub(super) fn dword(key: &str, name: &str) -> Option<u32> {
     let (key, name) = (wide(key), wide(name));

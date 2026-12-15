@@ -14,7 +14,6 @@ use noto_editor::EntryKind;
 use noto_i18n::t;
 
 use crate::app::animation::{Card, dialog_curve, reveal};
-use crate::app::workspace::picker::picker_parts;
 use crate::app::workspace::tab_names::{tab_folder, tab_icon_name};
 use crate::app::{
     App, DropZone, Hover, MenuButton, Parent, ScrollArea, ThumbLook, WORD_HIGHLIGHT_COUNT,
@@ -28,11 +27,9 @@ use crate::theme::*;
 mod alert;
 mod controls;
 mod dialog;
-mod diff;
 mod editor;
 mod fields;
 mod find_bar;
-mod git;
 mod overlays;
 mod popover;
 mod popup_menu;
@@ -41,7 +38,7 @@ mod settings;
 mod shaped;
 mod status;
 mod suggest;
-mod terminal;
+mod dock;
 mod tooltip;
 mod workspace;
 
@@ -73,32 +70,19 @@ pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
     ]
 }
 
-/// 绘制编辑区；差异和日志的点击区域裁剪在编辑区内，包括终端最大化后的零宽、零高区域。
+/// 绘制编辑区。
 fn draw_editor(app: &mut App, frame: &mut Frame<'_>) {
-    if app.editor.active().is_some_and(|doc| doc.terminal) {
-        terminal::draw_editor_terminal(app, frame);
-    } else {
-        editor::draw_editor(app, frame);
-    }
-    for (rect, _) in &mut app.hits.diff {
-        *rect = rect.intersect(app.layout.editor);
-    }
-    for (rect, _) in &mut app.hits.log {
-        *rect = rect.intersect(app.layout.editor);
-    }
+    editor::draw_editor(app, frame);
 }
 
-/// 绘制一个窗格：标签栏和编辑区，以及分栏预览、合并的两侧等随标签变化的部分。`front` 为假
-/// 时是前台以外的窗格：合并的冲突只由前台窗格折叠、展开。
+/// 绘制一个窗格：标签栏和编辑区，以及分栏预览等随标签变化的部分。`front` 为假
+/// 时是前台以外的窗格。
 fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     draw_top_bar(app, frame);
-    if front {
-        app.sync_merge_panes();
-    }
+    let _ = front;
     draw_editor(app, frame);
     editor::draw_split(app, frame);
     preview::markdown::draw_diagram_view(app, frame);
-    git::merge::draw_side_panes(app, frame);
 }
 
 /// 绘制窗格之间的分隔线；悬停或拖动时加深。
@@ -115,18 +99,6 @@ fn draw_pane_dividers(app: &App, frame: &mut Frame<'_>) {
 /// 标签栏上时画出插入处的竖线。
 fn draw_tab_drop(app: &App, frame: &mut Frame<'_>) {
     use crate::app::workspace::panes::TabDrop;
-    if let Some((drop, area)) = app.editor_terminal_panel_drop(&app.tabs_dragged_out()) {
-        if matches!(
-            drop,
-            crate::app::terminal::groups::GroupDrop::Into { at: Some(_), .. }
-        ) {
-            frame.rect(area, app.palette.accent);
-        } else {
-            let area = area.inset(6.0, 6.0);
-            frame.rect_clipped(area, RADIUS_ISLAND - 4.0, app.palette.drop_target, area);
-        }
-        return;
-    }
     match app.panes.drop {
         Some((TabDrop::Into { at: Some(_), .. }, line)) => {
             frame.rect(line, app.palette.accent);
@@ -148,14 +120,11 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if settings::draw_cached(app, frame) || settings::draw_scrolling(app, frame) {
         return;
     }
-    // 上一帧没有绘制或内容已改变的语言提示卡片回到顶部，其中的选区清除。
-    app.lsp_tips_settle();
     app.hits.clear();
     frame.base(&base(app));
     let layout = app.layout;
     app.panels.tree.overflow = tree_overflow(app, frame);
     app.panels.global.overflow = workspace::panel::result_overflow(app, frame);
-    app.git.commit.overflow = git::commit::commit_overflow(app, frame);
     tooltip::keep_long_names_in_place(app, frame);
 
     // 鼠标停在名称展开的行上并滚动文件树后，该位置对应的行可能不再展开名称；鼠标位于文件树
@@ -185,33 +154,21 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.draw_pane_motion(frame);
     draw_tab_drop(app, frame);
     // 最大化、还原途中面板盖在编辑区上面：编辑区的圆角先修整好，面板再画在上面。
-    let covered = app.terminal.primary.grow.is_some() || app.terminal.other.grow.is_some();
+    let covered = app.docks.primary.grow.is_some() || app.docks.other.grow.is_some();
     if covered {
         round_editor_corners(app, frame);
     }
-    terminal::draw_terminal(app, frame);
-    // 最大化的 Git 面板盖在侧栏和编辑区上面：两者的圆角先修整好，面板再画在上面。
-    let git_full = app.git.panel.full && app.git_panel_shown();
-    if git_full {
-        round_editor_corners(app, frame);
-        if layout.sidebar.right() > 0.0 {
-            round_island(app, frame, layout.sidebar);
-        }
-    }
-    git::panel::draw_git_panel(app, frame);
-    // 侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
+    dock::draw_dock(app, frame);
+    // 侧栏开关和窗口按钮画在辅助栏之上：面板在右边、最大化且侧栏收起时伸到它们下面。
     draw_sidebar_button(app, frame);
     draw_window_controls(app, frame);
     draw_status(app, frame);
-    draw_island_corners(app, frame, !covered && !git_full, !git_full);
+    draw_island_corners(app, frame, !covered, true);
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
-    git::commit::draw_commit_overflow_closing(app, frame);
-    git::commit::draw_commit_overflow(app, frame);
     workspace::panel::draw_result_overflow_closing(app, frame);
     workspace::panel::draw_result_overflow(app, frame);
-    git::changes::draw_change_popup(app, frame);
 
     if layout.search.h > 0.0 {
         draw_search(app, frame);
@@ -231,11 +188,10 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let rect = app.prompt_bar();
         draw_moving_card(app, frame, Card::Bar, rect, draw_goto);
     }
-    let form_picker = app.picker_chooses_form_base();
-    if picker_open && !form_picker {
+    if picker_open {
         let rect = app.layout.picker;
         draw_moving_card(app, frame, Card::Picker, rect, draw_picker);
-    } else if app.overlays.picker.open && !form_picker {
+    } else if app.overlays.picker.open {
         draw_picker(app, frame);
     } else if let Some(ghost) = &app.overlays.picker.places_out {
         editor::places::draw_ghost(app, frame, ghost);
@@ -250,16 +206,12 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_tree_drag(app, frame);
     draw_tab_drag(app, frame);
 
-    // 新建工作树对话框覆盖整个窗口，打开时同样不绘制悬停提示。
+    // 重命名项目组的对话框覆盖整个窗口，打开时同样不绘制悬停提示。
     let dialog_open = app.overlays.form_dialog.is_some();
     app.track_card(Card::Dialog, dialog_open);
     dialog::draw_ghost(app, frame);
     if dialog_open {
         dialog::draw(app, frame);
-        if form_picker {
-            let rect = app.layout.picker;
-            draw_moving_card(app, frame, Card::Picker, rect, draw_picker);
-        }
         draw_modal(app, frame);
         return;
     }
@@ -286,33 +238,19 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.in_hovered_pane(|app| tooltip::draw_tooltip(app, frame));
 }
 
-/// 提示和冲突卡片留在所属区域内，终端最大化时随区域移到终端内容上。
+/// 提示和冲突卡片留在所属区域内，辅助栏最大化时随区域移到辅助栏内容上。
 fn draw_notices(app: &mut App, frame: &mut Frame<'_>) {
     let area = app.overlay_area();
-    let merge_start = app.hits.merge.len();
     frame.within(area, |frame| {
         app.hits.conflict_card = draw_conflict(app, frame);
-        // 合并冲突的卡片排在磁盘冲突卡片下面。
-        let top = match &app.hits.conflict_card {
-            Some((card, _)) => card.bottom(),
-            None => app.overlay_top(),
-        } + 8.0;
-        let mut hits = std::mem::take(&mut app.hits.merge);
-        app.hits.merge_card = git::merge::draw_merge_card(app, frame, top, &mut hits);
-        app.hits.merge = hits;
         app.hits.notices = draw_notice_stack(app, frame);
     });
-    // 被裁掉的按钮和卡片不再遮挡侧栏或相邻窗格；冲突标记行已有的按钮保持各自范围。
-    for (rect, _) in &mut app.hits.merge[merge_start..] {
-        *rect = rect.intersect(area);
-    }
     if let Some((card, buttons)) = &mut app.hits.conflict_card {
         *card = card.intersect(area);
         for (rect, _) in buttons {
             *rect = rect.intersect(area);
         }
     }
-    app.hits.merge_card = app.hits.merge_card.map(|r| r.intersect(area));
     for hit in &mut app.hits.notices {
         hit.card = hit.card.intersect(area);
         hit.button = hit.button.map(|r| r.intersect(area));
@@ -326,7 +264,7 @@ fn draw_modal(app: &mut App, frame: &mut Frame<'_>) {
     alert::draw(app, frame);
 }
 
-/// 把侧栏、编辑区（以及终端面板）的四角改为圆角。
+/// 把侧栏、编辑区（以及辅助栏）的四角改为圆角。
 ///
 /// 卡片内容按直角矩形绘制，最后用窗口底色覆盖四角圆弧外侧的部分；之后绘制的浮层不受影响。
 /// `editor`、`sidebar` 为假时不修整编辑区、侧栏：最大化的面板正盖在它上面，它的圆角已在面板
@@ -340,13 +278,10 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar: 
     if editor {
         round_editor_corners(app, frame);
     }
-    for card in [l.terminal, l.other_terminal] {
+    for card in [l.dock, l.other_dock] {
         if card.h > 0.0 && card.w > 0.0 {
             round_island(app, frame, card);
         }
-    }
-    if l.git_panel.h > 0.0 {
-        round_island(app, frame, l.git_panel);
     }
 }
 
@@ -383,12 +318,11 @@ fn round_island(app: &App, frame: &mut Frame<'_>, rect: Rect) {
     }
 }
 
-/// 拖动文件经过窗口时，为松手后接收该文件的终端面板或编辑区（含标签栏）绘制放置目标底色。
+/// 拖动文件经过窗口时，为松手后接收该文件的编辑区（含标签栏）绘制放置目标底色。
 ///
 /// 底色与文件树中放置目标的颜色相同；拖到文件树上时由文件树标出目标目录。
 fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
     let area = match app.file_hover() {
-        Some(DropZone::Terminal(group)) => app.terminal_dock_card(app.terminal.group_dock(*group)),
         Some(DropZone::Open(Some(drop))) => {
             let Some(area) = app.drop_area(drop.pane, drop.edge) else {
                 return;
@@ -435,16 +369,8 @@ fn draw_tab_drag(app: &App, frame: &mut Frame<'_>) {
         1 => ellipsize(frame, &file, app.fonts.ui, 240.0),
         n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
     };
-    let (card, icon_x, cy) = if doc.terminal {
-        draw_move_card(app, frame, &name)
-    } else {
-        draw_drag_card(app, frame, name)
-    };
-    if doc.terminal {
-        icons::terminal(frame, (icon_x + 6.0, cy), app.palette.text_muted, card);
-    } else {
-        draw_file_icon(frame, &app.palette, (icon_x + 1.5, cy), &file, card);
-    }
+    let (card, icon_x, cy) = draw_drag_card(app, frame, name);
+    draw_file_icon(frame, &app.palette, (icon_x + 1.5, cy), &file, card);
 }
 
 /// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和
@@ -861,23 +787,6 @@ fn draw_action_button(
     ui_text(frame, app, at, rect, text, color, rect);
 }
 
-/// 绘制显示进度的主按钮，文字居中：灰底上从左向右铺强调色，宽度占按钮的 `fraction`（0 到 1）。
-///
-/// 强调色上的文字用白色，其余部分用正文色，文字跨过进度的边界时两侧各自清晰。进行中的按钮不可按，
-/// 不响应悬停。
-fn draw_progress_button(app: &App, frame: &mut Frame<'_>, rect: Rect, text: &str, fraction: f32) {
-    let p = &*app.palette;
-    frame.rounded(rect, RADIUS_ROW, p.hover);
-    let split = (rect.x + rect.w * fraction.clamp(0.0, 1.0)).round();
-    let filled = Rect::new(rect.x, rect.y, split - rect.x, rect.h);
-    let rest = Rect::new(split, rect.y, rect.right() - split, rect.h);
-    frame.rect_clipped(rect, RADIUS_ROW, p.accent_fill, filled);
-    let w = frame.measure(Font::ui(app.fonts.ui), text);
-    let at = (center(rect).0 - w / 2.0).round();
-    ui_text(frame, app, at, rect, text, p.text_on_accent, filled);
-    ui_text(frame, app, at, rect, text, p.text, rest);
-}
-
 /// 在 `row` 中绘制一行勾选项，返回名称右端的 x 坐标。
 ///
 /// 勾选框的左边与 `row` 的左边对齐，名称跟在勾选框之后。
@@ -1263,28 +1172,6 @@ fn fade(frame: &mut Frame<'_>, rect: Rect, color: Color, opaque_left: bool) {
         let a = if opaque_left { 1.0 - t } else { t };
         let strip = Rect::new(rect.x + i as f32, rect.y, 1.0, rect.h);
         frame.rect(strip, color.alpha(color.a * a * a));
-    }
-}
-
-/// 绘制纵向渐隐：从 `rect` 下端的 `color` 渐变到上端的透明，曲线与 [`fade`] 相同。
-fn fade_up(frame: &mut Frame<'_>, rect: Rect, color: Color) {
-    let steps = rect.h.round().max(1.0) as usize;
-
-    for i in 0..steps {
-        let t = (i as f32 + 0.5) / steps as f32;
-        let strip = Rect::new(rect.x, rect.y + i as f32, rect.w, 1.0);
-        frame.rect(strip, color.alpha(color.a * t * t));
-    }
-}
-
-/// 绘制纵向渐隐：从 `rect` 上端的 `color` 渐变到下端的透明，与 [`fade_up`] 方向相反。
-fn fade_down(frame: &mut Frame<'_>, rect: Rect, color: Color) {
-    let steps = rect.h.round().max(1.0) as usize;
-
-    for i in 0..steps {
-        let t = 1.0 - (i as f32 + 0.5) / steps as f32;
-        let strip = Rect::new(rect.x, rect.y + i as f32, rect.w, 1.0);
-        frame.rect(strip, color.alpha(color.a * t * t));
     }
 }
 

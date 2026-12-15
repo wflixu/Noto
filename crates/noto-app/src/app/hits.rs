@@ -4,29 +4,8 @@
 
 use super::*;
 
-/// 内联提示中一部分文字的命中范围。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct InlayHit {
-    /// 提示中一部分文字的命中范围；整条提示只有一部分时为整个小块。
-    pub(crate) rect: Rect,
-    /// 该部分所在的提示。
-    pub(crate) spot: InlaySpot,
-}
-
-/// 内联提示中的一部分：读取该提示所需的位置。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct InlaySpot {
-    /// 提示所在的文档。
-    pub(crate) doc: DocumentId,
-    /// 提示所在的行（从 0 起）。
-    pub(crate) line: usize,
-    /// 提示在 `Document::inlays` 给出的该行提示中的序号（从 0 起）。
-    pub(crate) nth: usize,
-    /// 这一部分在提示的各部分中的序号（从 0 起）。
-    pub(crate) part: usize,
-}
-
 /// 诊断下划线或问题圆点的命中范围，以及读取该诊断所需的位置。
+#[cfg_attr(not(test), allow(dead_code, reason = "命中范围供测试核对诊断的绘制位置"))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DiagnosticHit {
     /// 命中范围。
@@ -39,26 +18,6 @@ pub(crate) struct DiagnosticHit {
     pub(crate) nth: usize,
     /// 是否为行号栏的问题圆点：圆点代表整行的诊断，下划线只代表它所标的一条及与之重叠的诊断。
     pub(crate) gutter: bool,
-}
-
-/// 诊断卡片的位置。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DiagnosticCardHit {
-    /// 卡片及其与诊断所在行之间的空隙；指针在其中时卡片保持显示。
-    pub(crate) zone: Rect,
-    /// 卡片的矩形，不含细边框；只供语言服务器的测试（只在 Unix 上运行）核对版式。
-    #[cfg(all(test, unix))]
-    pub(crate) card: Rect,
-    /// 「快速修复」的点击区域；该处没有快速修复时为 `None`。
-    pub(crate) fix: Option<Rect>,
-    /// 右上角复制按钮的点击区域；指针不在卡片上时不显示，为 `None`。
-    pub(crate) copy: Option<Rect>,
-    /// 卡片所用的诊断排版缓存（见 `App::lsp_entry_layout`）。
-    pub(crate) slot: usize,
-    /// 卡片所属的文档。
-    pub(crate) doc: DocumentId,
-    /// 卡片所挂的字符偏移，也是查询快速修复的位置。
-    pub(crate) at: usize,
 }
 
 /// 「在文件中查找」预览区中代码的一帧几何，横向滚动用。
@@ -76,17 +35,7 @@ pub(crate) struct SearchPreview {
 #[derive(Default)]
 pub struct Hits {
     /// 可见诊断的命中范围。提示内容在悬停时按位置从文档中读取。
-    pub(crate) lsp_diagnostics: Vec<DiagnosticHit>,
-    /// 可见内联提示各部分的命中范围。
-    pub(crate) inlays: Vec<InlayHit>,
-    /// 快速修复灯泡的点击区域。
-    pub(crate) lsp_actions: Option<Rect>,
-    /// 语言提示卡片（签名、悬停说明或诊断说明）的位置。
-    pub(crate) lsp_card: Option<Rect>,
-    /// 诊断卡片的位置和「快速修复」的点击区域。
-    pub(crate) lsp_diagnostic_card: Option<DiagnosticCardHit>,
-    /// 可以滚动、选择文字的语言提示卡片，按绘制的先后。
-    pub(crate) lsp_tips: Vec<crate::app::lsp::tip::TipHit>,
+    pub(crate) diagnostics: Vec<DiagnosticHit>,
     /// 名字旁提示气泡的卡片（不含细边框）和小三角尖端的位置；只供测试核对版式。
     #[cfg(test)]
     pub(crate) name_hint: Option<(Rect, (f32, f32))>,
@@ -100,20 +49,12 @@ pub struct Hits {
     pub(crate) folded: Vec<(Rect, usize)>,
     /// 超长行截断说明中「显示整行」的可点击区域和行号，绘制时记录。
     pub(crate) long_lines: Vec<(Rect, usize)>,
-    /// 光标所在行末尾的当前行追溯标注的可点击区域和行号，绘制时记录。
-    pub(crate) inline_blame: Option<(Rect, usize)>,
-    /// 行尾追溯的悬停卡片，绘制时记录。
-    pub(crate) blame_card: Option<crate::app::git::blame::BlameCardHit>,
-    /// 提交视图中的可点击区域，绘制时更新。
-    pub(crate) commit: Vec<(Rect, CommitTarget)>,
     /// 侧栏搜索空状态中「打开目录」按钮的位置。
     pub(crate) search_open_folder: Option<Rect>,
     /// 冲突卡片及其按钮的位置，绘制时记录；当前文档没有冲突时为 `None`。
     pub(crate) conflict_card: Option<(Rect, Vec<(Rect, ConflictAction)>)>,
     /// 侧栏标题行项目名的可点击区域，绘制时填入。
     pub(crate) project: Rect,
-    /// 差异标签中的可点击区域（标题栏按钮、折叠的行），绘制时更新。
-    pub(crate) diff: Vec<(Rect, DiffTarget)>,
     /// 状态栏右侧各可点击项的区域。
     pub(crate) status: Vec<(Rect, StatusItem)>,
     /// 状态栏路径中各段的可点击区域，以及段序号。
@@ -142,24 +83,8 @@ pub struct Hits {
     pub(crate) tabs: Vec<TabHit>,
     /// 绘制时记下的可点击位置。
     pub(crate) outline: Vec<(Rect, OutlineTarget)>,
-    /// 可点击的区域，绘制时更新。
-    pub(crate) log: Vec<(Rect, crate::app::git::log::LogTarget)>,
-    /// Git 面板标题行中可点击的区域（日志的标签和按钮），绘制时更新。
-    pub(crate) git_panel: Vec<(Rect, crate::app::git::panel::PanelHit)>,
-    /// 可点击的区域，绘制时更新。
-    pub(crate) merge: Vec<(Rect, crate::app::git::merge::MergeTarget)>,
-    /// 右上角的卡片；没有时为 `None`。
-    pub(crate) merge_card: Option<Rect>,
-    /// 标签栏上各个按钮的位置，绘制时记下。
-    pub(crate) terminal: Vec<(Rect, crate::app::terminal::HeaderHit)>,
-    /// 分栏时各栏标签栏上的按钮，按栏的排列顺序；正在用的一栏的同时在 `terminal` 里。
-    pub(crate) terminal_groups: Vec<Vec<(Rect, crate::app::terminal::HeaderHit)>>,
-    /// 「未提交的更改」标签上可以点的地方，绘制时记下。
-    pub(crate) combined: Vec<(Rect, crate::app::git::combined::CombinedHit)>,
-    /// 卡片上可点击的控件，绘制时更新。
-    pub(crate) changes: Vec<(Rect, ChangeTarget)>,
-    /// 卡片的位置，绘制时更新；点击卡片外部时关闭卡片。
-    pub(crate) changes_card: Option<Rect>,
+    /// 辅助栏标题行上各个按钮和标签的位置，绘制时记下。
+    pub(crate) dock: Vec<(Rect, crate::app::dock::PanelHit)>,
     /// 各条提示及其按钮的位置，绘制时记录；提示条浮在编辑区上方，点击、悬停和右键不穿透到
     /// 下方的文字。
     pub(crate) notices: Vec<crate::app::NoticeHit>,
@@ -201,8 +126,6 @@ pub struct Hits {
     pub(crate) search_preview: Option<SearchPreview>,
     /// 上一帧绘制的链接地址补全列表的各行：位置和行号。
     pub(crate) suggest: Vec<(Rect, usize)>,
-    /// 上一帧在补全列表旁绘制的候选说明卡片；没有画出时为 `None`。
-    pub(crate) suggest_doc: Option<Rect>,
     /// 上一帧绘制的标题指示条和标题列表的可点击位置，见 `view::markdown` 的 `draw_toc`。
     pub(crate) markdown_toc: Vec<(cpui_render::Rect, crate::app::preview::markdown::TocTarget)>,
     /// 上一帧标题指示条列出的各标题在内容里的高度（逻辑像素），与 [`TocTarget::Heading`] 的
@@ -239,25 +162,16 @@ impl Hits {
     /// 字段在此逐个列出：新增字段而未在此处理时无法通过编译。
     pub(crate) fn clear(&mut self) {
         let Hits {
-            lsp_diagnostics,
-            inlays,
-            lsp_actions,
-            lsp_card,
-            lsp_diagnostic_card,
-            lsp_tips,
+            diagnostics,
             #[cfg(test)]
             name_hint,
             start,
             placeholder,
             folded,
             long_lines,
-            inline_blame,
-            blame_card,
-            commit,
             search_open_folder,
             conflict_card,
             project,
-            diff,
             status,
             crumbs,
             tree_tools,
@@ -271,15 +185,7 @@ impl Hits {
             picker_parts,
             tabs,
             outline,
-            log,
-            git_panel,
-            merge,
-            merge_card,
-            terminal,
-            terminal_groups,
-            combined,
-            changes,
-            changes_card,
+            dock,
             notices,
             status_message,
             prompt_bar,
@@ -298,7 +204,6 @@ impl Hits {
             suggest_card,
             search_preview,
             suggest,
-            suggest_doc,
             selection_card,
             selection_tools,
             pdf_thumbs,
@@ -310,12 +215,7 @@ impl Hits {
             tab_switch,
             http_runs,
         } = self;
-        lsp_diagnostics.clear();
-        inlays.clear();
-        *lsp_actions = None;
-        *lsp_card = None;
-        *lsp_diagnostic_card = None;
-        lsp_tips.clear();
+        diagnostics.clear();
         #[cfg(test)]
         {
             *name_hint = None;
@@ -324,20 +224,15 @@ impl Hits {
         start.clear();
         *suggest_card = None;
         *search_preview = None;
-        *suggest_doc = None;
         *selection_card = None;
         selection_tools.clear();
         suggest.clear();
         placeholder.clear();
         folded.clear();
         long_lines.clear();
-        *inline_blame = None;
-        *blame_card = None;
-        commit.clear();
         *search_open_folder = None;
         *conflict_card = None;
         *project = Rect::default();
-        diff.clear();
         status.clear();
         crumbs.clear();
         tree_tools.clear();
@@ -348,15 +243,7 @@ impl Hits {
         picker_parts.clear();
         tabs.clear();
         outline.clear();
-        log.clear();
-        git_panel.clear();
-        merge.clear();
-        *merge_card = None;
-        terminal.clear();
-        terminal_groups.clear();
-        combined.clear();
-        changes.clear();
-        *changes_card = None;
+        dock.clear();
         notices.clear();
         *status_message = None;
         *prompt_bar = None;

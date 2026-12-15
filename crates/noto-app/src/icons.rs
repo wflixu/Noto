@@ -65,8 +65,6 @@ pub enum Direction {
     Down,
     /// 朝右。
     Right,
-    /// 朝左。
-    Left,
 }
 
 /// 按给定朝向绘制 `V` 形折线箭头。
@@ -84,7 +82,6 @@ pub fn chevron(
         Direction::Up => -FRAC_PI_2,
         Direction::Down => FRAC_PI_2,
         Direction::Right => 0.0,
-        Direction::Left => PI,
     };
     chevron_turned(frame, center, size, angle, color, clip);
 }
@@ -118,7 +115,6 @@ pub fn collapse(
         Direction::Up => Icon::CollapseUp,
         Direction::Down => Icon::CollapseDown,
         Direction::Right => Icon::CollapseRight,
-        Direction::Left => Icon::CollapseLeft,
     };
     // 箭头与边线横跨 8 逻辑像素。
     let extent = fit(8.0, 12.0);
@@ -129,20 +125,6 @@ pub fn collapse(
 pub fn up_down(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     let (icon, extent) = (Icon::ChevronUpDown, fit(8.0, 16.0));
     draw(frame, icon, center, extent, CHEVRON_STROKE, color, clip);
-}
-
-/// 绘制「折叠所有文件」或「展开所有文件」图标，8×12：上下两个 `V` 形箭头。`fold` 为 `true`
-/// 时两个箭头相向，表示收拢；否则相背，表示撑开。
-pub fn fold_files(frame: &mut Frame<'_>, center: (f32, f32), fold: bool, color: Color, clip: Rect) {
-    let (top, bottom) = if fold {
-        (Direction::Down, Direction::Up)
-    } else {
-        (Direction::Up, Direction::Down)
-    };
-    // 两个箭头各高 4 逻辑像素，中心离图标中心 4 逻辑像素，之间留 4 逻辑像素的空隙：空隙再窄，
-    // 相向的两个箭头会连成叉号。
-    chevron(frame, (center.0, center.1 - 4.0), 8.0, top, color, clip);
-    chevron(frame, (center.0, center.1 + 4.0), 8.0, bottom, color, clip);
 }
 
 /// 绘制外链箭头，9×9：指向右上方的箭头，表示在浏览器中打开。
@@ -356,12 +338,6 @@ pub fn add_file(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: R
     draw(frame, icon, center, extent, RING_STROKE, color, clip);
 }
 
-/// 绘制「打开文件」图标，10×12：右上角折起的纸，纸上一个指向右上方的箭头（同 [`external`]）。
-pub fn open_file(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::FileOpen, 12.0);
-    draw(frame, icon, center, extent, RING_STROKE, color, clip);
-}
-
 /// 绘制「新建目录」图标，13×11：左上角带标签的目录，中部一个加号。
 pub fn add_folder(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     let (icon, extent) = (Icon::FolderPlus, 13.0);
@@ -373,49 +349,10 @@ pub fn refresh(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Re
     refresh_turned(frame, center, 0.0, color, clip);
 }
 
-/// 回车图标的宽度（逻辑像素）。
-pub const RETURN_KEY_WIDTH: f32 = 10.0;
-
-/// 绘制回车键（↩）图标，约 10×9：从右上方向下，再折向左，末端为箭头。
-pub fn return_key(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::ReturnKey, fit(RETURN_KEY_WIDTH, 14.0));
-    draw(frame, icon, center, extent, RING_STROKE, color, clip);
-}
-
-/// 绘制「发布」图标，约 10×11，和「刷新」图标等高：向上的箭头，下面是托盘。
-pub fn upload(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::UploadLine, fit(2.0 * RING, 16.0));
-    draw(frame, icon, center, extent, RING_STROKE, color, clip);
-}
-
 /// 绘制「下载」图标，约 10×11，和「发布」图标上下对称：向下的箭头，下面是托盘。
 pub fn download(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     let (icon, extent) = (Icon::DownloadLine, fit(2.0 * RING, 16.0));
     draw(frame, icon, center, extent, RING_STROKE, color, clip);
-}
-
-/// 绘制进度环，直径 11，和「刷新」图标的圆一样大：淡色 `track` 的整圆上，从 12 点钟起顺时针
-/// 画出占整圈 `fraction`（0 到 1）的一段 `color`。
-pub fn progress_ring(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    fraction: f32,
-    color: Color,
-    track: Color,
-    clip: Rect,
-) {
-    frame.stroke(
-        &[Stroke::Arc(cx, cy, RING, -PI, PI)],
-        RING_STROKE,
-        track,
-        clip,
-    );
-    let fraction = fraction.clamp(0.0, 1.0);
-    if fraction > 0.0 {
-        let start = -FRAC_PI_2;
-        let arc = Stroke::Arc(cx, cy, RING, start, start + fraction * 2.0 * PI);
-        frame.stroke(&[arc], RING_STROKE, color, clip);
-    }
 }
 
 /// 返回加载图标当前旋转到的圈数，按进程启动以来的时间计算，各处的加载图标转速一致。
@@ -461,21 +398,6 @@ pub fn refresh_turned(
 ) {
     // 圆在网格上直径 16 格，画成 `RING` 的圆。
     let (icon, extent) = (Icon::Refresh, fit(2.0 * RING, 16.0));
-    let angle = turn_angle(turn);
-    draw_turned(frame, icon, center, extent, angle, RING_STROKE, color, clip);
-}
-
-/// 绘制「同步」图标，约 12×12：同一个圆上相对的两段圆弧，末端各接一个直角箭头。
-///
-/// 用于与远程交换提交的操作；只重读本地状态的操作用 [`refresh`]。
-pub fn sync(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    sync_turned(frame, center, 0.0, color, clip);
-}
-
-/// 绘制按 `turn`（圈数，可为任意实数）顺时针旋转后的「同步」图标，表示同步正在进行。
-pub fn sync_turned(frame: &mut Frame<'_>, center: (f32, f32), turn: f32, color: Color, clip: Rect) {
-    // 圆弧半径 5.4 逻辑像素，比「刷新」略小，留出两端箭头的位置。
-    let (icon, extent) = (Icon::Sync, fit(10.8, 16.0));
     let angle = turn_angle(turn);
     draw_turned(frame, icon, center, extent, angle, RING_STROKE, color, clip);
 }
@@ -543,161 +465,13 @@ pub fn search(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Colo
     draw(frame, Icon::Search, center, extent, STROKE, color, clip);
 }
 
-/// 绘制 Git 图标，约 14×14：线条风格，一条主干、两个提交、一道四分之一圆弧，笔宽 `STROKE`，
-/// 提交圆环内不铺底色，与 `files`、`search` 等顶栏图标风格一致。
-///
-/// `scale` 是相对原大小的缩放倍数，笔宽不变。
-pub fn git(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::GitBranch, 12.6 * scale);
-    draw(frame, icon, center, extent, STROKE, color, clip);
-}
-
-/// 绘制「回滚」图标，12×10：一道折返后指向左侧的箭头，表示撤回改动。
-pub fn rollback(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::Rollback, fit(10.0, 16.0));
-    draw(frame, icon, center, extent, STROKE, color, clip);
-}
-
-/// 绘制删除图标。
-pub fn trash(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Trash, center, 10.0, STROKE, color, clip);
-}
-
 /// 绘制对勾图标，约 `size` 宽：短的一笔向右下，长的一笔向右上。
 pub fn check(frame: &mut Frame<'_>, center: (f32, f32), size: f32, color: Color, clip: Rect) {
     let (icon, extent) = (Icon::Check, fit(size, 14.0));
     draw(frame, icon, center, extent, STROKE, color, clip);
 }
 
-/// 绘制「历史」图标，约 13×13：与 `refresh` 同样大小的圆，箭头方向相反（逆时针），圆内有时针
-/// 与分针，表示查看提交记录。
-///
-/// 视觉重量与标题行的 `refresh`、`collapse_all` 等按钮一致。
-pub fn history(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::History, fit(2.0 * RING, 17.0));
-    draw(frame, icon, center, extent, RING_STROKE, color, clip);
-}
-
-/// 绘制「生成」图标，约 13×13：左下一个大的四角星，右上一个小的；星的四条边向内凹。
-pub fn sparkle(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Sparkle, center, 13.0, STROKE, color, clip);
-}
-
-/// 绘制「并排比较」图标，约 12×11：一个圆角框，中央一道竖线分成左右两栏，两栏内各一道短横。
-pub fn compare(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::Compare, center, 12.0, STROKE, color, clip);
-}
-
-/// 绘制「交换两方」图标，约 12×12：方向相反的两个横箭头。
-pub fn swap(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(
-        frame,
-        Icon::ArrowLeftRight,
-        center,
-        12.0,
-        STROKE,
-        color,
-        clip,
-    );
-}
-
-/// 绘制小号分支图标，约 10×10：图形与 `git` 相同，用于状态栏与侧栏分支名旁的小号文字。
-pub fn branch_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    draw(frame, Icon::GitBranch, center, 10.08, 1.25, color, clip);
-}
-
-/// 日志中引用徽章上的图标，表明引用的种类。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefMark {
-    /// 本地分支。
-    Branch,
-    /// 远程分支。
-    Remote,
-    /// 标签。
-    Tag,
-    /// 直接指向提交的 `HEAD`。
-    Commit,
-}
-
-impl RefMark {
-    /// 该种引用在图标集中的图标。
-    fn icon(self) -> Icon {
-        match self {
-            RefMark::Branch => Icon::GitBranch,
-            RefMark::Remote => Icon::Cloud,
-            RefMark::Tag => Icon::Tag,
-            RefMark::Commit => Icon::Commit,
-        }
-    }
-}
-
-/// 绘制引用徽章上的图标，约 9×9，笔宽 1 逻辑像素：与徽章中 12 号的文字相称。
-///
-/// 本地分支用分支图形，远程分支是一朵云，标签是尖端朝左的吊牌，直接指向提交的 `HEAD` 是提交图
-/// 中的一个节点。
-pub fn ref_mark(
-    frame: &mut Frame<'_>,
-    mark: RefMark,
-    center: (f32, f32),
-    color: Color,
-    clip: Rect,
-) {
-    // 与 [`ref_icon`] 同一个图形，按徽章缩小到约 9 逻辑像素宽。
-    let extent = match mark {
-        RefMark::Branch => 9.0,
-        RefMark::Commit => 11.0,
-        RefMark::Remote => 9.2,
-        RefMark::Tag => 9.1,
-    };
-    draw(frame, mark.icon(), center, extent, 1.0, color, clip);
-}
-
-/// 绘制小号「拉取」图标，约 10×10，笔宽 1.25：指向左下的箭头，提交从远程落到本地。
-pub fn pull_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::ArrowDownLeft, fit(9.0, 12.0));
-    draw(frame, icon, center, extent, 1.25, color, clip);
-}
-
-/// 绘制小号「推送」图标，约 10×10，笔宽 1.25：指向右上的箭头，与 [`pull_small`] 方向相反。
-pub fn push_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let (icon, extent) = (Icon::ArrowUpRight, fit(9.0, 12.0));
-    draw(frame, icon, center, extent, 1.25, color, clip);
-}
-
-/// 绘制列表各行名字前面的引用图标，约 12×10，笔宽 1.25 逻辑像素：与 [`branch_small`] 同样粗细，
-/// 用在小号文字旁。图形与 [`ref_mark`] 相同，按列表的行放大，横向不再压在 9 以内。
-pub fn ref_icon(
-    frame: &mut Frame<'_>,
-    mark: RefMark,
-    center: (f32, f32),
-    color: Color,
-    clip: Rect,
-) {
-    let extent = match mark {
-        RefMark::Branch => 10.08,
-        RefMark::Remote => 12.5,
-        RefMark::Tag => 12.0,
-        RefMark::Commit => 13.0,
-    };
-    draw(frame, mark.icon(), center, extent, 1.25, color, clip);
-}
-
-/// 绘制项目徽章右下角的工作树记号，约 9×9：一个底色为 `fill` 的圆，外圈露出底面 `ring`（与徽章
-/// 底色隔开），内部为圈住的分支图形。
-pub fn worktree_mark(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    (ring, fill, color): (Color, Color, Color),
-    clip: Rect,
-) {
-    let disc = |r: f32| Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r);
-    frame.surface_clipped(disc(6.0), 6.0, ring, clip);
-    frame.rect_clipped(disc(4.75), 4.75, fill, clip);
-    // 底色圆本身就是徽章的外框，里面只画分支。
-    draw(frame, Icon::GitBranch, (cx, cy), 4.86, 1.0, color, clip);
-}
-
-/// 窗框类图标（侧栏开关、终端面板、分栏等）的外形宽度（逻辑像素）。
+/// 窗框类图标（侧栏开关、辅助栏、分栏等）的外形宽度（逻辑像素）。
 const FRAME: f32 = SIDEBAR_WIDTH - 1.5;
 
 /// 返回窗框类图标取整后的中心：外框的边线落在固定的像素位置上，左右、上下的留白对称。
@@ -731,28 +505,15 @@ pub fn float_window(frame: &mut Frame<'_>, center: (f32, f32), color: Color, cli
     draw(frame, icon, center, extent, RING_STROKE, color, clip);
 }
 
-/// 绘制终端面板位置按钮的图标：与侧栏开关尺寸相同的圆角框；`right` 为 `true` 时在右侧隔出一
+/// 绘制辅助栏位置按钮的图标：与侧栏开关尺寸相同的圆角框；`right` 为 `true` 时在右侧隔出一
 /// 栏，否则在下方隔出一条。
 ///
-/// 调用方传入的是切换后的位置，图标表示按下后终端面板将放置的位置。
+/// 调用方传入的是切换后的位置，图标表示按下后辅助栏将放置的位置。
 pub fn panel(frame: &mut Frame<'_>, center: (f32, f32), right: bool, color: Color, clip: Rect) {
     let icon = if right {
         Icon::PanelRight
     } else {
         Icon::PanelBottom
-    };
-    let center = frame_center(center);
-    draw(frame, icon, center, FRAME, STROKE, color, clip);
-}
-
-/// 绘制「移到编辑器标签」图标：与 [`panel`] 相同的圆角框和隔出的面板，一个箭头从面板的分隔线
-/// 指向框中其余的部分，表示终端从面板移到编辑区。`right` 为 `true` 时面板在右侧，箭头朝左；
-/// 否则面板在下方，箭头朝上。
-pub fn to_editor(frame: &mut Frame<'_>, center: (f32, f32), right: bool, color: Color, clip: Rect) {
-    let icon = if right {
-        Icon::PanelRightToEditor
-    } else {
-        Icon::PanelBottomToEditor
     };
     let center = frame_center(center);
     draw(frame, icon, center, FRAME, STROKE, color, clip);
@@ -796,22 +557,6 @@ pub fn split_scaled(
         Icon::SplitView
     };
     draw(frame, icon, center, FRAME * k, STROKE, color, clip);
-}
-
-/// 绘制终端图标：与侧栏开关尺寸相同的圆角框，内部为提示符 `>_`。
-pub fn terminal(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let icon = Icon::Terminal;
-    let center = frame_center(center);
-    draw(frame, icon, center, FRAME, STROKE, color, clip);
-}
-
-/// 绘制连接远端主机的图标：与终端图标同宽的上下两个圆角机箱，各有一道短线表示指示灯。
-///
-/// 用于状态栏，位于终端图标的左边，线宽和外框的宽度与它一致。
-pub fn remote(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    let icon = Icon::Server;
-    let center = frame_center(center);
-    draw(frame, icon, center, FRAME, STROKE, color, clip);
 }
 
 /// 绘制书签图标，7×11：竖条，下端中央有一个缺口。

@@ -1,6 +1,6 @@
 //! Eclipse 方案：Eclipse 默认方案（`Default`）中的快捷键，macOS 上 `Ctrl` 换成 `⌘`。
 //!
-//! Eclipse 没有对应命令的（终端、Git、侧栏视图等），沿用 IDEA 方案中没有被本表占用的键（见
+//! Eclipse 没有对应命令的（如侧栏视图），沿用 IDEA 方案中没有被本表占用的键（见
 //! [`Preset::bindings`]），与 IntelliJ 的 Eclipse 方案以默认方案为基础相同；[`RESERVED`] 中的键
 //! 除外。
 
@@ -8,7 +8,7 @@ use super::*;
 
 /// Eclipse 常用、Winc 没有对应命令的键（类型层次、打开类型、整理导入、上次编辑位置、最大化、
 /// 增量查找、全部构建、调试、跳过全部断点），分 macOS 和其他系统：不沿用 IDEA 方案中的键，避免
-/// 按惯用的键执行意思不同的命令（例如 IDEA 方案的 `Ctrl+T` 是 Git 拉取）。macOS 上 `⌘Q`、`⌘M`
+/// 按惯用的键执行意思不同的命令（例如 IDEA 方案的 `Ctrl+T`）。macOS 上 `⌘Q`、`⌘M`
 /// 是系统的退出、最小化，不在其中。
 pub(in crate::keymap) const RESERVED: (&[&str], &[&str]) = (
     &[
@@ -125,17 +125,6 @@ pub(in crate::keymap) const ECLIPSE: &[PresetRow] = &[
         &["cmd+numpad_multiply"],
         &["ctrl+numpad_multiply"],
     ),
-    // 排在提示之前：日志中的 F2 编辑提交说明，其余位置显示提示。
-    row(GitRewordCommit, Editor, &["f2"], &["f2"]),
-    row(LspHover, Editor, &["f2"], &["f2"]),
-    row(LspComplete, Editor, &["ctrl+space"], &["ctrl+space"]),
-    row(LspCodeActions, Editor, &["cmd+1"], &["ctrl+1"]),
-    row(LspRename, Editor, &["alt+cmd+r"], &["shift+alt+r"]),
-    // 「下一处、上一处标注」：差异中是改动，其余位置是问题。macOS 上 `⌘,` 是设置。
-    row(LspNextProblem, Editor, &["cmd+."], &["ctrl+."]),
-    row(LspPreviousProblem, Editor, &["shift+cmd+."], &["ctrl+,"]),
-    row(NextDifference, Editor, &["cmd+."], &["ctrl+."]),
-    row(PreviousDifference, Editor, &["shift+cmd+."], &["ctrl+,"]),
     row(FindNext, EditorOrFind, &["cmd+k"], &["ctrl+k"]),
     row(
         FindPrevious,
@@ -175,14 +164,6 @@ pub(in crate::keymap) const ECLIPSE: &[PresetRow] = &[
     row(RevealActiveInTree, Global, &["alt+cmd+w"], &["shift+alt+w"]),
     row(Paste, Global, &["cmd+v"], &["ctrl+v", "shift+insert"]),
     row(Quit, Global, &["cmd+q"], &[]),
-    row(RunConfiguration, Global, &["cmd+f11"], &["ctrl+f11"]),
-    row(StopConfiguration, Global, &["cmd+f2"], &["ctrl+f2"]),
     row(IncreaseFontSize, Global, &["cmd+="], &["ctrl+="]),
     row(DecreaseFontSize, Global, &["cmd+-"], &["ctrl+-"]),
-    row(
-        ToggleTerminal,
-        Everywhere,
-        &["shift+alt+cmd+t"],
-        &["ctrl+shift+alt+t"],
-    ),
 ];

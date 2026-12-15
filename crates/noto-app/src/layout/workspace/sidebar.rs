@@ -123,7 +123,7 @@ pub fn folded_tools(kept: usize) -> &'static [TreeTool] {
     &TreeTool::ALL[kept.min(TreeTool::ALL.len())..]
 }
 
-/// 侧栏显示的内容：文件树、全局搜索，或 Git 的提交视图。
+/// 侧栏显示的内容：文件树、全局搜索或日历。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SidebarView {
     /// 文件树。
@@ -131,10 +131,6 @@ pub enum SidebarView {
     Files,
     /// 全局搜索面板。
     Search,
-    /// Git 的提交视图：改动列表、提交信息。
-    ///
-    /// 只在 Git 模块开着、目录在仓库里时有。
-    Commit,
     /// 月历：点日期打开当天的每日笔记。
     Calendar,
 }
@@ -146,9 +142,6 @@ impl SidebarView {
             SidebarView::Files => with_key(t!("workspace-sidebar-files"), Some(Action::ShowFiles)),
             SidebarView::Search => {
                 with_key(t!("workspace-sidebar-search"), Some(Action::FindInFiles))
-            }
-            SidebarView::Commit => {
-                with_key(t!("workspace-sidebar-commit"), Some(Action::ShowCommit))
             }
             SidebarView::Calendar => with_key("日历", Some(Action::ShowCalendar)),
         }

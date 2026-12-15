@@ -18,9 +18,6 @@ pub(crate) struct Pointer {
     pub hover: Hover,
     /// 当前按下的修饰键。
     pub(crate) modifiers: ModifiersState,
-    /// 左、右 ⌥ 键是否按下，用于按 `terminal.optionAsMeta` 判断视为 Meta 的一侧；
-    /// winit 只在 macOS 上报告左右 ⌥ 的状态。
-    pub(in crate::app) option_side: (bool, bool),
     /// 按住打开链接的修饰键时鼠标下的源代码链接。
     pub(crate) link: Option<crate::app::editor::links::TextLink>,
     /// 鼠标位置（逻辑像素）。
@@ -55,22 +52,12 @@ pub(crate) struct Pointer {
     pub(in crate::app) cursor_inside: bool,
 }
 
-impl App {
-    /// 当前鼠标位置（逻辑像素），供绘制按悬停区域延迟计算的控件。
-    pub(crate) fn mouse_position(&self) -> (f32, f32) {
-        self.pointer.mouse
-    }
-}
-
 /// 覆盖在界面之上的浮层：右键菜单、快速打开、对话框、提示框和悬停提示。
 pub(crate) struct Overlays {
-    /// 新建工作树对话框；未打开时为 `None`。
+    /// 重命名项目组的对话框；未打开时为 `None`。
     ///
     /// 打开时覆盖整个窗口，键盘和鼠标事件优先交给对话框处理。
-    pub(crate) form_dialog: Option<git::form::FormDialog>,
-    /// 在应用内的面板中选目录期间收起的对话框（新建工作树、克隆的「位置」，见
-    /// `App::browse_local_folders`）：面板关闭时放回。
-    pub(crate) parked_dialog: Option<git::form::FormDialog>,
+    pub(crate) form_dialog: Option<crate::app::dialog::FormDialog>,
     /// 窗口内绘制的提示框（平台没有系统提示框时使用，见 `lifecycle/alert.rs`）。
     pub(crate) alert: Option<lifecycle::alert::InAppAlert>,
     /// 快速打开面板与位置浮窗的状态。

@@ -1,7 +1,7 @@
 //! 等宽格子中需要整形的文字：一段文字整形一次，按渲染层给出的字形簇逐个绘制。
 //!
 //! 每个字形簇（见 [`cpui_render::TextCluster`]）画在簇内字符所占的显示列中，光标和选区按显示列
-//! 定位，因此总落在两个字形簇之间。编辑区和终端共用；两者计算显示列的方式不同，由调用方给出。
+//! 定位，因此总落在两个字形簇之间。计算显示列的方式由调用方给出。
 
 use cpui_render::{Color, Direction, Font, Frame, Rect};
 use noto_core::text::shaping::needs_shaping;

@@ -31,7 +31,6 @@ impl App {
             range: None,
             sent: doc.format_source().unwrap(),
             line_ending: doc.line_ending,
-            remote: false,
             root: None,
             project: None,
         };

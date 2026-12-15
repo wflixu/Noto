@@ -15,7 +15,7 @@ fn rebase(path: &mut PathBuf, from: &Path, to: &Path) {
 }
 
 impl Session {
-    /// 把现场中位于 `from` 下的路径（目录本身、标签、书签、附加的目录、仓库等）改到 `to` 下。
+    /// 把现场中位于 `from` 下的路径（目录本身、标签、书签、附加的目录等）改到 `to` 下。
     fn rebase(&mut self, from: &Path, to: &Path) {
         let mut paths: Vec<&mut PathBuf> = vec![&mut self.folder];
         paths.extend(self.tabs.iter_mut().filter_map(|tab| match tab {
@@ -25,16 +25,11 @@ impl Session {
         paths.extend(self.bookmarks.iter_mut().map(|(path, _)| path));
         paths.extend(self.outline.iter_mut().map(|(path, _)| path));
         paths.extend(self.folds.iter_mut().map(|(path, _)| path));
-        // 终端标签的空路径表示打开的目录，不必改。
-        paths.extend(self.terminal.iter_mut().flat_map(|t| t.tabs.iter_mut()));
         paths.extend(self.folders.iter_mut());
-        paths.extend(self.run_folder.iter_mut());
         paths.extend(self.project.iter_mut());
         paths.extend(self.readonly.iter_mut());
         paths.extend(self.languages.iter_mut().map(|(path, _)| path));
         paths.extend(self.encodings.iter_mut().map(|(path, _)| path));
-        paths.extend(self.repositories.added.iter_mut());
-        paths.extend(self.repositories.removed.iter_mut());
         for path in paths {
             rebase(path, from, to);
         }

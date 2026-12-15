@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use noto_backend::Target;
 use noto_config::NO_TOOL;
 use noto_editor::format::{Survey, ToolPlace};
 use noto_i18n::t;
@@ -94,21 +93,17 @@ impl App {
         if list_new {
             self.list_new_languages(&project);
         }
-        let host = self.workspace_host();
-        let host = host.as_ref().map(Target::as_str);
         let listed = &self.settings.listed;
+        self.settings.tool_rows.clear();
         let rows = (listed.format.iter().map(|&id| (Task::Format, id)))
             .chain(listed.fix.iter().map(|&id| (Task::Fix, id)));
-        // 语言服务器页的行另行计算（见 `refresh_lsp_rows`），保留不动。
-        let lsp = |(setting, _): &(Setting, FormatRow)| matches!(setting, Setting::LspCommand(..));
-        self.settings.tool_rows.retain(lsp);
         let rows: Vec<_> = rows
             .filter_map(|(task, id)| {
                 let command = task_commands(&project, task).get(id).cloned();
                 let language = noto_syntax::find(id)?;
                 let auto = self.auto_plan(task, language);
                 // 项目设置写了命令时以项目为准，不能停用或移除。已停用的一行同样没有。
-                let off = host_command(&self.config, task, id, host).is_some_and(|c| c == NO_TOOL);
+                let off = host_command(&self.config, task, id).is_some_and(|c| c == NO_TOOL);
                 let removal = match auto {
                     Some(Ok(_)) => MenuCommand::ToolDisable,
                     _ => MenuCommand::ToolRemove,
@@ -120,8 +115,8 @@ impl App {
             })
             .collect();
         self.settings.tool_rows.extend(rows);
-        self.plan_tools(&project, host);
-        self.probe_tools(&project, host);
+        self.plan_tools(&project);
+        self.probe_tools(&project);
     }
 
     /// 界面语言改变后重新生成各行。选不出工具的结果带有按旧语言写出的原因，丢弃后在后台重算；
@@ -138,8 +133,8 @@ impl App {
     /// 选择工具要逐级检查项目中的文件，耗时与目录的层数和文件系统的延迟成正比，不能在界面线程上
     /// 进行。同时只进行一次计算，结束后（[`App::poll_tool_plans`]）再补算其间新缺少的。
     ///
-    /// `host` 是打开的目录所在的主机，按它选用设置中写的命令（见 [`host_command`]）。
-    fn plan_tools(&mut self, project: &Config, host: Option<&str>) {
+    /// 设置中写的命令见 [`host_command`]。
+    fn plan_tools(&mut self, project: &Config) {
         let plans = &self.settings.tool_plans;
         if plans.running {
             return;
@@ -155,7 +150,7 @@ impl App {
             };
             let configured = ids.iter().filter_map(|&id| {
                 let command = (task_commands(project, task).get(id))
-                    .or_else(|| host_command(&self.config, task, id, host))
+                    .or_else(|| host_command(&self.config, task, id))
                     .filter(|command| *command != NO_TOOL)?;
                 Some((task, id, Some(command.clone())))
             });
@@ -223,7 +218,7 @@ impl App {
 
     /// 在后台查询已配置的命令、菜单预设和自动选择的候选程序，查完后重新计算各行。`host` 同
     /// [`App::plan_tools`]。
-    fn probe_tools(&mut self, project: &Config, host: Option<&str>) {
+    fn probe_tools(&mut self, project: &Config) {
         let plans = &self.settings.tool_plans;
         if self.settings.probing || plans.place == ToolPlace::Local {
             return;
@@ -239,7 +234,7 @@ impl App {
         let configured = rows().filter_map(|(task, id)| {
             let command = task_commands(project, task)
                 .get(id)
-                .or_else(|| host_command(&self.config, task, id, host))?;
+                .or_else(|| host_command(&self.config, task, id))?;
             let plan = plans.get(task, id, Some(command))?.plan.as_ref().ok()?;
             match &plan.program {
                 Program::Search(name) => Some(name.as_str()),
@@ -254,12 +249,9 @@ impl App {
             .filter(|((_, _, command), _)| command.is_none())
             .filter_map(|(_, chosen)| chosen.plan.as_ref().ok())
             .flat_map(Plan::guess_programs);
-        // 语言服务器菜单同样按此注明内置服务器是否安装。
-        let lsp = self.lsp_enabled();
-        let servers = (noto_lsp::SERVERS.iter().filter(|_| lsp)).map(|server| server.name);
         self.settings.probing = self.format.formatter.probe_tools(
             &plans.place,
-            configured.chain(presets).chain(guesses).chain(servers),
+            configured.chain(presets).chain(guesses),
             move || {
                 let _ = proxy.send_event(UserEvent::ToolsProbed);
             },
@@ -288,13 +280,11 @@ impl App {
     /// [`App::auto_plan`] 判断，格式化看能否自动选中工具，修复看项目里有没有在用的迹象。其余语言
     /// 通过「添加语言…」加入。新语言追加在后面，已列出的不动。
     fn list_new_languages(&mut self, project: &Config) {
-        let host = self.workspace_host();
-        let host = host.as_ref().map(Target::as_str);
         for task in [Task::Format, Task::Fix] {
             let found: Vec<&'static str> = noto_syntax::languages()
                 .iter()
                 .filter(|l| {
-                    host_command(&self.config, task, l.id, host).is_some()
+                    host_command(&self.config, task, l.id).is_some()
                         || task_commands(project, task).contains_key(l.id)
                         || matches!(self.auto_plan(task, l), Some(Ok(_)))
                 })
@@ -563,9 +553,6 @@ impl App {
             Setting::SaveTheme => return self.save_theme_import(false),
             Setting::ReplaceTheme => return self.save_theme_import(true),
             Setting::CancelTheme => return self.cancel_theme_import(),
-            Setting::AddAiHeader | Setting::AddHostEnv => {
-                return self.settings_start_editing(setting);
-            }
             Setting::AddLanguage => (
                 MenuTarget::AddLanguage(Task::Format),
                 row.row.inset(4.0, 4.0),
@@ -581,18 +568,12 @@ impl App {
             | Setting::BracketGuidesHorizontal
             | Setting::VimClipboard
             | Setting::VimKey(_)
-            | Setting::GitOpenWorktree
-            | Setting::GitLogPlacement
-            | Setting::GitPullMode
             | Setting::StartupView
-            | Setting::AiProtocol
-            | Setting::AiCommitPrompt
             | Setting::DropFolder
             | Setting::TreeSortOrder
             | Setting::FindInFiles
             | Setting::AutoSave
             | Setting::CursorStyle
-            | Setting::TerminalCursorStyle
             | Setting::SmoothCaret
             | Setting::Zoom
             | Setting::BackgroundImage
@@ -601,13 +582,8 @@ impl App {
             | Setting::SplitPreviewPosition
             | Setting::OutlinePosition
             | Setting::DefaultLanguage
-            | Setting::TerminalPosition
-            | Setting::TerminalTabPosition
-            | Setting::TerminalOptionAsMeta
-            | Setting::TerminalRightClick
             | Setting::UiFont
             | Setting::EditorFont
-            | Setting::TerminalFont
             | Setting::MarkdownFont => {
                 let target = match setting {
                     Setting::Language => MenuTarget::Locale,
@@ -617,42 +593,29 @@ impl App {
                     }
                     Setting::VimClipboard => MenuTarget::VimClipboard,
                     Setting::VimKey(c) => MenuTarget::VimKey(c),
-                    Setting::GitOpenWorktree => MenuTarget::OpenWorktree,
-                    Setting::GitPullMode => MenuTarget::PullMode,
                     Setting::StartupView => MenuTarget::StartupView,
-                    Setting::AiProtocol => MenuTarget::AiProtocol,
-                    Setting::GitLogPlacement => MenuTarget::LogPlacement,
                     Setting::DropFolder => MenuTarget::DropFolder,
                     Setting::TreeSortOrder => MenuTarget::TreeSortOrder,
                     Setting::FindInFiles => MenuTarget::SearchStyle,
                     Setting::AutoSave => MenuTarget::AutoSave,
-                    Setting::CursorStyle | Setting::TerminalCursorStyle => {
-                        MenuTarget::CursorStyle(setting)
-                    }
+                    Setting::CursorStyle => MenuTarget::CursorStyle(setting),
                     Setting::SmoothCaret => MenuTarget::SmoothCaret,
                     Setting::Zoom => MenuTarget::Zoom,
                     Setting::BackgroundImage => MenuTarget::BackgroundImage,
-                    Setting::AiCommitPrompt => MenuTarget::CommitPrompt,
                     Setting::BackgroundFit => MenuTarget::BackgroundFit,
                     Setting::TextWidth => MenuTarget::TextWidth,
                     Setting::SplitPreviewPosition => MenuTarget::SplitPreviewPosition,
                     Setting::OutlinePosition => MenuTarget::OutlinePosition,
                     Setting::DefaultLanguage => MenuTarget::DefaultLanguage,
-                    Setting::TerminalPosition => MenuTarget::TerminalPosition,
-                    Setting::TerminalTabPosition => MenuTarget::TerminalTabPosition,
-                    Setting::TerminalOptionAsMeta => MenuTarget::OptionAsMeta,
-                    Setting::TerminalRightClick => MenuTarget::RightClick,
                     _ => MenuTarget::Font(setting),
                 };
                 self.settings.selected = setting;
                 let (_, y) = menu_below(row.control);
                 return self.open_context_menu(target, (row.control.right(), y));
             }
-            Setting::AddLspLanguage => (MenuTarget::AddLspLanguage, row.row.inset(4.0, 4.0)),
             // 命令的菜单与其他选项的菜单相同：右边与控件对齐，向左展开，不超出设置卡片。
-            Setting::LspCommand(..) | Setting::FormatCommand(_) | Setting::FixCommand(_) => {
+            Setting::FormatCommand(_) | Setting::FixCommand(_) => {
                 let target = match setting {
-                    Setting::LspCommand(id, slot) => MenuTarget::LspServer(id, slot),
                     Setting::FormatCommand(id) => MenuTarget::Tool(Task::Format, id),
                     Setting::FixCommand(id) => MenuTarget::Tool(Task::Fix, id),
                     _ => return,
@@ -661,15 +624,12 @@ impl App {
                 let (_, y) = menu_below(row.control);
                 return self.open_context_menu(target, (row.control.right(), y));
             }
-            Setting::TerminalShell => (MenuTarget::DefaultShell, row.control),
-            Setting::HostShell => (MenuTarget::HostShell, row.control),
             Setting::Proxy => {
                 self.settings.selected = setting;
                 let (_, y) = menu_below(row.control);
                 return self.open_context_menu(MenuTarget::Proxy, (row.control.right(), y));
             }
             _ if setting.is_text_field() => return self.settings_start_editing(setting),
-            Setting::Updates => return self.settings_check_updates(),
             Setting::ExportSettings => return self.pick(Pick::ExportSettings),
             Setting::ImportSettings => return self.pick(Pick::ImportSettings),
             Setting::Keymap => return self.open_keymap_menu_at(row.control),
@@ -760,12 +720,7 @@ impl App {
             self.settings.error = None;
         }
 
-        // 打开的目录在远端主机上时只删掉这台主机的格式化命令，全局的设置不变。
-        if task == Task::Format && self.settings.listed.remote_host.is_some() {
-            self.update_host(|host| {
-                host.format_commands.remove(id);
-            });
-        } else if task_commands_mut(&mut self.config, task)
+        if task_commands_mut(&mut self.config, task)
             .remove(id)
             .is_some()
         {
@@ -799,7 +754,6 @@ impl App {
             MenuCommand::ToolDisable => {
                 self.settings_commit_command(task, id, Some(NO_TOOL.to_owned()));
             }
-            MenuCommand::HostUseGlobal => self.settings_commit_command(task, id, None),
             MenuCommand::ToolInstall => {
                 let tools = self
                     .settings

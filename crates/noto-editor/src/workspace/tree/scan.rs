@@ -34,8 +34,6 @@ enum Read {
     Listed(Vec<DirEntry>),
     /// 目录已不存在。
     Absent,
-    /// 当前线程不能等待读取（界面线程上的远端目录）：内容未知，留待后台重读。
-    Blocked,
     /// 因其他原因读不出来（没有权限、连接中断）：内容未知，已有的缓存保留。
     Failed,
 }
@@ -48,18 +46,15 @@ impl DirScan {
 
     /// 读各目录，并检查已展开的目录还是不是目录。
     ///
-    /// 通常在后台线程上调用。在不能等待读取的线程上调用时，读不了的目录不当作已不存在，
-    /// 由 [`Workspace::apply_scan`] 记下，留待后台重读。
+    /// 通常在后台线程上调用。
     pub fn run(self) -> DirListing {
         let listing = self.listing;
         let read = |dir: &Path| match list_dir_with(dir, listing) {
             Ok(fresh) => Read::Listed(fresh),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Read::Blocked,
             Err(error) if noto_backend::fs::is_absent(&error) => Read::Absent,
             Err(_) => Read::Failed,
         };
-        // 无法确定的（连接中断、不能等待）不算：只有确实不是目录或已不存在的才收起。各个展开的
-        // 目录的文件信息一次取回，远端的目录只需一次往返。
+        // 无法确定的不算：只有确实不是目录或已不存在的才收起。
         let expanded = self.expanded;
         let gone = || {
             let found = noto_backend::fs::metadata_many(&expanded);
@@ -71,15 +66,9 @@ impl DirScan {
                 .map(|(path, _)| path.clone())
                 .collect()
         };
-        // 远端的各个目录互不依赖，每个要等一次往返：与上面的检查同时读取。
-        // 当前线程不能等待时仍然逐个读，各自立即返回 `Blocked`。
-        let remote = noto_backend::is_remote(&self.root) && noto_backend::remote::may_block();
         let dirs = &self.dirs;
-        let list = || match remote {
-            true => read_together(dirs, &read),
-            false => dirs.iter().map(|dir| read(dir)).collect(),
-        };
-        let (gone, read): (_, Vec<Read>) = crate::background::both(remote, gone, list);
+        let gone = gone();
+        let read = read_together(dirs, &read);
         DirListing {
             dirs: self.dirs.into_iter().zip(read).collect(),
             gone,
@@ -89,8 +78,7 @@ impl DirScan {
     }
 }
 
-/// 同时等待读取的远端目录数（个）：与读取仓库的分支、储藏等各项时同时发出的请求数相当。
-/// 请求在一条连接上传输，这里的线程只是各自等待应答。
+/// 同时读取的目录数（个）。
 const TOGETHER: usize = 8;
 
 /// 读 `dirs` 中的各个目录，最多 [`TOGETHER`] 个同时进行，结果的顺序同 `dirs`。
@@ -205,10 +193,6 @@ impl Workspace {
         let stale_order = listing.listing.order != self.listing.order;
         let need_metadata = self.listing.metadata() && !listing.listing.metadata();
         for (dir, read) in listing.dirs {
-            if matches!(read, Read::Blocked) {
-                self.missing.want(dir);
-                continue;
-            }
             let awaited = self.missing.requested.remove(&dir);
             match (self.children.get(&dir), read) {
                 // 此前未能读取的目录：读到的内容（已不存在的按空目录）写入缓存。
@@ -231,14 +215,14 @@ impl Workspace {
                     }
                     changed = true;
                 }
-                // 读取失败（连接中断、没有权限）：不写入缓存，下次需要显示时再读。
+                // 读取失败（没有权限等）：不写入缓存，下次需要显示时再读。
                 (None, Read::Failed) if awaited => {
                     self.missing.chains.remove(&dir);
                     self.missing.unreadable |= self.missing.opening && dir == self.root;
                     self.missing.opening &= dir != self.root;
                 }
                 // 没有缓存的目录不需要显示；读不出来的保留已有的内容。
-                (None, _) | (Some(_), Read::Failed | Read::Blocked) => {}
+                (None, _) | (Some(_), Read::Failed) => {}
                 // 目录已不存在：其上级目录重读时不再包含它，同时丢弃它的缓存。
                 (Some(_), Read::Absent) => {
                     self.children.remove(&dir);

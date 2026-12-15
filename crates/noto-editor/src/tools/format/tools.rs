@@ -384,8 +384,6 @@ impl PartialEq for Preset {
 /// 查询结果不随文件系统更新，其间新建或删除的文件不会反映出来，因此只用于一轮选择。
 #[derive(Debug, Default)]
 pub struct Survey {
-    /// 远端各级目录的内容；无法列出时为 `None`，此时逐个文件询问。本机的目录不列出。
-    listings: HashMap<PathBuf, Option<Names>>,
     /// 单个路径的查询结果和读过的配置文件。
     files: Files,
     /// 查找过的项目自带程序，键为（程序名，起始目录），值同 `find_in_project`。
@@ -394,22 +392,8 @@ pub struct Survey {
 
 impl Survey {
     /// 返回查看迹象的各级目录：从 `dir` 起向上到文件系统根。
-    ///
-    /// 远端的目录只取那台主机上的各级，并先列出尚未列出的各级的内容。
     fn levels<'a>(&mut self, dir: &'a Path) -> Vec<&'a Path> {
-        if !noto_backend::is_remote(dir) {
-            return dir.ancestors().collect();
-        }
-        let levels: Vec<&Path> = (dir.ancestors())
-            .take_while(|level| noto_backend::is_remote(level))
-            .collect();
-        let unlisted: Vec<&Path> = (levels.iter().copied())
-            .filter(|level| !self.listings.contains_key(*level))
-            .collect();
-        for (level, names) in unlisted.iter().zip(list_levels(&unlisted)) {
-            self.listings.insert(level.to_path_buf(), names);
-        }
-        levels
+        dir.ancestors().collect()
     }
 }
 
@@ -543,7 +527,7 @@ pub(super) fn detect(survey: &mut Survey, task: Task, language: &str, dir: &Path
     }
 
     for level in survey.levels(dir) {
-        let names = survey.listings.get(level).and_then(Option::as_ref);
+        let names = None;
         for &(preset, signs, _) in &candidates {
             let shown = signs
                 .iter()
@@ -581,37 +565,6 @@ pub(super) fn declares_dependency(package: &Json, name: &str) -> bool {
 
 /// 一级目录中各项的名字，以及它是不是目录。
 type Names = HashMap<std::ffi::OsString, bool>;
-
-/// 同时列出远端的各级目录 `levels`，每级一次往返；列不出来的（没有权限）为 `None`，查看迹象
-/// 时仍然逐个文件询问。当前线程不能等待远端的应答时全部为 `None`。
-fn list_levels(levels: &[&Path]) -> Vec<Option<Names>> {
-    if !noto_backend::remote::may_block() {
-        return vec![None; levels.len()];
-    }
-    let list = |level: &Path| -> Option<Names> {
-        let entries = noto_backend::fs::read_dir(level).ok()?;
-        Some(
-            entries
-                .flatten()
-                .map(|entry| (entry.name, entry.kind.is_dir()))
-                .collect(),
-        )
-    };
-    std::thread::scope(|scope| {
-        let waiting: Vec<_> = levels
-            .iter()
-            .map(|level| scope.spawn(|| list(level)))
-            .collect();
-        waiting
-            .into_iter()
-            .map(|listed| {
-                listed
-                    .join()
-                    .unwrap_or_else(|e| std::panic::resume_unwind(e))
-            })
-            .collect()
-    })
-}
 
 /// 目录 `dir` 中的程序是否按 Windows 的规则组织：WSL 发行版中的目录按 Linux 的规则。
 fn windows_programs(dir: &Path) -> bool {
@@ -660,24 +613,6 @@ pub(super) fn find_in_project(
 fn search_project(files: &mut Files, name: &str, dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let names = program_names(name, dir);
     let bins = project_bins(windows_programs(dir));
-    // 远端的目录：各级的候选位置一次问完（一次往返），只看那台主机上的各级。
-    if noto_backend::is_remote(dir) {
-        let mut candidates: Vec<(PathBuf, &Path)> = Vec::new();
-        for level in (dir.ancestors()).take_while(|level| noto_backend::is_remote(level)) {
-            for bin in bins {
-                let found = names.iter().map(|name| (level.join(bin).join(name), level));
-                candidates.extend(found);
-            }
-        }
-        let paths: Vec<&Path> = candidates.iter().map(|(path, _)| path.as_path()).collect();
-        let found = noto_backend::fs::metadata_many(&paths);
-        return (candidates.iter().zip(found)).find_map(|((path, level), metadata)| {
-            let metadata = metadata.ok()?;
-            let runs =
-                metadata.kind.is_file() && metadata.unix.is_some_and(|unix| unix.mode & 0o111 != 0);
-            runs.then(|| (path.clone(), level.to_path_buf()))
-        });
-    }
     // 先确认存放程序的目录存在：多数目录中没有，不必逐个询问程序可能使用的文件名（Windows 上
     // 每个 `PATHEXT` 扩展名各一个）。
     for level in dir.ancestors() {

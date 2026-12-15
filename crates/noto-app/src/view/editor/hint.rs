@@ -1,18 +1,12 @@
-//! 名字旁边的提示气泡：一张小卡片，带一个指向名字的小三角。诊断的说明不用气泡，而是与悬停
-//! 说明相同的卡片，见 `card`。
+//! 名字旁边的提示气泡：一张小卡片，带一个指向名字的小三角。
 //!
 //! 气泡在名字所在行的上方，上方放不下时在下方；出现时向名字那一侧滑出并淡入，消失时原地淡出，
 //! 与位置浮窗的过渡一致。
 
-mod card;
-
 use cpui_render::Font;
 
 use super::*;
-use crate::app::lsp::tip::TipCard;
 use crate::view::popover::EDGE;
-use crate::view::tooltip::finish_tip;
-use card::draw_diagnostic_card;
 
 /// 单行气泡的高度（逻辑像素）。
 const HEIGHT: f32 = 34.0;
@@ -45,7 +39,7 @@ pub(in crate::view) fn hint_lines(
     lines
 }
 
-/// 绘制名字旁的提示气泡；没有气泡或它挂的文档不是当前文档时不绘制。诊断的气泡是诊断卡片。
+/// 绘制名字旁的提示气泡；没有气泡或它挂的文档不是当前文档时不绘制。
 pub(in crate::view) fn draw_name_hint(app: &mut App, frame: &mut Frame<'_>) {
     let Some(hint) = &app.jumps.name_hint else {
         return;
@@ -65,40 +59,10 @@ pub(in crate::view) fn draw_name_hint(app: &mut App, frame: &mut Frame<'_>) {
         }
         (None, None) => (1.0, 0.0),
     };
-    match &hint.card {
-        Some(card) => {
-            let fix = app.lsp_quick_fix_ready(card);
-            let shown = (TipCard::Hint, motion.0);
-            let hit = draw_diagnostic_card(app, frame, (card, None, fix), shown);
-            app.hits.lsp_diagnostic_card = hit.map(|(card, _)| card);
-            if let Some((_, tip)) = hit {
-                finish_tip(app, frame, tip, ScrollArea::LspHint);
-            }
-        }
-        None => {
-            let _placed = draw_hint_card(app, frame, (hint.anchor, hint.text.as_str()), motion);
-            #[cfg(test)]
-            {
-                app.hits.name_hint = _placed;
-            }
-        }
-    }
-}
-
-/// 绘制指针所指第 `index` 个诊断的卡片，指针所指名字的说明合并在诊断之后；记录卡片的位置。
-pub(in crate::view) fn draw_pointer_card(app: &mut App, frame: &mut Frame<'_>, index: usize) {
-    let drawn = app.lsp_pointer_card(index).and_then(|card| {
-        let fix = app.lsp_quick_fix_ready(&card);
-        let hover = app.lsp_pointer_hover();
-        let shown = (TipCard::Diagnostic, app.tooltip_opacity());
-        draw_diagnostic_card(app, frame, (&card, hover, fix), shown)
-    });
-    let hit = drawn.map(|(card, _)| card);
-    app.hits.lsp_card = hit.map(|hit| hit.zone);
-    app.hits.lsp_diagnostic_card = hit;
-    app.lsp_note_pointer_card(hit.map(|hit| hit.zone));
-    if let Some((_, tip)) = drawn {
-        finish_tip(app, frame, tip, ScrollArea::LspTip);
+    let _placed = draw_hint_card(app, frame, (hint.anchor, hint.text.as_str()), motion);
+    #[cfg(test)]
+    {
+        app.hits.name_hint = _placed;
     }
 }
 
@@ -136,7 +100,7 @@ impl Placed {
 }
 
 impl Bubble {
-    /// 返回挂在当前文档字符偏移 `anchor` 处的气泡；该位置不在屏幕上（包括编辑区被铺满的终端
+    /// 返回挂在当前文档字符偏移 `anchor` 处的气泡；该位置不在屏幕上（包括编辑区被铺满的辅助栏
     /// 面板遮住）时返回 `None`。`min_w` 为卡片至少需要的宽度。
     fn at(app: &App, anchor: usize, min_w: f32) -> Option<Self> {
         if app.overlay_area() != app.layout.editor {

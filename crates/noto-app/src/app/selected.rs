@@ -1,4 +1,4 @@
-//! 公开给其他程序的选中内容：编辑区（含可编辑的预览）中的主选区，只读的预览与终端中选中的文字，
+//! 公开给其他程序的选中内容：编辑区（含可编辑的预览）中的主选区，只读的预览中选中的文字，
 //! 供划词、翻译、读屏等工具读取；输入框中的文字不公开。macOS 上经辅助功能接口公开，Linux 上写入
 //! PRIMARY 选区。
 //!
@@ -10,7 +10,6 @@ use noto_editor::{COPY_LIMIT, DocumentId};
 
 #[cfg(any(target_os = "linux", test))]
 use crate::app::Drag;
-use crate::app::terminal::Point;
 use crate::app::{App, Focus};
 
 /// 大文件中公开的选区最多的字节数（64 KiB）。
@@ -21,7 +20,7 @@ const LARGE_SELECTION: u64 = 64 << 10;
 
 /// 选中的内容：范围与文字。
 pub(in crate::app) struct Selected {
-    /// 选中范围的起点和长度（UTF-16 码元）；预览与终端中的起点为 0。辅助功能接口使用，PRIMARY
+    /// 选中范围的起点和长度（UTF-16 码元）；预览中的起点为 0。辅助功能接口使用，PRIMARY
     /// 选区只需要文字。
     #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
     pub(in crate::app) range: (usize, usize),
@@ -33,7 +32,7 @@ pub(in crate::app) struct Selected {
 enum Source {
     /// 文档原文的快照与选区（字符偏移），文字在被询问时取出。
     Rope { rope: Rope, from: usize, to: usize },
-    /// 已经取出的文字：预览、终端中选中的文字，或不在内存中整篇保存的大文件中的一段。
+    /// 已经取出的文字：预览中选中的文字，或不在内存中整篇保存的大文件中的一段。
     Copied(String),
 }
 
@@ -82,12 +81,10 @@ pub(in crate::app) enum Picked {
         from: usize,
         to: usize,
     },
-    /// 终端标签 `id` 中的选区。
-    Terminal { id: u16, from: Point, to: Point },
 }
 
 impl App {
-    /// 返回当前选区的标识：焦点在编辑区（含预览）或终端、且有非空的选区时为该选区，其余为
+    /// 返回当前选区的标识：焦点在编辑区（含预览）且有非空的选区时为该选区，其余为
     /// [`Picked::Nothing`]。只比较位置，耗时与选区大小无关。
     pub(in crate::app) fn picked_selection(&self) -> Picked {
         match self.focus {
@@ -112,13 +109,6 @@ impl App {
                 },
                 _ => Picked::Nothing,
             },
-            Focus::Terminal => {
-                let tab = self.terminal.tab();
-                match tab.and_then(|tab| Some((tab.id, tab.selection_range()?))) {
-                    Some((id, (from, to))) => Picked::Terminal { id, from, to },
-                    None => Picked::Nothing,
-                }
-            }
             _ => Picked::Nothing,
         }
     }
@@ -126,8 +116,8 @@ impl App {
     /// 返回 `picked`（见 [`App::picked_selection`]）所指的选中内容；没有选区或取不到时返回
     /// `None`。
     ///
-    /// 文档中的选区只克隆原文（常数时间）；大文件、预览与终端中的选区在此取出文字，耗时与选区
-    /// 大小有关，只在选区变化时调用。
+    /// 文档中的选区只克隆原文（常数时间）；大文件、预览中的选区在此取出文字，耗时与选区大小
+    /// 有关，只在选区变化时调用。
     pub(in crate::app) fn selected_for(&self, picked: Picked) -> Option<Selected> {
         match picked {
             Picked::Nothing => None,
@@ -151,10 +141,6 @@ impl App {
                 })
             }
             Picked::Preview { .. } => self.markdown_selected_text().map(Selected::copied),
-            Picked::Terminal { .. } => {
-                let text = self.terminal.tab()?.selected_text_lossy()?;
-                Some(Selected::copied(text))
-            }
         }
     }
 }

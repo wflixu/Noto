@@ -1,10 +1,9 @@
-//! 在文件所在的机器上运行的监视程序：启动、接收它报告的变化，以及另外监视公共 Git 目录。
+//! 在文件所在的机器上运行的监视程序：启动、接收它报告的变化。
 //!
 //! WSL 发行版内是程序 `noto-watch`，标准输入结束时自行退出，因此 winc 异常退出时不会留下
-//! 进程。远端主机上由服务进程运行同样的监视，经连接读取它的输出，连接断开时由服务进程结束。
-//! 消息格式见 `noto_watch` 的说明。
+//! 进程。消息格式见 `noto_watch` 的说明。
 
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -37,8 +36,6 @@ const LIMITED: u8 = 4;
 pub(super) struct Helper {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
-    /// 远端主机上的监视：释放时经它结束。
-    remote: Option<noto_backend::remote::Stopper>,
     state: Arc<AtomicU8>,
 }
 
@@ -70,27 +67,7 @@ impl Helper {
         Ok(Helper {
             child: Some(child),
             stdin: Some(stdin),
-            remote: None,
             state: read(stdout, to_local, record)?,
-        })
-    }
-
-    /// 读取远端主机上的监视 `running` 的输出，其余同 [`Helper::spawn`]。不能另外监视其他目录。
-    ///
-    /// # Errors
-    ///
-    /// 无法创建读取的线程时返回错误。
-    pub(super) fn remote(
-        running: noto_backend::remote::Running,
-        to_local: impl Fn(&str) -> PathBuf + Send + 'static,
-        record: impl Fn(Report) + Send + 'static,
-    ) -> io::Result<Helper> {
-        let stopper = running.stopper();
-        Ok(Helper {
-            child: None,
-            stdin: None,
-            remote: Some(stopper),
-            state: read(running, to_local, record)?,
         })
     }
 
@@ -104,16 +81,6 @@ impl Helper {
         self.state.load(Ordering::Relaxed) == EXITED
     }
 
-    /// 让程序另外监视发行版内的目录 `path`。
-    pub(super) fn watch(&mut self, path: &str) {
-        self.send(b'W', path);
-    }
-
-    /// 让程序不再监视发行版内的目录 `path`。
-    pub(super) fn unwatch(&mut self, path: &str) {
-        self.send(b'U', path);
-    }
-
     /// 向代替程序的测试脚本发送一行，推进脚本。
     #[cfg(all(test, unix))]
     pub(super) fn send_line(&mut self) {
@@ -122,26 +89,12 @@ impl Helper {
         }
     }
 
-    /// 发送一条命令；程序已退出时什么也不做，退出由读线程发现。
-    fn send(&mut self, kind: u8, path: &str) {
-        let Some(stdin) = &mut self.stdin else {
-            return;
-        };
-        let mut message = vec![kind];
-        message.extend_from_slice(path.as_bytes());
-        message.push(0);
-        let _ = stdin.write_all(&message).and_then(|()| stdin.flush());
-    }
 }
 
 impl Drop for Helper {
     /// 关闭标准输入让程序自行退出，超时后才强制结束：结束 `wsl.exe` 不一定能结束发行版内的进程。
-    /// 远端主机上的监视由服务进程结束。
     fn drop(&mut self) {
         self.state.store(EXITED, Ordering::Relaxed);
-        if let Some(remote) = self.remote.take() {
-            remote.stop();
-        }
         drop(self.stdin.take());
         let Some(mut child) = self.child.take() else {
             return;

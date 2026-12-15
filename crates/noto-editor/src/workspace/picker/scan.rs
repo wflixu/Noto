@@ -61,9 +61,6 @@ fn with_parts(
 /// （[`ignore::IncrementalIgnore`]），每列出 [`MATCHER_DIRS`] 个目录换一个匹配器以限制规则缓存
 /// （家目录能占一百多 MB）；只用一个线程，因为 macOS 的分配器不回收短命线程用过的内存。
 pub(super) fn collect(root: &Path, limit: usize, cancel: &AtomicBool) -> Files {
-    if noto_backend::is_remote(root) {
-        return collect_remote(root, limit, cancel);
-    }
     let fresh = || walker(root).build_matchers().into_iter().next();
     let mut matcher = fresh();
     let mut listed = 0;
@@ -232,10 +229,7 @@ pub(super) fn patch(
             missing: Vec::new(),
         });
     }
-    let probes = match noto_backend::is_remote(root) {
-        true => probe_remote(root, &wanted, base.layers, cancel)?,
-        false => noto_search::probe(root, &wanted, base.layers, cancel),
-    };
+    let probes = noto_search::probe(root, &wanted, base.layers, cancel);
     if cancel.load(Ordering::Relaxed) || probes.len() != wanted.len() {
         return None;
     }
@@ -390,20 +384,4 @@ pub(super) fn path_order(a: &str, b: &str) -> std::cmp::Ordering {
         }
     }
     x.len().cmp(&y.len()).then_with(|| a.cmp(b))
-}
-
-/// 收录远端主机上目录 `root` 中的文件：由远端的服务进程遍历（规则与本机的遍历相同），一次
-/// 往返。超过 `limit` 个时按路径的顺序收录前 `limit` 个。没能列出时文件表为空，并记下失败。
-fn collect_remote(root: &Path, limit: usize, cancel: &AtomicBool) -> Files {
-    let listed = probe_remote(root, &[String::new()], None, cancel);
-    let Some(Probe::Dir { files, dirs }) = listed.and_then(|mut found| found.pop()) else {
-        return Files {
-            failed: !cancel.load(Ordering::Relaxed),
-            ..Files::default()
-        };
-    };
-    let files: Packed = files.iter().map(String::as_str).collect();
-    let mut table = Files::sorted(&files, limit);
-    table.dirs = DirSet::new(dirs.iter().map(String::as_str));
-    table
 }

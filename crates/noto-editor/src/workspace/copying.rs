@@ -188,7 +188,7 @@ fn copy_tree(
     for entry in noto_backend::fs::read_dir(from)? {
         let entry = entry?;
         let path = entry.path();
-        let target = to.join(noto_backend::carry_name(&entry.name, from, to));
+        let target = to.join(&entry.name);
         let Some(skips) = skips.as_deref_mut() else {
             copy_tree(&path, &target, entry.kind, links, copying, None)?;
             continue;

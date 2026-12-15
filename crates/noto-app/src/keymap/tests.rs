@@ -42,70 +42,6 @@ fn preview_mode_keys_are_listed_in_both_presets() {
 }
 
 #[test]
-fn terminal_switching_uses_one_key_set_and_leaves_program_paging() {
-    for os in ALL_OS {
-        let cmd = if os == Os::Mac {
-            Mods::META
-        } else {
-            Mods::CTRL
-        };
-        for (ch, action) in [('[', Action::PreviousTerminal), (']', Action::NextTerminal)] {
-            assert_eq!(
-                runs(os, cmd | Mods::SHIFT, KeyCode::Char(ch), Context::Terminal),
-                Some(action)
-            );
-        }
-        // macOS 上编辑区沿用同一组键切换编辑区标签；其他系统上这组键在编辑区用于折叠。
-        for (ch, tab, fold) in [
-            ('[', Action::PreviousTab, Action::Fold),
-            (']', Action::NextTab, Action::Unfold),
-        ] {
-            assert_eq!(
-                runs(os, cmd | Mods::SHIFT, KeyCode::Char(ch), Context::Editor),
-                Some(if os == Os::Mac { tab } else { fold })
-            );
-        }
-        for key in [KeyCode::PageUp, KeyCode::PageDown] {
-            assert_eq!(press(os, Mods::CTRL, key, Context::Terminal), Lookup::None);
-        }
-        let focus = if os == Os::Mac {
-            Mods::CTRL
-        } else {
-            Mods::CTRL | Mods::SHIFT
-        };
-        for (index, action) in Action::TERMINAL_FOCUS.into_iter().enumerate() {
-            assert_eq!(action.terminal_index(), Some(index));
-            assert!(ACTIONS.contains(&action));
-            let key = KeyCode::Char(char::from(b'1' + index as u8));
-            // VS Code 在 Windows、Linux 上用 `Ctrl+Shift+5` 拆分终端，方案的键优先于共用的键。
-            let expected = match (os, index) {
-                (Os::Windows | Os::Linux, 4) => Action::SplitTerminal,
-                _ => action,
-            };
-            assert_eq!(runs(os, focus, key, Context::Terminal), Some(expected));
-            // IDEA 方案没有拆分终端的默认键，共用的键照常。
-            let idea = Preset::Idea.bindings(os);
-            let stroke = Stroke { key, mods: focus };
-            let found = lookup(&idea, stroke, None, Context::Terminal);
-            assert_eq!(found, Lookup::Run(vec![action]), "{os:?}");
-            // 终端以外同样切换到这个终端，只有 macOS 上 VS Code 方案的 `Ctrl+数字` 切换编辑器
-            // 标签。
-            let found = lookup(&idea, stroke, None, Context::Tree);
-            assert_eq!(found, Lookup::Run(vec![action]), "{os:?}");
-            let tab = Action::TAB_FOCUS[index];
-            let expected = if os == Os::Mac { tab } else { action };
-            assert_eq!(
-                runs(os, focus, key, Context::Tree),
-                Some(expected),
-                "{os:?}"
-            );
-        }
-    }
-}
-
-/// 各方案在三个系统上都用 `Ctrl+Tab`、`Ctrl+Shift+Tab` 按最近使用切换标签页；焦点在终端时
-/// 两个方向都交给终端程序。
-#[test]
 fn ctrl_tab_switches_tabs_in_every_preset() {
     for (os, preset) in ALL_OS
         .into_iter()
@@ -122,129 +58,8 @@ fn ctrl_tab_switches_tabs_in_every_preset() {
             };
             let found = lookup(&table, stroke, None, Context::Editor);
             assert_eq!(found, Lookup::Run(vec![action]), "{os:?} {preset:?}");
-            let found = lookup(&table, stroke, None, Context::Terminal);
-            assert_eq!(found, Lookup::None, "{os:?} {preset:?}");
         }
     }
-}
-
-#[test]
-fn terminal_clipboard_keys_follow_each_system() {
-    use Action::{TerminalCopy, TerminalPaste};
-    let (ctrl, shift) = (Mods::CTRL, Mods::SHIFT);
-    let (c, v) = (KeyCode::Char('c'), KeyCode::Char('v'));
-    let shared = [
-        (ctrl | shift, c, TerminalCopy),
-        (ctrl, KeyCode::Insert, TerminalCopy),
-        (ctrl | shift, v, TerminalPaste),
-        (shift, KeyCode::Insert, TerminalPaste),
-    ];
-    for os in [Os::Windows, Os::Linux] {
-        for (mods, key, action) in shared {
-            assert_eq!(
-                runs(os, mods, key, Context::Terminal),
-                Some(action),
-                "{os:?}"
-            );
-        }
-        // 编辑区的复制、粘贴不变。
-        assert_eq!(runs(os, ctrl, v, Context::Editor), Some(Action::Paste));
-    }
-    // Windows 上单按 Ctrl 的 C、V 也是复制、粘贴；Linux 上留给程序。
-    assert_eq!(
-        runs(Os::Windows, ctrl, c, Context::Terminal),
-        Some(TerminalCopy)
-    );
-    assert_eq!(
-        runs(Os::Windows, ctrl, v, Context::Terminal),
-        Some(TerminalPaste)
-    );
-    for key in [c, v] {
-        assert_eq!(press(Os::Linux, ctrl, key, Context::Terminal), Lookup::None);
-    }
-    assert_eq!(
-        runs(Os::Mac, Mods::META, c, Context::Terminal),
-        Some(TerminalCopy)
-    );
-    assert_eq!(
-        runs(Os::Mac, Mods::META, v, Context::Terminal),
-        Some(TerminalPaste)
-    );
-}
-
-/// IDEA 方案中连按两下 Shift 是快速打开，在编辑区和终端中都生效。
-#[test]
-fn idea_double_shift_opens_quick_open_in_the_terminal() {
-    let (first, second) = parse_spec("shift shift").unwrap();
-    for os in ALL_OS {
-        let table = Preset::Idea.bindings(os);
-        for context in [Context::Editor, Context::Terminal] {
-            assert_eq!(
-                lookup(&table, second.unwrap(), Some(first), context),
-                Lookup::Run(vec![Action::QuickOpen]),
-                "{os:?} {context:?}"
-            );
-        }
-    }
-}
-
-/// 终端专用的命令改用编辑区的键时，两者各自生效：编辑区执行原来的命令，终端里执行新绑定。
-#[test]
-fn terminal_paste_binding_keeps_the_default_editor_paste() {
-    let paste = parse_spec("ctrl+v").unwrap();
-    let mut custom = Custom::default();
-    custom.set(Action::TerminalPaste, vec![paste]);
-    let table = custom.apply(Preset::VsCode, Os::Linux);
-
-    assert_eq!(
-        lookup(&table, paste.0, None, Context::Editor),
-        Lookup::Run(vec![Action::Paste])
-    );
-    assert_eq!(
-        lookup(&table, paste.0, None, Context::Terminal),
-        Lookup::Run(vec![Action::TerminalPaste])
-    );
-}
-
-/// 全局命令改用终端专用的键时，终端专用的命令保留该键：终端里执行终端专用的命令，终端以外
-/// 执行新命令。
-#[test]
-fn a_global_binding_keeps_the_terminal_key_in_the_terminal() {
-    let os = Os::CURRENT;
-    let base = Preset::VsCode.bindings(os);
-    let terminal = base.iter().find(|b| b.action == Action::NewTerminal);
-    let key = terminal.map(|b| (b.first, b.second)).unwrap();
-    let mut custom = Custom::default();
-    custom.set(Action::Settings, vec![key]);
-    let table = custom.apply(Preset::VsCode, os);
-
-    assert_eq!(
-        lookup(&table, key.0, None, Context::Editor),
-        Lookup::Run(vec![Action::Settings])
-    );
-    assert_eq!(
-        lookup(&table, key.0, None, Context::Terminal),
-        Lookup::Run(vec![Action::NewTerminal])
-    );
-}
-
-/// 终端专用的命令与排在它后面的全局命令都改用同一个键时，两者都保留，与命令的先后顺序无关。
-#[test]
-fn custom_terminal_and_global_bindings_share_a_key() {
-    let key = parse_spec("ctrl+shift+meta+y").unwrap();
-    let mut custom = Custom::default();
-    custom.set(Action::TerminalPaste, vec![key]);
-    custom.set(Action::LspRestart, vec![key]);
-    let table = custom.apply(Preset::VsCode, Os::CURRENT);
-
-    assert_eq!(
-        lookup(&table, key.0, None, Context::Editor),
-        Lookup::Run(vec![Action::LspRestart])
-    );
-    assert_eq!(
-        lookup(&table, key.0, None, Context::Terminal),
-        Lookup::Run(vec![Action::TerminalPaste])
-    );
 }
 
 #[test]
@@ -262,12 +77,9 @@ fn filtered_bindings_do_not_reserve_a_chord_prefix() {
         }),
         when: When::Global,
     }];
+    assert_eq!(lookup(&table, first, None, Context::Editor), Lookup::Chord);
     assert_eq!(
-        lookup(&table, first, None, Context::Terminal),
-        Lookup::Chord
-    );
-    assert_eq!(
-        lookup_allowed(&table, first, None, Context::Terminal, |_| false),
+        lookup_allowed(&table, first, None, Context::Editor, |_| false),
         Lookup::None
     );
 }
@@ -309,12 +121,6 @@ fn no_two_bindings_fight_over_a_key() {
                 let fallback = matches!(
                     (a.action, b.action),
                     (Action::RemoveSecondaryCursors, Action::ClearWordHighlights)
-                        | (Action::GitRewordCommit, Action::LspRename)
-                        | (Action::GitRewordCommit, Action::LspNextProblem)
-                        | (Action::GitRewordCommit, Action::LspHover)
-                        | (Action::LspNextProblem, Action::NextDifference)
-                        | (Action::LspPreviousProblem, Action::PreviousDifference)
-                        | (Action::LatexFocusMode, Action::LspNextProblem)
                 );
                 assert!(
                     narrower || fallback || a.action == b.action,
@@ -326,13 +132,11 @@ fn no_two_bindings_fight_over_a_key() {
                     b.when
                 );
             }
-            // 组合键的第一段不能同时对应一个命令，否则永远等不到第二段。终端里自己的单键
-            // （⌘K 清屏）例外：在终端里原本就不等第二段，单键优先（`lookup`）。
+            // 组合键的第一段不能同时对应一个命令，否则永远等不到第二段。
             if a.second.is_some() {
                 assert!(
                     !table.iter().any(|b| b.first == a.first
                         && b.second.is_none()
-                        && b.when != When::Terminal
                         && b.when.mask() & a.when.mask() != 0),
                     "{os:?}: {} 的第一下自己也是命令",
                     a.label(os)
@@ -343,14 +147,14 @@ fn no_two_bindings_fight_over_a_key() {
 }
 
 #[test]
-fn zoom_keys_are_separate_from_font_size_and_work_in_the_terminal() {
+fn zoom_keys_are_separate_from_font_size() {
     let (ctrl, shift, alt) = (Mods::CTRL, Mods::SHIFT, Mods::ALT);
     for (os, mods) in [
         (Os::Mac, ctrl | alt),
         (Os::Windows, alt | shift),
         (Os::Linux, ctrl | alt | shift),
     ] {
-        for context in [Context::Editor, Context::Terminal] {
+        for context in [Context::Editor] {
             let table = Preset::Idea.bindings(os);
             let run = |key| match lookup(
                 &table,
@@ -375,17 +179,10 @@ fn zoom_keys_are_separate_from_font_size_and_work_in_the_terminal() {
 fn full_screen_is_on_ctrl_cmd_f_on_macos_and_f11_on_the_others() {
     // macOS 上 ⌃⌘F 先由「窗口」菜单的「进入全屏幕」处理（见 `macos::window_menu`）；键位表
     // 里的同一条绑定是菜单项不可用时的退路，提示和「快捷键」页也从这里读取。
-    for context in [Context::Editor, Context::Terminal] {
-        assert_eq!(
-            runs(
-                Os::Mac,
-                Mods::CTRL | Mods::META,
-                KeyCode::Char('f'),
-                context
-            ),
-            Some(Action::ToggleFullScreen)
-        );
-    }
+    assert_eq!(
+        runs(Os::Mac, Mods::CTRL | Mods::META, KeyCode::Char('f'), Context::Editor),
+        Some(Action::ToggleFullScreen)
+    );
     for os in [Os::Windows, Os::Linux] {
         assert_eq!(
             runs(os, Mods::NONE, KeyCode::F(11), Context::Editor),
@@ -411,9 +208,6 @@ fn vscode_key_labels_per_system() {
     assert_eq!(label(Os::Windows, Action::AddCursorAbove), ["Ctrl+Alt+↑"]);
     assert_eq!(label(Os::Mac, Action::NextDifference)[0], "F7");
     assert_eq!(label(Os::Mac, Action::PreviousDifference)[0], "⇧F7");
-    assert_eq!(label(Os::Mac, Action::CloseTerminal), ["⌘W"]);
-    assert_eq!(label(Os::Windows, Action::CloseTerminal), ["Ctrl+Shift+W"]);
-    assert_eq!(label(Os::Linux, Action::CloseTerminal), ["Ctrl+Shift+W"]);
     assert_eq!(label(Os::Linux, Action::AddCursorAbove), ["Shift+Alt+↑"]);
     assert_eq!(label(Os::Mac, Action::AddNextOccurrence), ["⌘D"]);
     assert_eq!(label(Os::Mac, Action::SkipToNextOccurrence), ["⌘K ⌘D"]);
@@ -485,34 +279,11 @@ fn vscode_key_labels_per_system() {
         }
     }
 
-    // ⌘J（其他系统上 Ctrl+J）显示或隐藏面板，焦点在终端里也生效。
-    for context in [Context::Editor, Context::Terminal] {
-        assert_eq!(
-            runs(Os::Mac, Mods::META, KeyCode::Char('j'), context),
-            Some(Action::ToggleTerminalPanel)
-        );
-        assert_eq!(
-            runs(Os::Mac, Mods::ALT | Mods::META, KeyCode::Char('b'), context),
-            Some(Action::ToggleOtherTerminalPanel)
-        );
-        for os in [Os::Windows, Os::Linux] {
-            assert_eq!(
-                runs(os, Mods::CTRL, KeyCode::Char('j'), context),
-                Some(Action::ToggleTerminalPanel)
-            );
-            assert_eq!(
-                runs(os, Mods::CTRL | Mods::ALT, KeyCode::Char('b'), context),
-                Some(Action::ToggleOtherTerminalPanel)
-            );
-        }
-    }
-
-    // ⌃R（其他系统上 Ctrl+R）打开最近的项目；终端里交给 shell，用于反向搜索历史。
+    // ⌃R（其他系统上 Ctrl+R）打开最近的项目。
     for os in ALL_OS {
         let ctrl_r = |context| runs(os, Mods::CTRL, KeyCode::Char('r'), context);
         assert_eq!(ctrl_r(Context::Editor), Some(Action::OpenRecent));
         assert_eq!(ctrl_r(Context::Other), Some(Action::OpenRecent));
-        assert_eq!(ctrl_r(Context::Terminal), None);
     }
 
     // 同一个键在不同的地方。
@@ -882,7 +653,6 @@ fn idea_key_labels_per_system() {
     assert_eq!(label(Os::Mac, Action::ShowCommit), ["⌘K"]);
     assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌘9"]);
     assert_eq!(label(Os::Windows, Action::GitShowLog), ["Alt+9"]);
-    assert_eq!(label(Os::Mac, Action::ToggleTerminal), ["⌥F12"]);
     assert_eq!(label(Os::Windows, Action::CloseTab), ["Ctrl+F4"]);
     assert_eq!(label(Os::Linux, Action::ZoomIn), ["Ctrl+Shift+Alt+="]);
     assert_eq!(label(Os::Windows, Action::ZoomIn), ["Shift+Alt+="]);
@@ -906,17 +676,8 @@ fn idea_key_labels_per_system() {
         first(Mods::META, b, Context::Markdown),
         Some(Action::MarkdownBold)
     );
-    // ⌃R 运行，终端里交给 shell；⌘T 在终端里新建标签，在其他地方更新项目。
-    let (r, t) = (KeyCode::Char('r'), KeyCode::Char('t'));
-    assert_eq!(
-        first(Mods::CTRL, r, Context::Editor),
-        Some(Action::RunConfiguration)
-    );
-    assert_eq!(first(Mods::CTRL, r, Context::Terminal), None);
-    assert_eq!(
-        first(Mods::META, t, Context::Terminal),
-        Some(Action::NewTerminal)
-    );
+    // ⌘T 更新项目。
+    let t = KeyCode::Char('t');
     assert_eq!(first(Mods::META, t, Context::Editor), Some(Action::GitPull));
     // 连按两次 Shift 是两段组合键，第一次单按不执行命令。
     let tap = Stroke {
@@ -945,25 +706,15 @@ fn eclipse_keys_fall_back_to_idea_for_other_commands() {
     assert_eq!(label(Os::Mac, Action::QuickOpen), ["⇧⌘R"]);
     assert_eq!(label(Os::Windows, Action::DeleteLine), ["Ctrl+D"]);
     assert_eq!(label(Os::Windows, Action::CopyLinesDown), ["Ctrl+Alt+↓"]);
-    assert_eq!(label(Os::Mac, Action::LspCodeActions), ["⌘1"]);
     assert_eq!(label(Os::Windows, Action::GitShowLog), ["Alt+9"]);
     // IDEA 的 `Ctrl+Y` 是删除行，在 Eclipse 方案中是重做。
     assert_eq!(label(Os::Windows, Action::Redo), ["Ctrl+Y"]);
     // Eclipse 惯用于类型层次的 `Ctrl+T` 不沿用 IDEA 方案的 Git 拉取。
     assert!(label(Os::Windows, Action::GitPull).is_empty());
     assert!(label(Os::Mac, Action::GitPull).is_empty());
-    // 「下一处标注」：编辑区中先是问题，差异中问题不可用时转到下一处改动。
-    let table = Preset::Eclipse.bindings(Os::Windows);
-    let stroke = Stroke {
-        key: KeyCode::Char('.'),
-        mods: Mods::CTRL,
-    };
-    let found = lookup(&table, stroke, None, Context::Editor);
-    let expected = vec![Action::LspNextProblem, Action::NextDifference];
-    assert_eq!(found, Lookup::Run(expected));
 }
 
-/// 鼠标侧键在各方案中默认后退、前进，焦点在终端里同样执行；中键默认没有绑定（#1049）。
+/// 鼠标侧键在各方案中默认后退、前进；中键默认没有绑定（#1049）。
 #[test]
 fn side_mouse_buttons_go_back_and_forward_everywhere() {
     let mouse = |key| Stroke {
@@ -972,7 +723,7 @@ fn side_mouse_buttons_go_back_and_forward_everywhere() {
     };
     for preset in Preset::ALL {
         let table = preset.bindings(Os::CURRENT);
-        for context in [Context::Editor, Context::Terminal, Context::Other] {
+        for context in [Context::Editor, Context::Other] {
             let back = lookup(&table, mouse(KeyCode::MouseBack), None, context);
             assert_eq!(back, Lookup::Run(vec![Action::GoBack]), "{preset:?}");
             let forward = lookup(&table, mouse(KeyCode::MouseForward), None, context);

@@ -12,8 +12,10 @@ use std::time::{Duration, Instant};
 
 use noto_config::Config;
 
-use crate::git::STATUS_TIMEOUT;
 use crate::tools::shell::process;
+
+/// 读取本机代理设置的最长等待时间（秒）。
+const STATUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// 联网命令采用的代理设置。
 #[derive(Clone)]

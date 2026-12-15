@@ -281,14 +281,6 @@ fn class_of(grapheme: &str) -> WordClass {
 }
 
 impl TextField {
-    /// 滚轮横向滚动单行输入框 `delta`（逻辑像素，正数露出后面的文字）。
-    ///
-    /// 下一帧绘制时限制在文字范围内。
-    pub fn wheel_scroll(&mut self, delta: f32) {
-        self.view.scroll += delta;
-        self.view.wheeled = Some((self.caret(), self.text().len()));
-    }
-
     /// 创建只接受 `accept` 返回 `true` 的字符的输入框。控制字符和换行符不接受（多行输入框见
     /// [`Self::multiline`]，制表符见 [`Self::keeping_tabs`]）。
     pub fn with_filter(accept: fn(char) -> bool) -> Self {
@@ -316,13 +308,6 @@ impl TextField {
         self
     }
 
-    /// 创建遮盖文字的输入框，用于密码和口令。
-    pub fn masked() -> Self {
-        Self {
-            masked: true,
-            ..Self::default()
-        }
-    }
 
     /// 是否遮盖文字。
     pub fn is_masked(&self) -> bool {
@@ -575,26 +560,12 @@ impl TextField {
         self.replace_selection("", false)
     }
 
-    /// 用 `entries`（最旧的在前）换掉输入历史，结束翻阅历史的状态；超过上限时只留最新的。
-    pub fn set_history(&mut self, entries: impl IntoIterator<Item = String>) {
-        let mut entries: Vec<String> = entries.into_iter().filter(|e| !e.is_empty()).collect();
-        let over = entries.len().saturating_sub(HISTORY_LIMIT);
-        entries.drain(..over);
-        self.history = History {
-            entries,
-            cursor: None,
-        };
-    }
 
     /// 把当前文字记入输入历史；查找、替换和关闭查找条时调用。
     pub fn remember(&mut self) {
         self.history.record(&self.text);
     }
 
-    /// 是否正在翻阅输入历史（上一次修改文字来自 [`TextField::recall`]）。
-    pub fn recalling(&self) -> bool {
-        self.history.cursor.is_some()
-    }
 
     /// 翻阅输入历史：`back` 为 `true` 时取更旧的一条，否则取更新的一条。
     ///

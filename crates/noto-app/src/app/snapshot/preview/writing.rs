@@ -198,63 +198,6 @@ fn pasted_images_follow_the_folder_and_name_settings() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// SSH 工作区中，界面线程不能等待远端文件操作，仍能粘贴图片并插入相对链接。
-#[test]
-fn pasting_images_into_remote_markdown_saves_files_and_inserts_links() {
-    use noto_backend::{host_path, remote, virtual_path};
-
-    #[cfg(unix)]
-    let _connections = super::super::remote::remote_test();
-
-    let dir = sample_folder("md-paste-remote");
-    let source = sample_folder("md-paste-remote-source");
-    let doc = dir.join("NOTES.md");
-    let image = source.join("copy.png");
-    std::fs::write(&doc, "").unwrap();
-    std::fs::write(&image, b"copied").unwrap();
-    let (requests, to_server) = std::io::pipe().unwrap();
-    let (replies, from_server) = std::io::pipe().unwrap();
-    let server = std::thread::spawn(move || {
-        let _ = remote::serve(requests, from_server);
-    });
-    let target = noto_backend::Target::new("md-paste-remote").unwrap();
-    remote::register(
-        target.clone(),
-        remote::Connection::over(replies, to_server).unwrap(),
-    );
-    #[cfg(not(unix))]
-    remote::forbid_blocking();
-
-    let mut app = blank_app(false);
-    app.open_folder(&virtual_path(&target, &host_path::wire(&dir)));
-    app.open_path(&virtual_path(&target, &host_path::wire(&doc)));
-    let png = noto_editor::paste::encode_png(1, 1, &[4, 124, 255, 255]).unwrap();
-    app.paste_image(png.clone());
-    assert_eq!(marked(&app), "![[image]](image.png)");
-    assert_eq!(std::fs::read(dir.join("image.png")).unwrap(), png);
-
-    app.config.markdown_image_folder = Some("${filename}.assets".into());
-    put_caret(&mut app, "png)", true);
-    app.run(noto_editor::Command::Insert("\n".into()));
-    app.copy_entry(&virtual_path(&target, &host_path::wire(&image)));
-    assert!(app.run_action(Action::Paste));
-    assert_eq!(
-        marked(&app),
-        "![image](image.png)\n![[copy]](NOTES.assets/copy.png)"
-    );
-    assert_eq!(
-        std::fs::read(dir.join("NOTES.assets/copy.png")).unwrap(),
-        b"copied"
-    );
-
-    row_of(&app, "NOTES.assets");
-
-    remote::disconnect(&target);
-    server.join().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&source);
-}
-
 /// 在 `](` 之后输入时列出目录里的文件：按输入筛选，图片只列图片；回车写入相对路径并补上 `)`，
 /// Esc 关掉后同一个地址里不再列出。
 #[test]
@@ -279,7 +222,6 @@ fn link_paths_are_suggested_while_typing() {
                 Hit::File(path, _) | Hit::Entry(path, ..) => path.clone(),
                 Hit::Heading(_, _, slug) => format!("#{slug}"),
                 Hit::Command(command) => format!("/{}", command.label()),
-                Hit::LanguageServer(row) => row.label.clone(),
             })
             .collect()
     };

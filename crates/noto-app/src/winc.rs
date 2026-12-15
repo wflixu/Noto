@@ -149,69 +149,12 @@ impl PartialEq for Handoff {
 
 impl Eq for Handoff {}
 
-/// 应用内更新的状态，设置的「关于」页显示。
-///
-/// macOS 上由 Sparkle 更新（`macos/updates.rs`），其他平台以 AppImage 运行或由安装包安装时由
-/// 应用自己更新（`updates.rs`），其他安装方式同样检查、只提醒；没有配置更新通道时总是
-/// [`UpdateState::Off`]。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum UpdateState {
-    /// 当前版本不检查更新：没有配置更新通道、应用包中没有 Sparkle（例如 `cargo run`），或者
-    /// 平台不支持。
-    #[default]
-    Off,
-    /// 可以检查，这次运行还没有检查过。
-    Idle,
-    /// 正在检查。
-    Checking,
-    /// 上次检查时已是最新版本。
-    Latest,
-    /// 上次检查找到了新版本（版本号）。
-    Found(String),
-    /// 上次检查失败（各通道都连不上、appcast 签名不对……），带着知道的原因。
-    Failed(Option<crate::web::Failure>),
-    /// 正在下载找到的新版本（版本号，已下载的百分比 0 到 100）；macOS 上这一段交给 Sparkle，由它
-    /// 显示进度。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    Downloading(String, u8),
-    /// 新版本（版本号）已经装好（Windows 上为已下载，退出时安装），重新启动后生效。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    Ready(String),
-    /// 下载或安装失败（原因）；状态栏上仍提示有新版本，点击后重新下载。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    InstallFailed(String),
-}
-
-/// 文件树里复制的远端文件（[`Shared::remote_copy`]）。
-///
-/// 复制时系统剪贴板里写入 `text`；粘贴时剪贴板里仍是这段文字才取 `paths`，被其他程序或别的
-/// 复制替换后不再取，也就不会把替换后的内容当成这次复制的文件。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RemoteCopy {
-    /// 复制的各项（虚拟路径）。
-    pub paths: Vec<PathBuf>,
-    /// 复制时写进系统剪贴板的文字：各项在远端主机上的路径，每行一个。粘贴到终端、聊天窗口时
-    /// 得到的就是这些路径。
-    pub text: String,
-}
-
-impl RemoteCopy {
-    /// 剪贴板里读到的文字 `text` 是否还是复制时写入的那段（Windows 上换行可能读回为 `\r\n`）。
-    pub fn holds(&self, text: &str) -> bool {
-        text == self.text || text.replace("\r\n", "\n") == self.text
-    }
-}
-
 /// 各窗口共用的一点状态：窗口通过它知道别的窗口开着什么、请本层做事、共用剪切的文件。
 ///
 /// 只在界面线程上用。配置、主题、最近列表不在这里：每个窗口各存一个副本，由 [`Winc`]
 /// 同步（见 [`Winc::sync_config`]）。
 #[derive(Debug, Default)]
 pub struct Shared {
-    /// 本次运行中已经给出启用提示的项目和服务器。
-    pub(crate) lsp_asked: RefCell<std::collections::HashSet<String>>,
-    /// 各窗口共用的语言服务器进程：每个根目录和命令只启动一个进程。
-    pub(crate) lsp: Rc<RefCell<crate::app::lsp::Hub>>,
     /// 各窗口打开的目录；每处理完一个事件刷新一次。
     roots: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 各窗口加入工作区的附加目录；与 `roots` 一同刷新。
@@ -228,34 +171,18 @@ pub struct Shared {
     ///
     /// 在一个窗口里剪切、到另一个窗口里粘贴也是移动，所以各窗口共用。
     pub cut_files: RefCell<Vec<PathBuf>>,
-    /// 文件树里复制或剪切的远端文件。系统剪贴板的文件列表只能放本机文件，这些文件记在这里，
-    /// 系统剪贴板里写的是它们在远端主机上的路径（见 [`RemoteCopy`]）。
-    ///
-    /// 在一个窗口里复制、到另一个窗口里粘贴也要认得，所以各窗口共用。
-    pub remote_copy: RefCell<Option<RemoteCopy>>,
     /// 剪贴板的写入序号（见 `Clipboard::share_writes`）：在一个窗口中复制的内容使其他窗口中
     /// 尚未完成的复制图片失效，所以各窗口共用。
     pub clipboard_writes: Arc<AtomicU64>,
-    /// 最近一次连接时在后台读好的远端项目文件；界面线程上不读取远端文件（见
-    /// `App::folder_target`）。
-    ///
-    /// 项目可能在新窗口中打开，新窗口同样要用，所以各窗口共用。
-    pub(crate) remote_project: RefCell<Option<crate::app::workspace::project::ProjectFolders>>,
-    /// 退出前是否需要询问用户：有窗口存在未保存的文档，或者终端中有程序在运行。
+    /// 退出前是否需要询问用户：有窗口存在未保存的文档。
     ///
     /// `AppKit` 的 `⌘Q` 回调读取该值，决定直接退出还是回到事件
     /// 循环询问。
     pub ask_on_quit: Arc<AtomicBool>,
-    /// 后台检查更新找到的新版本号；各窗口的状态栏都提示该版本号，点击提示后打开更新窗口。
-    pub update: RefCell<Option<String>>,
-    /// 应用内更新的状态。
-    pub update_state: RefCell<UpdateState>,
     /// 最近生成的窗口背景图层：各窗口共用同一张，没有窗口使用时释放。
     pub wallpaper: RefCell<std::rc::Weak<crate::app::WallpaperLayer>>,
     /// 各窗口的系统窗口；窗口增减时刷新。查询光标下是哪个窗口时用。
     windows: RefCell<Vec<(WindowKey, Weak<Window>)>>,
-    /// 进程是否以失败状态退出（见 [`Shared::fail_on_exit`]）。
-    failed: Cell<bool>,
     /// 测试中代替系统的查询：光标下最上层的窗口；为 `None` 时照常查询（测试中没有系统窗口）。
     #[cfg(test)]
     pub cursor_window: Cell<Option<WindowKey>>,
@@ -272,16 +199,6 @@ pub(crate) fn real_path(path: &Path) -> PathBuf {
 }
 
 impl Shared {
-    /// 记下事件循环结束后进程以失败状态退出，例如 `--wait` 没有可等的标签。
-    pub fn fail_on_exit(&self) {
-        self.failed.set(true);
-    }
-
-    /// 事件循环结束后进程是否以失败状态退出（见 [`Shared::fail_on_exit`]）。
-    pub fn fails_on_exit(&self) -> bool {
-        self.failed.get()
-    }
-
     /// 除 `except` 以外开着目录 `folder` 的窗口。
     ///
     /// 窗口记着的是打开时给的路径；写法不同时按真实路径比较（经过符号链接打开的、macOS 上
@@ -352,13 +269,6 @@ impl Shared {
 
     /// 除 `except` 以外是否有窗口打开了 `path`；按各窗口文档记录的路径逐字比较，不访问磁盘。
     ///
-    /// 耗时与各窗口打开的文档数成正比。
-    pub fn opened_elsewhere(&self, path: &Path, except: Option<WindowKey>) -> bool {
-        let documents = self.documents.borrow();
-        documents
-            .iter()
-            .any(|(key, open)| Some(*key) != except && open == path)
-    }
 
     /// 是否还有别的窗口。
     pub fn others(&self) -> bool {
@@ -418,21 +328,14 @@ pub struct Winc {
     theme_problems: Vec<String>,
     /// 正在进行的退出：当前在问的窗口和还没问的窗口；没有在退出时为 `None`。
     quitting: Option<Quitting>,
-    /// 现场已经记下、窗口已经隐藏，进程只在等语言服务器退出（见 [`Winc::leave_screen`]）。
-    left_screen: bool,
     /// 等之后启动的 `winc` 交来的目录和文件（见 `instance`）；持有锁时在整个应用的套接字上
-    /// 等，否则只等本进程终端中的 `winc --wait`。不能新建窗口时没有。
+    /// 等，否则只在本进程自己的套接字上等。不能新建窗口时没有。
     launches: Option<(Listener, Option<AppLock>)>,
     /// 文件树中拖动的各项此刻经过的其他窗口（见 [`Request::DragOver`]）；没有时为 `None`。
     dragged_over: Option<WindowKey>,
 }
 
 impl Winc {
-    /// 事件循环结束后进程是否以失败状态退出（见 [`Shared::fail_on_exit`]）。
-    pub fn fails_on_exit(&self) -> bool {
-        self.shared.fails_on_exit()
-    }
-
     /// 创建还没有窗口的应用；`proxy` 是事件循环的代理（测试中为 `None`），`template` 是新建
     /// 窗口用的（没有时不能新建窗口）。
     pub fn new(proxy: Option<EventLoopProxy<Envelope>>, template: Option<Template>) -> Winc {
@@ -447,7 +350,6 @@ impl Winc {
             theme_watcher: None,
             theme_problems: Vec::new(),
             quitting: None,
-            left_screen: false,
             launches: None,
             dragged_over: None,
         }
@@ -456,8 +358,8 @@ impl Winc {
     /// 开始等待之后启动的 `winc`（见 `instance`）。
     ///
     /// `lock` 是启动时已拿到的整个应用的锁（见 [`crate::instance::claim`]）。没有时，`shared`
-    /// 为真则再尝试获取。持有锁时在整个应用的套接字上等，否则只在本进程自己的套接字上等本进程
-    /// 终端中的 `winc --wait`。不能新建窗口（临时打开、测量）或没有事件循环时不等。
+    /// 为真则再尝试获取。持有锁时在整个应用的套接字上等，否则只在本进程自己的套接字上等。
+    /// 不能新建窗口（临时打开、测量）或没有事件循环时不等。
     pub fn listen_for_launches(&mut self, shared: bool, lock: Option<AppLock>) {
         let (Some(_), Some(proxy)) = (&self.template, self.proxy.clone()) else {
             return;
@@ -474,10 +376,7 @@ impl Winc {
             Some(_) => Listener::bind_app(open),
             None => Listener::bind_own(open),
         };
-        self.launches = listener.map(|listener| {
-            listener.advertise();
-            (listener, lock)
-        });
+        self.launches = listener.map(|listener| (listener, lock));
     }
 
     /// 启动时把上次退出时其他窗口开着的目录 `folders` 也各开一个窗口（还在的），最后把第一个
@@ -569,7 +468,6 @@ impl Winc {
 
     /// 把 `key` 设为当前窗口，并记下这次成为当前窗口的序号。
     fn activate(&mut self, key: WindowKey) {
-        self.shared.lsp.borrow_mut().focus(Some(key));
         self.active = Some(key);
         self.activations += 1;
         if let Some(slot) = self.windows.iter_mut().find(|slot| slot.key == key) {
@@ -590,7 +488,6 @@ impl Winc {
     ///
     /// 返回窗口要本层做的事，和是否该结束事件循环。
     fn settle(&mut self) -> (Vec<Request>, bool) {
-        self.deliver_lsp();
         self.sync_config();
         self.drop_closed();
         for slot in &mut self.windows {
@@ -645,25 +542,6 @@ impl Winc {
         (requests, exit)
     }
 
-    /// 各窗口处理语言服务器交给它们的事件。
-    ///
-    /// 一个窗口的处理可能产生交给其他窗口的事件（例如释放一个 URI），重复到没有新事件为止，
-    /// 次数不超过窗口数加 1。
-    fn deliver_lsp(&mut self) {
-        for _ in 0..=self.windows.len() {
-            let mut delivered = false;
-            for slot in &mut self.windows {
-                if self.shared.lsp.borrow().has_mail(Some(slot.key)) {
-                    slot.app.receive_lsp();
-                    delivered = true;
-                }
-            }
-            if !delivered {
-                return;
-            }
-        }
-    }
-
     /// 文件树中拖动的各项 `paths` 此刻经过的窗口变为 `to`（`copy` 为是否按着 `⌥`）：之前经过的
     /// 窗口不再标出落点，`to` 按光标此刻的位置标出。
     fn drag_over(&mut self, to: Option<WindowKey>, paths: &[PathBuf], copy: bool) {
@@ -702,8 +580,7 @@ impl Winc {
     /// 关掉（隐藏）的窗口在还有别的窗口时去掉：macOS 上只有最后一个窗口关掉时留着，点程序坞
     /// 时带着开始页回来。
     ///
-    /// 关掉之前目录的现场、未保存内容的备份都已记下，语言服务器的关闭握手由各窗口共用的
-    /// [`Shared::lsp`] 完成。
+    /// 关掉之前目录的现场、未保存内容的备份都已记下。
     fn drop_closed(&mut self) {
         if self.windows.iter().all(|slot| slot.app.window.hidden) {
             return;
@@ -815,7 +692,7 @@ impl Winc {
                         }
                     }
                     Request::OpenOutside(file) => {
-                        self.open_targets(event_loop, &[Target::path(file)], (&[], &[]), None);
+                        self.open_targets(event_loop, &[Target::path(file)], None);
                     }
                     Request::MoveToNewWindow(from, documents) => {
                         // 不能新建窗口（临时打开）时放回原来的窗口，文档不会丢。
@@ -865,7 +742,7 @@ impl Winc {
             return;
         }
         // 不带目标再次启动：macOS 上切到当前窗口，与点击程序坞图标相同；其他系统上新建窗口。
-        let empty = launch.targets.is_empty() && launch.diffs.is_empty();
+        let empty = launch.targets.is_empty();
         if empty && !cfg!(target_os = "macos") {
             self.new_window(event_loop, None, launch.token, true);
             if let Some(app) = self.active_key().and_then(|key| self.by_key(key)) {
@@ -874,14 +751,9 @@ impl Winc {
             return;
         }
         let crate::instance::Launch {
-            targets,
-            diffs,
-            merges,
-            token,
-            wait,
-            ..
+            targets, token, wait, ..
         } = launch;
-        let key = self.open_targets(event_loop, &targets, (&diffs, &merges), token);
+        let key = self.open_targets(event_loop, &targets, token);
         // 对方在等这些标签关闭：通道交给打开它们的窗口，没有窗口时随即丢弃。
         if let Some(app) = key.filter(|_| wait).and_then(|key| self.by_key(key)) {
             app.wait_for_tabs(&targets, answer);
@@ -899,9 +771,9 @@ impl Winc {
         mut token: Option<String>,
     ) {
         // 新进程已检查过，这里只防住不合规的消息。
-        let mut folders = folders.iter().filter(|path| {
-            path.is_absolute() && !noto_backend::is_remote(path) && noto_backend::fs::is_dir(path)
-        });
+        let mut folders = folders
+            .iter()
+            .filter(|path| path.is_absolute() && noto_backend::fs::is_dir(path));
         let current = self.local_window();
         let app = |key| {
             self.windows
@@ -951,12 +823,10 @@ impl Winc {
             path: crate::instance::absolute(&target.path),
             ..target.clone()
         });
-        self.open_targets(event_loop, &targets.collect::<Vec<_>>(), (&[], &[]), None);
+        self.open_targets(event_loop, &targets.collect::<Vec<_>>(), None);
     }
 
-    /// 把 `targets` 和要比较的文件 `diffs` 开在合适的窗口里（窗口见 [`Self::window_for`]，要比较
-    /// 的文件按右侧的文件选窗口），开始三路合并 `merges`（结果文件已在 `targets` 中），并把该窗口
-    /// 切到前台。
+    /// 把 `targets` 开在合适的窗口里（窗口见 [`Self::window_for`]），并把该窗口切到前台。
     ///
     /// `token` 是新启动的 winc 交来的激活令牌（见 [`App::set_activation`]）。返回打开它们的窗口；
     /// 打开远端项目时返回 `None`。
@@ -964,16 +834,9 @@ impl Winc {
         &mut self,
         event_loop: &ActiveEventLoop,
         targets: &[Target],
-        (diffs, merges): (&[crate::cli::Diff], &[crate::cli::Merge]),
         mut token: Option<String>,
     ) -> Option<WindowKey> {
-        if let Some(open) = crate::cli::remote_open(targets) {
-            self.open_remote(event_loop, open, token);
-            return None;
-        }
-        let rights = diffs.iter().map(|diff| Target::path(diff.right.clone()));
-        let chosen: Vec<Target> = targets.iter().cloned().chain(rights).collect();
-        let key = match self.window_for(&chosen) {
+        let key = match self.window_for(targets) {
             Ok(key) => key,
             Err(folder) => {
                 self.new_window(event_loop, folder, token.take(), true);
@@ -984,38 +847,8 @@ impl Winc {
         if let Some(app) = self.by_key(key) {
             app.set_activation(token);
             app.open_files(targets);
-            app.open_diffs(diffs);
-            app.start_merges(merges);
         }
         Some(key)
-    }
-
-    /// 打开 `ssh://` 参数指定的远端项目 `open`：开着该目录的窗口、停在开始页上的空窗口或新建的
-    /// 窗口在后台连接并打开它（见 [`App::open_remote`]）。远端的路径在界面线程上不查询。
-    ///
-    /// `token` 同 [`Self::open_targets`]。
-    fn open_remote(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        open: crate::cli::RemoteOpen,
-        mut token: Option<String>,
-    ) {
-        let found = self.shared.window_with(&open.folder, None);
-        let key = match found.or_else(|| self.blank_window()) {
-            Some(key) => key,
-            None => {
-                self.new_window(event_loop, None, token.take(), true);
-                let Some(key) = self.active_key() else {
-                    return;
-                };
-                key
-            }
-        };
-        self.activate(key);
-        if let Some(app) = self.by_key(key) {
-            app.set_activation(token);
-            app.open_remote(open);
-        }
     }
 
     /// 选出打开 `targets` 的窗口；返回 `Err(目录)` 时由调用方新建窗口，在其中打开该目录。
@@ -1024,7 +857,6 @@ impl Winc {
     /// - 只有本机的文件：开着其所在目录的窗口，其次是本机窗口（见 [`Self::local_window`]），
     ///   不打开文件所在的目录。设置了 `editor.openFilesInNewWindow` 时其次只考虑没有打开目录的
     ///   本机窗口。没有这样的窗口时返回 `Err(None)`。
-    /// - 只有远端主机上的文件：开着其所在目录的窗口，其次是当前窗口。
     /// - 没有目标：当前窗口。
     fn window_for(&mut self, targets: &[Target]) -> Result<WindowKey, Option<PathBuf>> {
         use crate::app::workspace::project::{is_project, project_folders};
@@ -1042,10 +874,7 @@ impl Winc {
             Ok(project) if is_project(folder) => project.root,
             _ => folder.to_path_buf(),
         };
-        // 本机的文件在远端主机的窗口中打开时，标题和文件树都指向远端，保存却写到本机。
-        let local = file
-            .as_deref()
-            .filter(|file| !noto_backend::is_remote(file));
+        let local = file.as_deref();
         if let (None, Some(file)) = (&folder, local) {
             let inside = self.shared.window_containing(file);
             let apart = self
@@ -1075,8 +904,7 @@ impl Winc {
         Ok(key)
     }
 
-    /// 本机的窗口（不是 [`App::is_remote_window`]），当前窗口优先，其次是最近成为当前窗口的；
-    /// 没有时返回 `None`。
+    /// 本机的窗口，当前窗口优先，其次是最近成为当前窗口的；没有时返回 `None`。
     fn local_window(&self) -> Option<WindowKey> {
         self.recent_local(|_| true)
     }
@@ -1084,8 +912,7 @@ impl Winc {
     /// 满足 `keep` 的本机窗口，当前窗口优先，其次是最近成为当前窗口的。没有时返回 `None`。
     fn recent_local(&self, keep: impl Fn(&App) -> bool) -> Option<WindowKey> {
         let active = self.active_key();
-        let local =
-            (self.windows.iter()).filter(|slot| !slot.app.is_remote_window() && keep(&slot.app));
+        let local = (self.windows.iter()).filter(|slot| keep(&slot.app));
         let recent = local.max_by_key(|slot| (Some(slot.key) == active, slot.active_at));
         recent.map(|slot| slot.key)
     }
@@ -1176,7 +1003,6 @@ impl Winc {
         editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
         let (key, proxy) = self.reserve();
         let mut app = App::new(editor, proxy, Bench::off(), config, fonts, template.themes);
-        app.watch_git_output();
         app.store.config_path = template.config_path;
         // 新窗口从文件读状态：先等其他窗口提交的修改写完。
         noto_config::state_writer::flush();
@@ -1184,13 +1010,8 @@ impl Winc {
             .map(State::load_from)
             .unwrap_or_default();
         app.vim_restore_history();
-        app.git.commit.set_flat(!app.state.commit_tree);
-        let sort = crate::app::CommitSort::from_key(&app.state.commit_sort);
-        app.git.commit.set_sort(sort);
         app.restore_panel_width();
-        app.editor.diff_unified = app.config.diff_inline == Some(true);
         (app.editor).set_align_columns(app.config.align_columns != Some(false));
-        app.editor.diff_collapse = app.config.diff_collapse_unchanged != Some(false);
         app.apply_preview_state();
         app.store.state_path = template.state_path;
         app.backup.root = template.backup_root;
@@ -1235,18 +1056,6 @@ impl ApplicationHandler<Envelope> for Winc {
                     app.raise();
                 }
             }
-            UserEvent::UpdateFound(version) => {
-                *self.shared.update.borrow_mut() = version;
-                for slot in &mut self.windows {
-                    slot.app.request_redraw();
-                }
-            }
-            UserEvent::UpdateState(state) => {
-                *self.shared.update_state.borrow_mut() = state;
-                for slot in &mut self.windows {
-                    slot.app.request_redraw();
-                }
-            }
             UserEvent::SystemThemeChanged(theme) => {
                 for slot in &mut self.windows {
                     slot.app.system_theme_changed(theme);
@@ -1257,32 +1066,9 @@ impl ApplicationHandler<Envelope> for Winc {
                     slot.app.set_window_controls(controls.clone());
                 }
             }
-            // 语言服务器由各窗口共用：取出事件后在收尾时交给各窗口。
-            UserEvent::Lsp(wake) => self.shared.lsp.borrow_mut().drain(Some(wake)),
             UserEvent::ThemesLoaded(started, loaded) => {
                 let (themes, problems) = *loaded;
                 self.apply_theme_reload(started, themes, problems);
-            }
-            // 连接由各窗口共用，每个窗口都处理。
-            UserEvent::RemoteShells => {
-                for slot in &mut self.windows {
-                    slot.app.user_event(event_loop, UserEvent::RemoteShells);
-                }
-            }
-            // 设置是各窗口同步的，看哪个窗口都一样。
-            UserEvent::UpdateTick => {
-                let on = self
-                    .windows
-                    .first()
-                    .is_some_and(|slot| slot.app.config.update_auto_check != Some(false));
-                #[cfg(target_os = "macos")]
-                if on {
-                    crate::macos::check_for_updates(false);
-                }
-                #[cfg(not(target_os = "macos"))]
-                if on {
-                    crate::updates::check();
-                }
             }
             event => {
                 // 发出事件的窗口已经关掉了：后台任务的结果没有窗口接收，直接丢弃。
@@ -1335,11 +1121,7 @@ impl ApplicationHandler<Envelope> for Winc {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        // 隐藏窗口时已经记过现场的不再写入：其间启动的新进程可能已经更新状态文件。
-        if !self.left_screen {
-            self.record_exit();
-        }
-        noto_backend::remote::stop_port_forwards();
+        self.record_exit();
     }
 }
 

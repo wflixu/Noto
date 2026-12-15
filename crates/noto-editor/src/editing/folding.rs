@@ -12,7 +12,6 @@ mod wrapping;
 use wrapping::*;
 
 pub(crate) use wrapping::WindowKey;
-pub(crate) use wrapping::line_breaks;
 pub use wrapping::{LineWindow, WrapJob, WrapKey, WrapResult};
 
 use std::ops::{ControlFlow, Range};
@@ -24,7 +23,7 @@ use noto_core::{Lines, Selection};
 
 use crate::document::Document;
 use crate::document::content::Content;
-use crate::document::lsp::Inlays;
+use crate::document::swatches::Swatches;
 use crate::editing::long_lines::{Limits, WholeLines};
 use crate::editing::modal::Marks;
 use crate::editing::scopes::{self, FoldRange};
@@ -110,12 +109,12 @@ impl Wrap {
         &mut self,
         text: &impl Lines,
         (first, old_last, new_last): (usize, usize, usize),
-        (whole, inlays): (&WholeLines, Option<&Inlays>),
+        (whole, swatches): (&WholeLines, Option<&Swatches>),
     ) -> bool {
         let limits = Limits {
             base: self.limit,
             whole: Some(whole),
-            inlays,
+            swatches,
         };
         let delta = new_last as isize - old_last as isize;
         let from = self.extra.partition_point(|&(l, _)| l < first);
@@ -637,37 +636,37 @@ impl Folds {
         self.wrap.as_mut()
     }
 
-    /// 第 `line` 行改为显示整行或不再显示整行后，重新断开该行；`inlays` 是文档的内联提示。
+    /// 第 `line` 行改为显示整行或不再显示整行后，重新断开该行；`swatches` 是文档的颜色色块。
     pub(crate) fn rewrap(
         &mut self,
         text: &impl Lines,
         line: usize,
         whole: &WholeLines,
-        inlays: Option<&Inlays>,
+        swatches: Option<&Swatches>,
     ) {
-        self.rewrap_lines(text, line..line + 1, whole, inlays);
+        self.rewrap_lines(text, line..line + 1, whole, swatches);
     }
 
-    /// 内联提示或显示方式变化后，重新断开 `lines` 范围（行号从 0 起，末端不含）内的行。
+    /// 色块或显示方式变化后，重新断开 `lines` 范围（行号从 0 起，末端不含）内的行。
     pub(crate) fn rewrap_lines(
         &mut self,
         text: &impl Lines,
         lines: std::ops::Range<usize>,
         whole: &WholeLines,
-        inlays: Option<&Inlays>,
+        swatches: Option<&Swatches>,
     ) {
         let last = lines.end.saturating_sub(1).max(lines.start);
-        self.edit_wrap(text, (lines.start, last, last), (whole, inlays));
+        self.edit_wrap(text, (lines.start, last, last), (whole, swatches));
         self.refresh();
     }
 
     /// 按改动重新计算断行：`lines` 是（第一行，改动前的最后一行，改动后的最后一行）；`whole` 是
-    /// 显示整行的行，行号已是改动后的；`inlays` 是改动后的内联提示。
+    /// 显示整行的行，行号已是改动后的；`swatches` 是改动后的颜色色块。
     fn edit_wrap(
         &mut self,
         text: &impl Lines,
         lines: (usize, usize, usize),
-        layout: (&WholeLines, Option<&Inlays>),
+        layout: (&WholeLines, Option<&Swatches>),
     ) {
         if let Some(wrap) = &mut self.wrap
             && wrap.edit(text, lines, layout)
@@ -724,7 +723,7 @@ impl Folds {
     }
 }
 
-/// 修改文本时一并移动折叠块、书签和显示整行的行的位置，并跟踪语言服务器所需的改动。
+/// 修改文本时一并移动折叠块、书签和显示整行的行的位置。
 pub(crate) struct Tracked<'a> {
     /// 被修改的文本。
     pub text: &'a mut Content,
@@ -738,48 +737,42 @@ pub(crate) struct Tracked<'a> {
     pub marks: &'a mut Marks,
     /// 需要随修改移动的、其他窗格里的视图状态。
     pub parked: &'a mut crate::document::Parked,
-    /// 随修改记录同步范围并移动诊断的状态。文档未接入语言服务器时为 `None`。
-    pub lsp: &'a mut Option<Box<crate::document::lsp::Attached>>,
-    /// 需要随修改移动的内联提示与颜色色块。
-    pub inlays: &'a mut Inlays,
+    /// 需要随修改移动的颜色色块。
+    pub swatches: &'a mut Swatches,
     /// 运行命令得到的诊断，随修改移动。没有时为 `None`。
     pub run: &'a mut Option<Box<crate::document::diagnostics::RunDiagnostics>>,
 }
 
 impl Drop for Tracked<'_> {
-    /// 一批修改结束：重建内联提示和色块的索引，补断有提示或色块的行。修改期间索引待重建，各行
-    /// 按没有提示断开。
+    /// 一批修改结束：重建色块的索引，补断有色块的行。修改期间索引待重建，各行按没有色块断开。
     fn drop(&mut self) {
-        if !self.inlays.stale() {
+        if !self.swatches.stale() {
             return;
         }
         let Some(rope) = self.text.rope() else { return };
-        self.inlays.reindex(rope);
-        let Some(lines) = self.inlays.lines(rope) else {
+        self.swatches.reindex(rope);
+        let Some(lines) = self.swatches.lines(rope) else {
             return;
         };
         let last = lines.end - 1;
-        let inlays = Some(&*self.inlays);
+        let swatches = Some(&*self.swatches);
         (self.folds).edit_wrap(
             &*self.text,
             (lines.start, last, last),
-            (&*self.whole, inlays),
+            (&*self.whole, swatches),
         );
         (self.parked).edit_wraps(
             &*self.text,
             (lines.start, last, last),
-            (&*self.whole, inlays),
+            (&*self.whole, swatches),
         );
     }
 }
 
 impl EditBuffer for Tracked<'_> {
-    /// 替换文本并更新跟踪的位置。接入语言服务器时，先按修改前的文本记录同步范围。
+    /// 替换文本并更新跟踪的位置。
     fn replace(&mut self, start: usize, removed: usize, inserted: &str) {
-        if let Some(lsp) = self.lsp {
-            lsp.edit(self.text.rope(), start, removed, inserted);
-        }
-        self.inlays.edit(start, removed, inserted);
+        self.swatches.edit(start, removed, inserted);
         if let Some(run) = self.run {
             run.edit(self.text.rope(), start, removed, inserted);
         }
@@ -832,25 +825,24 @@ impl EditBuffer for Tracked<'_> {
         if let Some((first, old_last)) = wrap_lines {
             let new_last = old_last.saturating_add_signed(delta);
             let lines = (first, old_last, new_last);
-            let inlays = Some(&*self.inlays);
+            let swatches = Some(&*self.swatches);
             self.folds
-                .edit_wrap(&*self.text, lines, (&*self.whole, inlays));
+                .edit_wrap(&*self.text, lines, (&*self.whole, swatches));
         }
         if let Some((first, old_last)) = parked_lines {
             let lines = (first, old_last, old_last.saturating_add_signed(delta));
-            let inlays = Some(&*self.inlays);
+            let swatches = Some(&*self.swatches);
             self.parked
-                .edit_wraps(&*self.text, lines, (&*self.whole, inlays));
+                .edit_wraps(&*self.text, lines, (&*self.whole, swatches));
         }
     }
 
-    /// 没有折叠、自动换行、行标记、其他窗格状态、语言服务器、内联提示、色块或诊断时，整批修改交给
-    /// 文本处理（大文件的片段表可一次完成）。其余情况逐处计算范围再修改。
+    /// 没有折叠、自动换行、行标记、其他窗格状态、色块或诊断时，整批修改交给文本处理（大文件的
+    /// 片段表可一次完成）。其余情况逐处计算范围再修改。
     fn replace_each(&mut self, changes: &[(usize, usize, &str)]) {
         let marked = !self.bookmarks.is_empty() || !self.whole.lines.is_empty();
         let parked = !self.parked.is_empty();
-        if self.lsp.is_none()
-            && self.inlays.is_empty()
+        if self.swatches.is_empty()
             && self.run.is_none()
             && self.folds.is_empty()
             && self.folds.wrap.is_none()

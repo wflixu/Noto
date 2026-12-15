@@ -201,8 +201,9 @@ fn lines(frame: &mut Frame<'_>, size: f32, text: &str, width: f32) -> Vec<String
             out.push(String::new());
             continue;
         }
+        let mut measure = |text: &str| frame.measure(Font::ui(size), text);
         out.extend(
-            git::log::wrap(frame, size, paragraph, width)
+            crate::layout::wrap_text(paragraph, width, &mut measure)
                 .into_iter()
                 .map(str::to_owned),
         );

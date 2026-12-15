@@ -101,15 +101,15 @@ pub(crate) struct Limits<'a> {
     pub base: usize,
     /// 显示整行的行，不设上限；`None` 表示没有。
     pub whole: Option<&'a WholeLines>,
-    /// 各行的内联提示，断行时计入其显示宽度；`None` 表示没有。
-    pub inlays: Option<&'a crate::document::lsp::Inlays>,
+    /// 各行的色块，断行时计入其显示宽度；`None` 表示没有。
+    pub swatches: Option<&'a crate::document::swatches::Swatches>,
 }
 
 impl Limits<'_> {
     /// 第 `line` 行的虚拟宽度。
     pub fn gaps(&self, line: usize) -> noto_core::text::Gaps<'_> {
-        self.inlays
-            .map_or(noto_core::text::Gaps::NONE, |inlays| inlays.gaps(line))
+        self.swatches
+            .map_or(noto_core::text::Gaps::NONE, |swatches| swatches.gaps(line))
     }
 
     /// 第 `line` 行的上限（字符）。
@@ -252,8 +252,8 @@ impl Document {
             return;
         }
         self.whole.lines.toggle(line);
-        let inlays = Some(&self.inlays);
-        self.folds.rewrap(&self.text, line, &self.whole, inlays);
+        let swatches = Some(&self.swatches);
+        self.folds.rewrap(&self.text, line, &self.whole, swatches);
     }
 
     /// 设置是否所有的行都显示整行，返回是否有变化。换行时整体重新断行。
@@ -267,7 +267,7 @@ impl Document {
             let limits = Limits {
                 base: self.wrap_limit(),
                 whole: Some(&self.whole),
-                inlays: Some(&self.inlays),
+                swatches: Some(&self.swatches),
             };
             self.folds
                 .set_wrap(&self.text, Some(wrap), limits, self.revision);

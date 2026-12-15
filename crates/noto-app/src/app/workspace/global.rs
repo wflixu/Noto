@@ -35,7 +35,7 @@ pub const SEARCH_DELAY: Duration = Duration::from_millis(300);
 /// 用方向键浏览结果时打开匹配的防抖间隔。
 pub const BROWSE_DELAY: Duration = Duration::from_millis(75);
 
-/// 结果列表中一个目录或文件折叠、展开的动画，实现方式与改动列表的 `CommitMotion` 相同。
+/// 结果列表中一个目录或文件折叠、展开的动画。
 #[derive(Debug)]
 pub struct ResultMotion {
     /// 动画期间绘制的结果行：展开时为展开后的行，折叠时为折叠前的行。
@@ -411,7 +411,7 @@ impl App {
 
     /// 在每帧绘制前检查替换行与「包含」「排除」两行的展开状态，变化时开始展开或收起的动画。
     ///
-    /// 与 [`App::track_modules`] 相同，按上一帧的状态比较，切换开关的代码无需各自记录。
+    /// 与 [`App::track_presence`] 相同，按上一帧的状态比较，切换状态的代码无需各自记录。
     pub(in crate::app) fn track_search_rows(&mut self) {
         let g = &self.panels.global;
         let changed = g.replace_fx.changed(g.replace_open) || g.details_fx.changed(g.details_open);
@@ -458,11 +458,6 @@ impl App {
         if view == SidebarView::Files {
             self.clamp_tree_scroll();
             self.auto_reveal_active();
-        }
-        // 其他位置的状态和增删行数只在提交视图里看得见，看不见的时候没有读。
-        if view == SidebarView::Commit {
-            self.git_read_summaries();
-            self.git_count_lines();
         }
 
         self.request_redraw();
@@ -778,8 +773,6 @@ impl App {
             ));
         } else if g.engine.gave_up() {
             self.flash(t!("editor-replace-all-gave-up"));
-        } else if g.engine.remote_failed() {
-            self.flash(t!("workspace-replace-all-remote-failed"));
         } else if g.engine.total() == 0 {
             self.flash(t!("workspace-replace-all-nothing"));
         } else {
@@ -875,7 +868,6 @@ impl App {
             }
         }
         if closed.is_empty() {
-            self.sync_lsp_documents();
             self.finish_replace_all(tally, expected);
             return;
         }

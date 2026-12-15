@@ -6,7 +6,6 @@
 //! 解码和分行都由 `noto_search` 完成，与文件内查找、打开文件的规则相同，搜出的位置与打开后的
 //! 文本和行号一致。
 
-mod remote;
 mod replace;
 mod walk;
 
@@ -16,9 +15,8 @@ use walk::*;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError, atomic::Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use ropey::Rope;
@@ -159,8 +157,6 @@ pub struct ProjectSearch {
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
     total: usize,
     truncated: bool,
-    /// 见 [`Self::remote_failed`]。
-    remote_failed: bool,
     error: Option<SearchError>,
     job: Option<Job>,
     /// 结果每变化一次加 1，界面据此判断是否需要重新排列结果列表。
@@ -291,7 +287,6 @@ impl ProjectSearch {
         self.wake = None;
         self.total = 0;
         self.truncated = false;
-        self.remote_failed = false;
         self.error = None;
     }
 
@@ -350,7 +345,6 @@ impl ProjectSearch {
                 files, mut found, ..
             } = job.refresh.take().expect("刚刚检查过");
             self.truncated |= job.run.budget.truncated();
-            self.remote_failed |= job.run.remote_failed.load(Relaxed);
             self.job = None;
             // 搜索期间已经单独重新搜索过的文件（见 `refresh_file`）不在 `files` 中，丢弃它们
             // 在后台读到的、可能已经过时的结果。
@@ -367,7 +361,6 @@ impl ProjectSearch {
 
         if done && let Some(job) = self.job.take() {
             self.truncated = job.run.budget.truncated();
-            self.remote_failed = job.run.remote_failed.load(Relaxed);
             self.version += 1;
             changed = true;
         }
@@ -398,11 +391,6 @@ impl ProjectSearch {
     /// 是否因结果达到 [`MAX_RESULTS`] 而停止搜索，即结果不全。
     pub fn is_truncated(&self) -> bool {
         self.truncated
-    }
-
-    /// 是否有远端主机上的搜索没能完成（连接中断、远端出错），其中的文件没有全部搜索到。
-    pub fn remote_failed(&self) -> bool {
-        self.remote_failed
     }
 
     /// 是否有行因正则回溯过多而放弃查找，此时结果可能不全。
@@ -453,17 +441,12 @@ impl ProjectSearch {
     /// 按当前条件立即重新搜索一个文件，并用新结果替换该文件原有的结果。
     ///
     /// 替换了其中几处之后调用，无需从头搜索。`rope` 是文档已打开且有未保存修改时的内容；
-    /// 为 `None` 时在当前线程读取磁盘文件，远端主机上的文件改为在后台重新搜索（见
-    /// [`Self::refresh_files`]），不在当前线程等待网络。后台正在重新搜索的一批文件中也有它时，
-    /// 以这里的结果为准。
+    /// 为 `None` 时在当前线程读取磁盘文件。后台正在重新搜索的一批文件中也有它时，以这里的结果
+    /// 为准。
     pub fn refresh_file(&mut self, path: &Path, rope: Option<&Rope>) {
         let Some(matcher) = &self.matcher else {
             return;
         };
-        if rope.is_none() && noto_backend::is_remote(path) {
-            self.refresh_files([(path.to_path_buf(), None)]);
-            return;
-        }
         let budget = Budget::new(MAX_RESULTS);
         let mut searcher = Searcher::new(matcher, &budget);
         let found = match rope {

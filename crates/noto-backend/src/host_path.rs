@@ -1,12 +1,9 @@
 //! 服务进程所在主机上的路径与协议中路径之间的换算。
 //!
-//! 协议中的路径一律以 `/` 开头、以 `/` 分隔（见 [`Location`](crate::Location)），本机按 Unix 的
-//! 规则拼接和取上级。Unix 主机上协议中的路径就是主机的路径。Windows 主机上盘符作为第一段：
-//! `C:\Users\me` 写作 `/C:/Users/me`，网络共享 `\\server\share\dir` 写作 `/UNC/server/share/dir`，
-//! 根 `/` 之下是各个盘（见 [`Wire::Root`]）。服务进程、远端搜索和目录监视在主机一侧换算。
-
-#[cfg(test)]
-mod tests;
+//! 协议中的路径一律以 `/` 开头、以 `/` 分隔，本机按 Unix 的规则拼接和取上级。Unix 主机上协议
+//! 中的路径就是主机的路径。Windows 主机上盘符作为第一段：`C:\Users\me` 写作
+//! `/C:/Users/me`，网络共享 `\\server\share\dir` 写作 `/UNC/server/share/dir`，根 `/` 之下是
+//! 各个盘（见 [`Wire::Root`]）。WSL 发行版中的目录监视在主机一侧换算。
 
 use std::ffi::{OsStr, OsString};
 use std::io;

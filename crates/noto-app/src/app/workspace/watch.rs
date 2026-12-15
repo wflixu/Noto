@@ -136,7 +136,6 @@ impl App {
         self.disk.changes_due = None;
         // 换了目录或关闭了目录：原来附加的目录不再监视。
         self.watch_extra_folders();
-        self.git_folder_changed();
         let Some(root) = root.filter(|_| self.link.proxy.is_some()) else {
             return;
         };
@@ -154,12 +153,7 @@ impl App {
         let Some(root) = root.filter(|_| self.link.proxy.is_some()) else {
             return;
         };
-        // 远端的监视随连接中断而结束：连接恢复后重新启动。
-        let reachable = match noto_backend::locate(&root) {
-            Some(at) => noto_backend::remote::is_connected(&at.target),
-            None => noto_editor::wsl::reachable(&root),
-        };
-        if reachable {
+        if noto_editor::wsl::reachable(&root) {
             self.disk.watcher = None;
             self.start_watcher(root);
         }
@@ -283,8 +277,8 @@ impl App {
     }
 
     /// 从磁盘重新加载：重新扫描打开的目录和附加的目录，按磁盘核对全部已打开的文档（外部改过的
-    /// 重新读取，有未保存修改的提示冲突），刷新 `⌘P` 的文件表、全局搜索结果、运行配置和 Git
-    /// 状态；中断的监视重新启动。
+    /// 重新读取，有未保存修改的提示冲突），刷新 `⌘P` 的文件表、全局搜索结果和运行配置；中断的
+    /// 监视重新启动。
     ///
     /// 与监视报告丢失通知时的处理相同，用于补上监视漏掉的变化；读取在后台进行，不重建窗口。
     pub(in crate::app) fn reload_from_disk(&mut self) {
@@ -292,7 +286,6 @@ impl App {
         self.watch_extra_folders();
         self.apply_changes(Changes {
             rescan: true,
-            git: true,
             ..Changes::default()
         });
         self.flash(noto_i18n::t!("workspace-reloaded-from-disk"));
@@ -316,7 +309,6 @@ impl App {
             }
         }
 
-        self.run_configs_changed(changes.rescan, &changes.paths);
         self.sync_documents(|path| changes.rescan || changes.paths.iter().any(|p| p == path));
         // 全局搜索只重搜变化涉及的文件：打开的目录较大（例如整个主目录）时，其他程序持续写入，
         // 每次都全部重搜的开销过大。只有系统报告丢失通知（`rescan`）时才全部重搜。
@@ -325,7 +317,6 @@ impl App {
         } else {
             self.results_touched(&changes.paths);
         }
-        self.git_paths_changed(&changes);
         self.overlays.picker.index.apply(changes);
 
         self.relayout();
@@ -603,13 +594,6 @@ impl App {
         for (id, read) in taken {
             self.finish_take_disk_version(id, read);
         }
-        // 重读的内容正是命令看到的那一版时（命令自己改写了文件），装回它的报错。
-        for id in reloaded {
-            if let Some(index) = self.editor.index_of(id) {
-                self.run_problems_opened(index);
-            }
-        }
-        self.sync_lsp_documents();
         self.report_disk(report);
         if !recheck.is_empty() {
             self.sync_documents(|path| recheck.iter().any(|p| p == path));

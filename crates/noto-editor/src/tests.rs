@@ -146,36 +146,6 @@ fn reading_tabs_hold_markdown_without_editable_text() {
 }
 
 #[test]
-fn terminal_tabs_are_not_replaced_by_same_named_tool_output() {
-    let mut editor = Editor::default();
-    let first = editor.new_terminal("build");
-    let terminal = editor.documents[first].id;
-    let second = editor.new_terminal("build");
-    let other = editor.documents[second].id;
-    assert_ne!(terminal, other);
-
-    let output = editor.show_output("build", "compiler output");
-    assert_ne!(editor.documents[output].id, terminal);
-    assert_ne!(editor.documents[output].id, other);
-    editor.refresh_output("build", Some("\nfinished"), "");
-    assert_eq!(
-        editor.documents[output].text().rope().unwrap().to_string(),
-        "compiler output\nfinished"
-    );
-    assert!(editor.document(terminal).unwrap().terminal);
-    assert!(editor.document(other).unwrap().terminal);
-    editor.document_mut(terminal).unwrap().make_untitled();
-    assert!(!editor.document(terminal).unwrap().edits_text());
-    assert!(
-        editor
-            .document(terminal)
-            .unwrap()
-            .unwritable_reason()
-            .is_some()
-    );
-}
-
-#[test]
 fn output_tabs_are_read_only_and_reused() {
     let mut editor = Editor::default();
     editor.new_untitled();
@@ -427,51 +397,6 @@ fn pending_tabs_read_the_file_only_when_loaded() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-#[test]
-fn remote_paths_are_shown_in_the_remote_spelling() {
-    let target = noto_backend::Target::new("alice@devbox").unwrap();
-    let root = noto_backend::virtual_path(&target, b"/home/alice/project");
-    let file = root.join("src").join("main.rs");
-
-    // 在已打开的目录之下：相对路径，以 `/` 分隔；不在其下：`目标:/路径`，不缩写主目录。
-    assert_eq!(display_path(&file, Some(&root)), "src/main.rs");
-    assert_eq!(
-        display_path(&file, None),
-        "alice@devbox:/home/alice/project/src/main.rs"
-    );
-    let elsewhere = noto_backend::virtual_path(&target, b"/etc/hosts");
-    assert_eq!(
-        display_path(&elsewhere, Some(&root)),
-        "alice@devbox:/etc/hosts"
-    );
-    // 本机已打开的目录与远端路径无关。
-    assert_eq!(
-        display_path(&file, Some(Path::new("/home/alice/project"))),
-        "alice@devbox:/home/alice/project/src/main.rs"
-    );
-
-    // 名字按远端的写法显示：虚拟路径中为表示 `\`、`%` 所做的换算不显示出来。
-    assert_eq!(display_name(&file), "main.rs");
-    let odd = noto_backend::virtual_path(&target, br"/tmp/a\b%.txt");
-    assert_eq!(display_name(&odd), r"a\b%.txt");
-    let top = noto_backend::virtual_path(&target, b"/");
-    assert_eq!(display_name(&top), "alice@devbox:/");
-    // 文件名：根目录没有。
-    assert_eq!(file_name(&odd).as_deref(), Some(r"a\b%.txt"));
-    assert_eq!(segment_name(&odd), r"a\b%.txt");
-    assert_eq!(file_name(&top), None);
-    assert_eq!(file_name(Path::new("/")), None);
-    assert_eq!(file_name(Path::new("dir/sub")).as_deref(), Some("sub"));
-
-    // 本机路径的显示不变。
-    assert_eq!(display_name(Path::new("dir/file.txt")), "file.txt");
-    let local = Path::new("project").join("src").join("lib.rs");
-    assert_eq!(
-        display_path(&local, Some(Path::new("project"))),
-        Path::new("src").join("lib.rs").to_string_lossy()
-    );
-}
-
 /// 恢复现场时记下选过编码的尚未读取的标签，读取时按该编码解码，读好后仍记着该编码；选 UTF-8 的
 /// `.properties` 显示原文的转义。
 #[test]
@@ -504,48 +429,6 @@ fn pending_tabs_read_with_a_restored_encoding() {
 /// 远端文件的十六进制视图不在调用的线程上等待远端：缺的块交给后台读取，取回后唤醒；文件变化后
 /// 重新取回。选中的字节交给后台线程读取。
 #[cfg(unix)]
-#[test]
-fn a_remote_hex_view_fetches_blocks_in_the_background() {
-    use std::os::unix::ffi::OsStrExt;
-    use std::time::Duration;
-
-    let dir = crate::test_util::scratch("hex-remote");
-    let local = dir.join("data.bin");
-    std::fs::write(&local, b"MZ\x90\x00").unwrap();
-    let target = crate::test_util::loopback("hex-remote");
-    let far = noto_backend::virtual_path(&target, local.as_os_str().as_bytes());
-    let mut editor = Editor::default();
-    let index = editor.open(&far);
-    assert!(editor.show_hex(index) && editor.load(index));
-    let doc = &mut editor.documents[index];
-    let (woke, wakes) = std::sync::mpsc::channel();
-    doc.hex.as_ref().unwrap().set_wake(move || {
-        let _ = woke.send(());
-    });
-    let fetched = |doc: &Document, expected: &[u8]| {
-        let view = doc.hex.as_ref().unwrap();
-        assert!(view.bytes(0, 16).is_empty());
-        wakes.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert_eq!(view.bytes(0, 16), expected);
-    };
-    fetched(doc, b"MZ\x90\x00");
-
-    std::fs::write(&local, b"PK\x03\x04more").unwrap();
-    assert!(matches!(
-        doc.check_disk(),
-        crate::DiskSync::Done(DiskChange::Reloaded)
-    ));
-    noto_backend::remote::forbid_blocking();
-    fetched(doc, b"PK\x03\x04more");
-
-    let view = doc.hex.as_mut().unwrap();
-    view.select_all();
-    let read = view.fetch_bytes(view.selection()).unwrap();
-    let copied = std::thread::spawn(read).join().unwrap().unwrap();
-    assert_eq!(copied, b"PK\x03\x04more");
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
 /// 大文件从十六进制视图按 UTF-8 切回文本后，文件变化时仍然重新读取，不因为「选过 UTF-8」而按
 /// 只能整个读入内存的方式读。
 #[test]

@@ -27,22 +27,16 @@ fn listed(app: &App) -> (Vec<Setting>, Vec<String>) {
 fn search_finds_settings_on_every_page() {
     let dir = search_folder("settings-search");
     let mut app = app_with(&dir, false);
-    app.config.terminal_enabled = Some(true);
     app.open_settings();
 
-    // 名称含「字号」的设置项分布在外观、编辑器、Markdown、终端四页：每页一组，以页名为标题，
+    // 名称含「字号」的设置项分布在外观、编辑器、Markdown 三页：每页一组，以页名为标题，
     // 选中第一条。
     search(&mut app, "字号");
     assert!(app.settings_layout().searching);
     let (rows, titles) = listed(&app);
-    let sizes = [
-        Setting::UiSize,
-        Setting::EditorSize,
-        Setting::MarkdownSize,
-        Setting::TerminalSize,
-    ];
+    let sizes = [Setting::UiSize, Setting::EditorSize, Setting::MarkdownSize];
     assert_eq!(rows, sizes);
-    assert_eq!(titles, ["外观", "编辑器", "Markdown", "终端"]);
+    assert_eq!(titles, ["外观", "编辑器", "Markdown"]);
     assert_eq!(app.settings.selected, Setting::UiSize);
 
     // 说明也参与匹配，不区分大小写：「lint」只出现在「保存时修复问题」的说明中。
@@ -99,31 +93,11 @@ fn search_finds_settings_on_every_page() {
     assert!(listed(&app).0.is_empty());
     app.settings_move(true);
 
-    // 「光标」：终端页的光标样式和光标闪烁都在其中。
-    search(&mut app, "光标");
-    let (rows, titles) = listed(&app);
-    let terminal: Vec<_> = (rows.into_iter())
-        .filter(|row| row.page() == SettingsPage::Terminal)
-        .collect();
-    let cursor = [
-        Setting::TerminalCursorStyle,
-        Setting::TerminalCursorBlinking,
-    ];
-    assert_eq!(terminal, cursor);
-    assert!(titles.iter().any(|t| t == SettingsPage::Terminal.title()));
-
     // 「自动配对」：各种括号与引号的开关都在其中。
     search(&mut app, "自动配对");
     let pairs = noto_config::AutoPair::ALL.map(Setting::AutoPair);
     assert_eq!(listed(&app).0, pairs);
 
-    // 终端模块关闭时不列出终端页的设置项。
-    app.config.terminal_enabled = Some(false);
-    search(&mut app, "字号");
-    assert_eq!(
-        listed(&app).0,
-        [Setting::UiSize, Setting::EditorSize, Setting::MarkdownSize]
-    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -131,7 +105,6 @@ fn search_finds_settings_on_every_page() {
 fn keyboard_and_clicks_move_in_and_out_of_search() {
     let dir = search_folder("settings-search-keys");
     let mut app = app_with(&dir, false);
-    app.config.terminal_enabled = Some(true);
     app.open_settings();
 
     // 回归：只是输入关键字预览结果，清空搜索框后回到原来的页；搜索框为空时按 `↓` 留在当前页，
@@ -162,13 +135,12 @@ fn keyboard_and_clicks_move_in_and_out_of_search() {
     }
     assert_eq!(app.settings.selected, Setting::KeyMatches);
     app.settings_move(false);
-    assert_eq!(app.settings.selected, Setting::TerminalSize);
+    assert_eq!(app.settings.selected, Setting::MarkdownSize);
     // 结果就是该设置项本身，可以直接调整。
     app.settings_step(true);
-    assert_eq!(app.config.terminal_size, Some(CODE_FONT + 1.0));
+    assert!(app.config.markdown_size.is_some());
 
     // 清空搜索框：回到选中项所在的页，仍选中它。
-    app.settings_move(false);
     app.settings_move(false);
     search(&mut app, "");
     let layout = app.settings_layout();

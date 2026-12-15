@@ -1,11 +1,8 @@
-//! 在后台保存：大文件按片段整个写出需要数秒，远端文件要等待网络，不能在界面线程上写。
+//! 在后台保存：大文件按片段整个写出需要数秒，不能在界面线程上写。
 //!
 //! 大文件：发起时复制片段表（[`LargeText::try_clone`]，与原文件共用，不复制内容），后台按这份
 //! 片段表写出并替换原文件，界面线程上可以继续编辑。写完时期间没有再改就改为引用刚写好的文件；
 //! 期间又改过则继续引用原文件（已被改名替换，打开着的文件句柄仍指向原来的内容）。
-//!
-//! 远端主机上的普通文档：发起时复制文本（与文档共用，不复制内容），后台先确认远端的文件自上次
-//! 读写后没有被其他程序修改，再写出。界面线程上不能等待远端的应答，这项检查因此放在这里。
 
 use super::*;
 
@@ -31,14 +28,6 @@ enum Snapshot {
     Large {
         text: Box<LargeText>,
         encoding: Encoding,
-    },
-    /// 普通文档的文本、编码，以及上次读写时文件的修改时间和大小。
-    Rope {
-        rope: Rope,
-        encoding: Encoding,
-        known: (Option<Stamp>, u64),
-        /// 按 Unicode 转义保存时各行原来的写法。
-        origin: Option<std::sync::Arc<super::charset::EscapeOrigin>>,
     },
 }
 
@@ -100,7 +89,7 @@ impl SaveJob {
     /// 写出并改名替换原文件（在后台线程上调用）。大文件随后打开写好的文件并建好行索引，耗时
     /// 和文件大小成正比。
     pub fn run(self) -> Saved {
-        let mut changed = None;
+        let changed = None;
         let result = match &self.text {
             // 片段引用原文件的字节范围，不用原地写入（会先截断原文件）。
             Snapshot::Large { text, encoding } => {
@@ -109,7 +98,7 @@ impl SaveJob {
                 })
                 .map(|written| Written {
                     fresh: noto_backend::fs::open(&self.target, 0)
-                        .and_then(|opened| read_large(&self.target, opened, Some(*encoding), None))
+                        .and_then(|opened| read_large(opened, Some(*encoding), None))
                         .inspect_err(|e| {
                             eprintln!(
                                 "winc: 无法为保存后的文件 {} 重建索引（{e}）",
@@ -121,26 +110,6 @@ impl SaveJob {
                     mtime: written.modified,
                     len: written.len,
                 })
-            }
-            Snapshot::Rope {
-                rope,
-                encoding,
-                known,
-                origin,
-            } => {
-                let found = noto_backend::fs::metadata(&self.target).ok();
-                let found = found.map(|metadata| (metadata.modified, metadata.len));
-                if found.is_some_and(|found| found != *known) {
-                    changed = found;
-                    Err(io::Error::other(t!("editor-original-changed")))
-                } else {
-                    let origin = origin.as_deref();
-                    write_rope(&self.target, rope, *encoding, origin).map(|written| Written {
-                        fresh: None,
-                        mtime: written.modified,
-                        len: written.len,
-                    })
-                }
             }
         };
         Saved {
@@ -154,7 +123,7 @@ impl SaveJob {
 }
 
 impl Document {
-    /// 发起后台保存；本机上的普通文档返回 `None`。
+    /// 发起后台保存；普通文档返回 `None`。
     ///
     /// 返回的 [`SaveJob`] 在后台线程上调用 `SaveJob::run`，写完交给 [`Document::finish_save`]；
     /// 返回 `None` 时调用方走 [`Document::save`]。
@@ -174,13 +143,7 @@ impl Document {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
         }
         let text = match &self.text {
-            Content::Rope(_) if !noto_backend::is_remote(path) => return Ok(None),
-            Content::Rope(rope) => Snapshot::Rope {
-                rope: rope.clone(),
-                encoding: self.encoding,
-                known: (self.disk_mtime, self.disk_len),
-                origin: self.escape_origin.clone(),
-            },
+            Content::Rope(_) => return Ok(None),
             Content::Large(large) if large.original_changed() => {
                 return Err(io::Error::other(t!("editor-original-changed")));
             }

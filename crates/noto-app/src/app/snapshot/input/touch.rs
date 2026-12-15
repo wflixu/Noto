@@ -123,16 +123,7 @@ fn caption_controls_cover_top_bar_targets() {
     verify_caption_controls(&app);
     app.open_log_document("Git Log");
     paint(&mut app);
-    assert!(app.layout.terminal_return.w > 0.0);
-    verify_caption_controls(&app);
-    app.config.terminal_enabled = Some(true);
-    app.terminal.primary.open = true;
-    app.terminal
-        .tabs
-        .push(crate::app::terminal::TermTab::new(1, app.terminal_size()));
-    app.config.terminal_right = Some(true);
-    app.relayout();
-    paint(&mut app);
+    assert!(app.layout.to_panel.w > 0.0);
     verify_caption_controls(&app);
 }
 
@@ -338,15 +329,6 @@ fn native_touch_caption_matches_application_targets() {
     verify(&app);
     app.new_file();
     app.new_file();
-    paint(&mut app);
-    verify(&app);
-    app.config.terminal_enabled = Some(true);
-    app.terminal.primary.open = true;
-    app.terminal
-        .tabs
-        .push(crate::app::terminal::TermTab::new(1, app.terminal_size()));
-    app.config.terminal_right = Some(true);
-    app.relayout();
     paint(&mut app);
     verify(&app);
     for zoom in [125, 150, 200, 70, 100] {

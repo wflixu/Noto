@@ -123,7 +123,6 @@ impl App {
                     relative: doc.name().into_owned(),
                     line,
                     col: None,
-                    protocol_range: None,
                     preview: doc.bookmark_preview(line),
                     tag: None,
                     marks: Vec::new(),
@@ -152,7 +151,6 @@ impl App {
                 relative: relative.clone(),
                 line,
                 col: None,
-                protocol_range: None,
                 preview: doc
                     .map(|doc| doc.bookmark_preview(line))
                     .unwrap_or_default(),

@@ -16,12 +16,3 @@ fn a_drop_without_effect_has_no_target() {
     assert_eq!(drop_dir(&folder, dir.join("deep"), true), None, "放进自身");
 }
 
-/// 不同主机之间只能复制：放进同名的目录也有效果。
-#[test]
-fn items_from_another_host_are_copied_into_the_folder() {
-    let target = noto_backend::Target::new("drop-host").unwrap();
-    let remote = noto_backend::virtual_path(&target, b"/work/src");
-    let file = vec![PathBuf::from("/work/src/a.txt")];
-    assert!(!same_host(&file, &remote));
-    assert_eq!(drop_dir(&file, remote.clone(), false), Some(remote));
-}

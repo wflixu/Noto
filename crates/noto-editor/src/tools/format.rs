@@ -475,20 +475,11 @@ impl Survey {
     }
 }
 
-/// 返回展开命令 `command` 中开头的 `~/` 所用的主目录：文件 `file` 在远端主机上时是那台主机上
-/// 用户的主目录（那台主机上的写法），否则是本机的 `HOME`。
+/// 返回展开命令 `command` 中开头的 `~/` 所用的主目录，即本机的 `HOME`。
 ///
-/// 远端的主目录只在命令中有 `~` 时查询，第一次要等远端应答。不允许等待的线程上、Windows 主机
-/// 上或问不出来时返回 `None`，`~` 原样保留。
-fn command_home(command: &str, file: &Path) -> Option<PathBuf> {
-    if !noto_backend::is_remote(file) {
-        return std::env::var_os("HOME").map(PathBuf::from);
-    }
-    if !command.contains('~') || !noto_backend::remote::may_block() {
-        return None;
-    }
-    let home = noto_backend::locate(&crate::remote_env::home_dir(file)?)?;
-    String::from_utf8(home.path).ok().map(PathBuf::from)
+/// 读不到 `HOME` 时返回 `None`，`~` 原样保留。
+fn command_home(_command: &str, _file: &Path) -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
 }
 
 /// 拆分后的命令 `args` 是否把 `{file}` 当成要处理的文件，见 [`Plan::reads_file_from_disk`]。
@@ -777,12 +768,10 @@ impl Formatter {
                 }
             })?;
 
-        // 发行版内的工具只接受发行版内的路径，远端主机上的工具只接受那台主机上的路径。
-        let remote = noto_backend::is_remote(&plan.file);
+        // 发行版内的工具只接受发行版内的路径。
         let place = crate::wsl::locate_here(&plan.file);
         let file = match &place {
             Some(place) => PathBuf::from(&place.path),
-            None if remote => PathBuf::from(noto_backend::native_lossy(&plan.file).into_owned()),
             None => plan.file.clone(),
         };
         let dir = plan.file.parent().unwrap_or(Path::new("/"));
@@ -810,15 +799,6 @@ impl Formatter {
                 let path = crate::wsl::login_path(&place.distro);
                 crate::wsl::enter_login(&mut command, &place.distro, &cwd.path, path.as_deref());
                 command.env("WSLENV", crate::wsl::FORMAT_ENV).arg(&program);
-                command
-            }
-            // 远端的工具在那台主机上运行（工作目录在远端时由 `process::run` 交给远端）：不带
-            // 本机的环境，`PATH` 用那台主机上登录 shell 的，工具由此找到它依赖的程序。用户为
-            // 那台主机设置的变量随后加上。
-            None if remote => {
-                let mut command = std::process::Command::new(&program);
-                command.current_dir(cwd);
-                command.envs(crate::remote_env::tool_env(cwd, true));
                 command
             }
             None => {

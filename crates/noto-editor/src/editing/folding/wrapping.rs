@@ -103,7 +103,7 @@ pub(crate) fn wrapped_lines(
         if cells <= width {
             return ControlFlow::Continue(());
         }
-        // 有内联提示的行不超过 `MAX_LINE_CHARS` 个字符，按整行的字符表断开。
+        // 有色块的行不超过 `MAX_LINE_CHARS` 个字符，按整行的字符表断开。
         if !gaps.is_empty() {
             let chars: Vec<char> = content.chars().take(limit).collect();
             let count = wrap::breaks_gapped(&chars, width, tab_width, gaps).rows();
@@ -211,7 +211,7 @@ impl WrapJob {
 const WHOLE: Limits<'static> = Limits {
     base: usize::MAX,
     whole: None,
-    inlays: None,
+    swatches: None,
 };
 
 /// 后台断行时每个线程平均分到的份数（份）。
@@ -305,7 +305,7 @@ impl Document {
             let limits = Limits {
                 base: self.wrap_limit(),
                 whole: Some(&self.whole),
-                inlays: Some(&self.inlays),
+                swatches: Some(&self.swatches),
             };
             self.folds
                 .set_wrap(&self.text, width.map(|w| (w, tab_width)), limits, revision);
@@ -538,7 +538,7 @@ impl Document {
         match self.folds.wrap() {
             Some(w) if w.revision == self.revision && !w.breaks_line(line) => Breaks::default(),
             Some(w) if w.revision == self.revision && line < count => {
-                let gaps = self.inlay_gaps(line);
+                let gaps = self.swatch_gaps(line);
                 line_breaks(
                     text,
                     line,
@@ -552,7 +552,7 @@ impl Document {
                 line,
                 (w.width, w.tab_width),
                 w.limit.min(MAX_LINE_CHARS),
-                self.inlay_gaps(line),
+                self.swatch_gaps(line),
             ),
             _ => Breaks::default(),
         }
@@ -624,7 +624,7 @@ impl Document {
         let mut at = indent;
         let mut col = range.start;
         let mut behind = noto_core::text::Behind::before(chars, col);
-        let mut gaps = GapCursor::new(self.inlay_gaps(line), window.col + col);
+        let mut gaps = GapCursor::new(self.swatch_gaps(line), window.col + col);
         while col < range.end {
             let gap = gaps.at(window.col + col);
             let w = gap + behind.cells(chars[col], at + gap, tab_width);
@@ -687,7 +687,7 @@ impl Document {
     }
 
     /// 返回第 `line` 行窗口 `window` 中字符 `chars`（相对窗口开头）从段内显示列 `indent` 起排下
-    /// 之后到达的显示列，计入其间的内联提示。
+    /// 之后到达的显示列，计入其间的色块。
     fn row_cells(
         &self,
         line: usize,
@@ -698,7 +698,7 @@ impl Document {
     ) -> usize {
         let mut cell = indent;
         let mut behind = noto_core::text::Behind::default();
-        let mut gaps = GapCursor::new(self.inlay_gaps(line), window.col + chars.start);
+        let mut gaps = GapCursor::new(self.swatch_gaps(line), window.col + chars.start);
         for col in chars {
             cell += gaps.at(window.col + col);
             cell += behind.cells(window.chars[col], cell, tab_width);

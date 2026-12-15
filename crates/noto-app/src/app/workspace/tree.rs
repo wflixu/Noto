@@ -187,8 +187,6 @@ impl App {
                 | Focus::GlobalInclude
                 | Focus::GlobalExclude
                 | Focus::Results
-                | Focus::CommitMessage
-                | Focus::CommitList
         )
     }
 
@@ -298,7 +296,6 @@ impl App {
         if let Some(ws) = &mut self.editor.workspace {
             ws.set_compact(compact);
         }
-        self.git.commit.set_compact(compact);
         self.request_redraw();
     }
 
@@ -387,17 +384,12 @@ impl App {
 
     /// 通过命令或顶栏按钮切换侧栏的显示。
     ///
-    /// 显示或隐藏时保留终端及其输入框的焦点。其他情况下，显示时焦点交给当前侧栏视图，
-    /// 隐藏时焦点回到编辑区。
+    /// 显示时焦点交给当前侧栏视图，隐藏时焦点回到编辑区。
     pub(in crate::app) fn toggle_sidebar(&mut self) {
         self.set_sidebar(!self.panels.sidebar.visible);
-        if self.focus.in_terminal() {
-            return;
-        }
         self.focus = match (self.panels.sidebar.visible, self.panels.sidebar.view) {
             (true, SidebarView::Files) => Focus::Tree,
             (true, SidebarView::Search) => Focus::GlobalQuery,
-            (true, SidebarView::Commit) => self.commit_view_focus(),
             (true, SidebarView::Calendar) => Focus::Tree,
             (false, _) => Focus::Editor,
         };
@@ -741,7 +733,6 @@ impl App {
     /// （[`DiffView::disk_path`]）。都没有时返回 `None`。
     ///
     /// [`Document::opened_path`]: noto_editor::Document::opened_path
-    /// [`DiffView::disk_path`]: noto_editor::diff_view::DiffView::disk_path
     fn active_tree_path(&self) -> Option<PathBuf> {
         let doc = self.editor.active()?;
         if let Some(path) = doc.opened_path.as_deref()
@@ -751,16 +742,13 @@ impl App {
         {
             return Some(path.to_path_buf());
         }
-        let disk = || doc.diff.as_deref().and_then(|view| view.disk_path());
-        doc.path.as_deref().or_else(disk).map(Path::to_path_buf)
+        doc.path.as_deref().map(Path::to_path_buf)
     }
 
     /// 在文件树里展开并选中当前文件。
     ///
-    /// 差异标签自身没有路径，取其对应的磁盘文件（[`DiffView::disk_path`]）；没有对应的磁盘
     /// 文件时保持原有的选中。
     ///
-    /// [`DiffView::disk_path`]: noto_editor::diff_view::DiffView::disk_path
     pub(super) fn reveal_active(&mut self) {
         if let Some(path) = self.active_tree_path() {
             self.reveal_path(&path);

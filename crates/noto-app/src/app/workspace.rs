@@ -1,7 +1,7 @@
 //! 工作区：打开的目录与其中的文件。
 //!
 //! 这一组模块覆盖工作区的全部功能：目录的现场（`session`）、文件树与拖动（`tree`、
-//! `TreeState::drag`）、工具栏收起（`tool_fold`）、两个文件的比较（`compare`）、
+//! `TreeState::drag`）、工具栏收起（`tool_fold`）、
 //! 监视磁盘变化（`watch`）、打开与保存（`loading`、`files`、`background_save`）、
 //! 标签切换与拖动（`tab_drag`）、按最近使用切换标签页（`tab_switch`）、快速打开（`picker`）、
 //! 最近打开的目录（`recent`）、全局搜索（`global`）、在文件中查找的对话框（`search_dialog`）、
@@ -10,7 +10,6 @@
 use super::*;
 
 pub(super) mod background_save;
-pub(super) mod compare;
 mod copy_prompt;
 pub(crate) use copy_prompt::PromptCopyError;
 pub(crate) mod aux_tabs;
@@ -97,8 +96,6 @@ pub(crate) struct DiskState {
     pub(in crate::app) loads: workspace::loading::Loads,
     /// 正在后台执行的文件操作。
     pub(in crate::app) file_work: workspace::file_work::FileWork,
-    /// 正在后台比较的文件树中的两个文件（见 [`App::poll_file_compares`]）。
-    pub(in crate::app) compares: workspace::compare::FileCompares,
     /// 逐个执行远端文件改动的线程的任务队列（见 [`App::spawn_ordered_then`]）；尚未创建时为
     /// `None`。
     pub(in crate::app) ordered: Option<mpsc::Sender<OrderedTask>>,
@@ -130,7 +127,7 @@ pub(crate) struct Panels {
     pub(in crate::app) file_hover: Option<DropZone>,
     /// 另一个窗口的文件树中拖动、此刻经过本窗口的各项，以及是否按着 `⌥` 复制；没有时为 `None`。
     ///
-    /// 这些项只能放进文件树中的目录或终端，落点仍记在 `file_hover` 中。
+    /// 这些项只能放进文件树中的目录，落点仍记在 `file_hover` 中。
     pub(in crate::app) dragged_in: Option<(Vec<PathBuf>, bool)>,
     /// 侧栏搜索面板的状态。
     pub global: GlobalSearch,

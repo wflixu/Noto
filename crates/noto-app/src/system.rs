@@ -1,5 +1,4 @@
-//! 交给系统处理的操作：用默认应用打开文件，在文件管理器中显示文件，在外部终端中打开目录，
-//! 以及把文件移到回收站。
+//! 交给系统处理的操作：用默认应用打开文件，在文件管理器中显示文件，以及把文件移到回收站。
 //!
 //! 各函数通过子进程或平台接口完成：子进程由后台线程回收，调用线程不等待其结束。
 
@@ -17,8 +16,6 @@ mod browser;
 pub(crate) mod info;
 #[cfg(windows)]
 mod registry;
-#[cfg(windows)]
-pub(crate) use registry::git_for_windows_installs;
 
 /// 返回「显示文件所在位置」按钮上的文字（按当前界面语言）。
 ///
@@ -38,8 +35,6 @@ pub fn reveal_label() -> &'static str {
 ///
 /// 无法启动系统的打开命令（`open`、`rundll32`、`xdg-open`）时返回 `io::Error`。
 pub fn open_with_default_app(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    noto_backend::ensure_local(path)?;
     if cfg!(target_os = "macos") {
         spawn(Command::new("open").arg(path))
     } else if cfg!(windows) {
@@ -66,8 +61,6 @@ pub fn open_with_default_app(path: &Path) -> io::Result<()> {
 ///
 /// 路径不在本机、无法启动应用，或者只能退回的默认应用正是本程序时返回 `io::Error`。
 pub fn open_in_browser(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    noto_backend::ensure_local(path)?;
     if cfg!(test) {
         return Ok(());
     }
@@ -101,7 +94,7 @@ pub(crate) fn no_browser() -> io::Error {
 
 /// 可以交给系统打开的链接协议。
 ///
-/// 链接来自文档和终端中程序的输出，不可信，显示的文字也可以与实际地址不同。交给系统打开时，
+/// 链接来自文档内容，不可信，显示的文字也可以与实际地址不同。交给系统打开时，
 /// `file:` 会运行 `.app`、`.command`，`smb:` 会挂载远程目录，其他协议会启动注册了该协议的
 /// 应用。因此只放行网页和邮件，本地文件由调用方在编辑区中打开。
 const URL_SCHEMES: &[&str] = &["http", "https", "mailto"];
@@ -250,8 +243,6 @@ pub(crate) fn read_wsl_distributions() -> Vec<String> {
 /// 系统拒绝移动、用户取消、`path` 无法转换时返回 `io::Error`；平台没有回收站时返回
 /// `io::ErrorKind::Unsupported`。
 pub fn move_to_trash(path: &Path) -> io::Result<()> {
-    // 回收站在本机，只接受本机路径。
-    noto_backend::ensure_local(path)?;
     #[cfg(target_os = "macos")]
     {
         crate::macos::move_to_trash(path)
@@ -291,8 +282,6 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
 /// 无法启动系统的文件管理器命令或创建后台线程时返回 `io::Error`；后台的 D-Bus 调用与 shell
 /// 调用不报告错误。
 pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    noto_backend::ensure_local(path)?;
     if path.symlink_metadata().is_err() {
         let folder = path.parent().unwrap_or(path);
         return open_with_default_app(folder);
@@ -341,87 +330,14 @@ fn show_items(path: &Path) -> zbus::Result<()> {
     Ok(())
 }
 
-/// 未指定终端程序时依次尝试的终端程序名。
-///
-/// 顺序即优先级：先是发行版设置的默认终端（Debian 系的替代项），再是各桌面环境自带的，
-/// 最后是 X 自带的。取第一个在环境变量 `PATH` 的目录中存在可执行文件的项；数量由这些候选项
-/// 决定。
-const TERMINALS: [&str; 6] = [
-    "x-terminal-emulator",
-    "gnome-terminal",
-    "konsole",
-    "xfce4-terminal",
-    "mate-terminal",
-    "xterm",
-];
-
-/// `path` 所在的位置是否没有废纸篓，删除后无法恢复：远端主机上的路径，以及 Windows
-/// （`windows`）上 WSL 发行版中的路径。
+/// `path` 所在的位置是否没有废纸篓，删除后无法恢复：Windows（`windows`）上 WSL 发行版中的路径。
 pub fn has_no_trash(path: &Path, windows: bool) -> bool {
-    noto_backend::is_remote(path) || windows && noto_editor::wsl::locate(path).is_some()
-}
-
-/// 在外部终端中打开 `dir`。
-///
-/// `app` 是配置中指定的终端程序。未指定时 macOS 用系统自带的终端应用，Windows 用 `cmd.exe`，
-/// 其他平台用环境变量 `$TERMINAL`，未设置时用 [`TERMINALS`] 中第一个已安装的。
-///
-/// # Errors
-///
-/// 无法启动终端程序时返回 `io::Error`。
-pub fn open_terminal(dir: &Path, app: Option<&str>) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    noto_backend::ensure_local(dir)?;
-    if cfg!(target_os = "macos") {
-        // `open -a` 按应用名或应用路径（例如 `/Applications/…`）查找应用，并把 `dir` 作为待打开的
-        // 文档交给它；终端类应用据此在该目录下新建窗口。
-        let app = app.unwrap_or("Terminal");
-        spawn(Command::new("open").args(["-a", app]).arg(dir))
-    } else if cfg!(windows) {
-        let (args, cwd) = windows_terminal(dir, app);
-        let mut command = Command::new("cmd");
-        command.args(["/C", "start", ""]).args(args);
-        if let Some(cwd) = cwd {
-            command.current_dir(cwd);
-        }
-        // 只借用 `cmd` 的 `start` 启动终端：`cmd` 自身不需要窗口，打开的终端有自己的窗口。
-        // `0x0800_0000` 是 `CREATE_NO_WINDOW`，即不为 `cmd` 创建控制台窗口。
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-        spawn(&mut command)
-    } else {
-        let app = app
-            .map(str::to_owned)
-            .or_else(|| std::env::var("TERMINAL").ok())
-            .or_else(|| {
-                let path = std::env::var_os("PATH")?;
-                TERMINALS
-                    .into_iter()
-                    .find(|name| std::env::split_paths(&path).any(|d| d.join(name).is_file()))
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| TERMINALS[0].to_owned());
-        spawn(Command::new(app).current_dir(dir))
-    }
-}
-
-/// 返回 Windows 上打开终端时交给 `start` 的程序和参数，以及启动时的工作目录。
-///
-/// `dir` 位于 WSL 发行版中且没有指定终端程序时，启动 `wsl.exe` 进入那个发行版和目录：`cmd.exe`
-/// 不能以发行版的网络路径作为当前目录，会退回到 Windows 的目录。其余情况在 `dir` 下启动 `app`。
-fn windows_terminal<'a>(dir: &'a Path, app: Option<&str>) -> (Vec<String>, Option<&'a Path>) {
-    match noto_editor::wsl::locate(dir).filter(|_| app.is_none()) {
-        Some(place) => {
-            let args = ["wsl.exe", "-d", &place.distro, "--cd", &place.path];
-            (args.map(str::to_owned).into(), None)
-        }
-        None => (vec![app.unwrap_or("cmd.exe").to_owned()], Some(dir)),
-    }
+    windows && noto_editor::wsl::locate(path).is_some()
 }
 
 /// 启动子进程，并在后台线程中等待其结束，避免留下僵尸进程。
 ///
-/// 测试中不实际启动：测试会模拟按键和菜单操作，真实启动会弹出文件管理器、浏览器或终端的窗口。
+/// 测试中不实际启动：测试会模拟按键和菜单操作，真实启动会弹出文件管理器或浏览器的窗口。
 fn spawn(command: &mut Command) -> io::Result<()> {
     if cfg!(test) {
         return Ok(());

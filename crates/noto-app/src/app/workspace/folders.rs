@@ -1,6 +1,6 @@
 //! 窗口的附加目录：在打开的目录之外再显示的目录，见 [`noto_editor::Workspace::add_folder`]。
 //!
-//! 打开的目录决定窗口的环境（终端的起始目录、运行配置、会话）；附加的目录只参与浏览和查找，
+//! 打开的目录决定窗口的环境（会话等）；附加的目录只参与浏览和查找，
 //! 随打开的目录的会话保存。
 
 use std::path::{Path, PathBuf};
@@ -40,28 +40,13 @@ impl App {
             self.flash(t!("workspace-add-folder-none"));
             return;
         }
-        match self.remote_root_parent() {
-            Some((target, dir)) => self.browse_remote_to_add(target, dir),
-            None => self.pick(Pick::AddFolder),
-        }
+        self.pick(Pick::AddFolder);
     }
 
     /// 选择要打开的目录：打开着远端目录时在同一主机上从它的上级开始浏览，选定后按现有的规则
     /// 在本窗口或新窗口打开；否则用系统面板。
     pub(in crate::app) fn choose_folder_to_open(&mut self) {
-        match self.remote_root_parent() {
-            Some((target, dir)) => self.browse_remote_to_open(target, dir),
-            None => self.pick(Pick::OpenFolder),
-        }
-    }
-
-    /// 打开着的目录在远端时，返回其主机和上级目录（远端的路径）。
-    fn remote_root_parent(&self) -> Option<(noto_backend::Target, String)> {
-        let at = noto_backend::locate(self.editor.root()?)?;
-        let path = String::from_utf8_lossy(&at.path).into_owned();
-        let parent = path.rsplit_once('/').map_or("/", |(up, _)| up);
-        let dir = if parent.is_empty() { "/" } else { parent };
-        Some((at.target, dir.to_owned()))
+        self.pick(Pick::OpenFolder);
     }
 
     /// 把目录 `path` 加为附加的目录；不能添加时说明原因。
@@ -99,12 +84,6 @@ impl App {
         if !removed {
             return;
         }
-        // 其中的仓库不再属于这个窗口；正在看的是其中之一时换到剩下的第一个。
-        self.git.repositories.retain(|repo| !repo.starts_with(path));
-        if (self.git.root.as_deref()).is_some_and(|root| root.starts_with(path)) {
-            let next = self.git.repositories.first().cloned();
-            self.git_set_root(next);
-        }
         self.folders_changed();
     }
 
@@ -128,8 +107,7 @@ impl App {
     pub(in crate::app) fn ask_rename_recent(&mut self, folder: PathBuf) {
         let mut name = crate::app::TextField::default();
         name.set_text(self.state.recent_alias(&folder).unwrap_or_default());
-        let kind = crate::app::git::form::FormKind::RenameGroup(folder);
-        self.show_form_dialog(kind, name, crate::layout::DialogPart::Branch);
+        self.show_form_dialog(folder, name);
     }
 
     /// 更新指定目录的显示名称。
@@ -191,7 +169,7 @@ impl App {
         let links = rows
             .into_iter()
             .flatten()
-            .filter(|row| row.expanded && row.symlink && !noto_backend::is_remote(&row.path));
+            .filter(|row| row.expanded && row.symlink);
         links.map(|row| row.path.clone()).collect()
     }
 
@@ -200,11 +178,8 @@ impl App {
     pub(in crate::app) fn folders_changed(&mut self) {
         self.refresh_exclude();
         self.watch_extra_folders();
-        self.reload_run_configs();
         self.write_back_project();
         self.remember_workspace();
-        self.git_discover();
-        self.git_scan_repositories();
         self.index_folder();
         self.remember_session();
         self.update_window_title();
@@ -431,7 +406,6 @@ impl App {
             return MenuLabel::plain("");
         };
         let name = self.recent_title(folder);
-        let host = super::recent::recent_host(folder);
         let project = super::project::is_project(folder);
         let path = noto_editor::display_path(folder, None);
         let mut duplicates = self
@@ -441,7 +415,6 @@ impl App {
             .filter(|other| {
                 *other != folder
                     && self.recent_title(other) == name
-                    && super::recent::recent_host(other) == host
                     && super::project::is_project(other) == project
             })
             .peekable();
@@ -455,19 +428,7 @@ impl App {
                 parent
             }
         });
-        let subtitle = subtitle.map(|text| {
-            match host
-                .as_deref()
-                .and_then(|host| text.strip_prefix(host))
-                .and_then(|rest| rest.strip_prefix(':'))
-            {
-                Some(path) => path.to_owned(),
-                None => text,
-            }
-        });
-        let title = if let Some(host) = host {
-            t!("workspace-recent-remote", name = name, host = host)
-        } else if project {
+        let title = if project {
             t!("workspace-recent-project", name = name)
         } else {
             name
@@ -476,40 +437,6 @@ impl App {
             subtitle,
             tooltip: Some(path),
             title,
-        }
-    }
-
-    /// 返回第 `index` 个仓库在菜单中显示的名字：相对打开的目录的路径，目录本身使用目录名；
-    /// 附加的目录里的仓库是目录名加其中的相对路径。
-    pub(crate) fn git_repository_name(&self, index: usize) -> String {
-        let Some(repo) = self.git.repositories.get(index) else {
-            return String::new();
-        };
-        let relative = self
-            .editor
-            .root()
-            .and_then(|root| repo.strip_prefix(root).ok());
-        let own = || {
-            repo.file_name().map_or_else(
-                || repo.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            )
-        };
-        match relative {
-            Some(path) if !path.as_os_str().is_empty() => path.display().to_string(),
-            Some(_) => own(),
-            // 附加的目录里的仓库：目录名加其中的相对路径。
-            None => {
-                let folder = (self.editor.workspace.as_ref())
-                    .and_then(|ws| ws.folder_of(repo))
-                    .filter(|folder| *folder != repo.as_path());
-                match folder.and_then(|folder| Some((folder, repo.strip_prefix(folder).ok()?))) {
-                    Some((folder, inner)) => {
-                        format!("{}/{}", noto_editor::display_name(folder), inner.display())
-                    }
-                    None => own(),
-                }
-            }
         }
     }
 

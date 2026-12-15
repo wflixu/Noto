@@ -125,7 +125,7 @@ pub struct Palette {
     pub selection: Color,
     /// 编辑区没有键盘焦点时选区的底色。
     ///
-    /// 焦点在查找条、文件树、终端，或窗口在后台时使用：由三成 `selection` 与中性灰混合而成，
+    /// 焦点在查找条、文件树，或窗口在后台时使用：由三成 `selection` 与中性灰混合而成，
     /// 颜色淡且偏灰，使用户能够直接分辨键入的文字不会进入编辑区。
     pub selection_inactive: Color,
     /// 光标竖线的颜色。
@@ -195,7 +195,7 @@ pub struct Palette {
     /// 变量展开的起止符。
     pub syntax_interpolation: Color,
 
-    /// 终端的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色）。
+    /// ANSI 的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色）。
     pub ansi: [Color; 16],
 }
 
@@ -227,52 +227,13 @@ pub(crate) fn luminance(c: Color) -> f32 {
 }
 
 /// 两个颜色的对比度（1–21，按 WCAG 2.1 的定义）。
+#[cfg(test)]
 pub(crate) fn contrast(a: Color, b: Color) -> f32 {
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// 返回调整后的 `fg`：在 `bg` 上的对比度至少为 `min`。
-///
-/// 方向跟随 `fg` 本身：比底色亮的往白调，暗的往黑调，色相大致不变；朝该方向调到极端仍不够时
-/// 才翻到另一方向。判断方向不看底色的明暗：终端程序常在浅色底上写黑字，这类底色按明度算偏
-/// 深，按底色方向调会把黑字推成白字。
-///
-/// `min` 不大于 1，或 `fg` 与 `bg` 相同时原样返回，终端程序用相同的字色与底色隐去文字。
-pub(crate) fn readable(fg: Color, bg: Color, min: f32) -> Color {
-    if min <= 1.0 || fg == bg || contrast(fg, bg) >= min {
-        return fg;
-    }
-    let lighter = luminance(fg) > luminance(bg);
-    let (near, far) = if lighter {
-        (WHITE, BLACK)
-    } else {
-        (BLACK, WHITE)
-    };
-    let toward = if contrast(near, bg) >= min || contrast(near, bg) >= contrast(far, bg) {
-        near
-    } else {
-        far
-    };
-    // 反向调整时直接取纯黑或纯白：原有颜色已无法保留，取刚好达标的中间值时文字呈灰色。
-    if toward == far {
-        return far;
-    }
-    // 翻到另一头时要先越过底色，对比度先变小再变大：只算越过以后的。
-    let past = |c: Color| (luminance(c) > luminance(bg)) == (toward == WHITE);
-    // 二分找最小的调和比例：越过底色以后，对比度随比例单调变大。
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..12 {
-        let mid = (lo + hi) / 2.0;
-        let c = mix(toward, fg, mid);
-        if past(c) && contrast(c, bg) >= min {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    mix(toward, fg, hi)
-}
+
 
 const WHITE: Color = Color::hex(0xFFFFFF);
 const BLACK: Color = Color::hex(0x000000);
@@ -351,7 +312,7 @@ struct Tokens {
     /// 浅色主题的语法色按色相压暗：在卡片底色上对比度至少 6:1，注释至少 4.5:1，否则细笔画
     /// 的彩色字在白底上显得发虚。
     syntax: [Color; 10],
-    /// 终端的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色），与所在主题的语法色
+    /// ANSI 的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色），与所在主题的语法色
     /// 同一色系。
     ///
     /// 除了深色主题的黑、浅色主题的亮白（这两色原本就接近底色），其余 15 色在卡片底色上的
@@ -615,11 +576,8 @@ pub const CODE_FONT: f32 = 12.0;
 /// `editor.lineHeight` 为编辑区另设比值。
 pub const LINE_HEIGHT_RATIO: f32 = 20.0 / 13.0;
 
-/// 终端文字的字体种类：`App::font_set` 注册的第一组字体。
-pub const TERMINAL_FONT: FontKind = FontKind::Custom(0);
-
-/// Markdown 预览正文的字体种类：注册的第二组字体。
-pub const PROSE_FONT: FontKind = FontKind::Custom(1);
+/// Markdown 预览正文的字体种类：`App::font_set` 注册的第一组字体。
+pub const PROSE_FONT: FontKind = FontKind::Custom(0);
 
 /// 运行期的字号和行高（逻辑像素）。
 ///
@@ -636,40 +594,32 @@ pub struct ViewFonts {
     pub code: f32,
     /// 编辑区行高；行号与坐标的换算以该值为准。
     pub line_height: f32,
-    /// 终端的字号。
-    pub terminal: f32,
-    /// 终端的行高，算法与编辑区行高相同。
-    pub terminal_line_height: f32,
 }
 
 impl ViewFonts {
-    /// 按编辑区字号 `code`、界面字号 `ui` 和终端字号 `terminal` 算出整套度量。
+    /// 按编辑区字号 `code` 和界面字号 `ui` 算出整套度量。
     ///
     /// 行高取整到整像素：否则基线会落在半像素位置，相邻两行字形的浓淡不一致。
     ///
     /// 次要文字和徽章与界面字号保持固定的差值（与默认值相同），下限分别为 8 像素和 7 像素。
     /// 不按比例缩放：界面字号为 14 时按比例算出 12.92，字形落不到整像素上，笔画发虚，
     /// 看起来和其他文字粗细不一。
-    pub fn new(code: f32, ui: f32, terminal: f32) -> ViewFonts {
+    pub fn new(code: f32, ui: f32) -> ViewFonts {
         ViewFonts {
             ui,
             ui_small: (ui - (UI_FONT - UI_FONT_SMALL)).max(8.0),
             initials: (ui - (UI_FONT - INITIALS_FONT)).max(7.0),
             code,
             line_height: line_height(code, LINE_HEIGHT_RATIO),
-            terminal,
-            terminal_line_height: line_height(terminal, LINE_HEIGHT_RATIO),
         }
     }
 
     /// 按 `config` 中的字号和行高算出整套度量，未设置的用默认值。
     ///
-    /// 终端字号与编辑区字号互不影响：终端未设置时用编辑区的默认字号 [`CODE_FONT`]，不随编辑区
-    /// 字号变化。`editor.lineHeight` 只改变编辑区行高与字号的比值，终端仍按 [`LINE_HEIGHT_RATIO`]。
     pub fn of(config: &noto_config::Config) -> ViewFonts {
         let code = config.editor_size.unwrap_or(CODE_FONT);
         let ui = config.ui_size.unwrap_or(UI_FONT);
-        let mut fonts = ViewFonts::new(code, ui, config.terminal_size.unwrap_or(CODE_FONT));
+        let mut fonts = ViewFonts::new(code, ui);
         if let Some(ratio) = config.editor_line_height {
             fonts.line_height = line_height(code, ratio);
         }
@@ -684,7 +634,7 @@ fn line_height(size: f32, ratio: f32) -> f32 {
 
 impl Default for ViewFonts {
     fn default() -> Self {
-        ViewFonts::new(CODE_FONT, UI_FONT, CODE_FONT)
+        ViewFonts::new(CODE_FONT, UI_FONT)
     }
 }
 
@@ -728,7 +678,7 @@ pub const FOCUS_DIM: f32 = 0.35;
 pub const TREE_ROW: f32 = 24.0;
 /// 文件树每一级缩进的宽度。
 pub const TREE_INDENT: f32 = 16.0;
-/// 标签的高度（编辑区和终端面板的标签同高），与侧栏「文件 / 搜索 / 提交」分段控件的底槽
+/// 标签的高度（编辑区和辅助栏的标签同高），与侧栏「文件 / 搜索 / 提交」分段控件的底槽
 /// 同高（每段 22，上下各留 2）。
 pub const TAB_HEIGHT: f32 = 26.0;
 /// 标签之间的间距。
@@ -870,7 +820,7 @@ pub const SETTINGS_CONTROL_H: f32 = 28.0;
 /// 点击后弹出菜单的选择控件（工具名、排除的语言）的宽度；比字体名输入框窄，为左侧名称下方的
 /// 说明文字留出更多空间。
 pub const SETTINGS_CHOICE_W: f32 = 150.0;
-/// 设置行右侧按钮（「检查更新」）的宽度。
+/// 设置行右侧按钮的宽度。
 pub const SETTINGS_BUTTON_W: f32 = 96.0;
 /// 自定义格式化命令输入框的宽度；该设置平时是点击后弹出菜单的选项，选自定义命令时才换成输入框。
 pub const SETTINGS_COMMAND_W: f32 = 290.0;
@@ -906,8 +856,6 @@ pub const DIALOG_BUTTON_W: f32 = 72.0;
 /// 按文字定宽的按钮（提示框的按钮、连接对话框的主按钮）文字两边的留白；按钮不窄于
 /// [`DIALOG_BUTTON_W`]。
 pub const DIALOG_BUTTON_PAD: f32 = 14.0;
-/// 「位置」右端选目录按钮（一个目录图标）的宽度。
-pub const DIALOG_CHANGE_W: f32 = 28.0;
 
 /// 「快捷键」页标题行中搜索框的宽度（逻辑像素）。
 pub const KEYS_SEARCH_W: f32 = 240.0;

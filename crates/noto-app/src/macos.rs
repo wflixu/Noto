@@ -21,14 +21,12 @@ pub mod install;
 mod pasteboard;
 mod recent_documents;
 mod text_input;
-mod updates;
 mod window;
 mod window_menu;
 
 pub use app_menu::{
-    add_install_command_menu, add_release_notes_menu, add_settings_menu, intercept_quit,
-    keep_key_equivalents, on_menu_command, on_open_files, on_reopen, release_chord_keys,
-    suspend_menu_shortcuts,
+    add_install_command_menu, add_settings_menu, intercept_quit, keep_key_equivalents,
+    on_menu_command, on_open_files, on_reopen, release_chord_keys, suspend_menu_shortcuts,
 };
 pub use command_menus::{
     CommandItem, CommandMenu, CommandMenuKind, on_command_menus, set_command_menus,
@@ -49,7 +47,6 @@ pub use accessibility::{SelectedText, expose_selection, publish_selection};
 pub use pasteboard::{pasteboard_has_image, pasteboard_png, set_pasteboard_png};
 pub use recent_documents::sync_recent_documents;
 pub use text_input::{hook_text_input, with_inserted_text};
-pub use updates::{check as check_for_updates, start as start_updates};
 pub use window::{
     TrafficLights, has_sheet, keep_title_bar_drags, make_invisible, mouse_location, os_version,
     preferred_language, reduce_motion, show_without_focus, title_bar_double_click,

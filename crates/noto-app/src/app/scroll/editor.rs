@@ -130,14 +130,6 @@ impl App {
         }
     }
 
-    /// 视口以上的内容变高、变矮，文档 `doc` 的滚动位置随之移动了 `delta` 行后调用：正在进行的
-    /// 平滑滚动的起点一起移动，屏幕上的内容不跳。
-    pub(in crate::app) fn shift_scroll_glide(&mut self, doc: DocumentId, delta: f64) {
-        if let Some(glide) = self.scroll.glide.as_mut().filter(|g| g.doc == doc) {
-            glide.from += delta;
-        }
-    }
-
     /// 在编辑区纵向滚动位置从 `from` 变为当前值后调用，距离较远时启动平滑滚动。
     ///
     /// 距离不小于 [`GLIDE_MIN_ROWS`] 行时按 [`ScrollGlide`] 平滑滚动，否则直接到达目标。
@@ -311,21 +303,10 @@ impl App {
     /// 把当前文档的纵向和横向滚动位置限制在有效范围内；纵向上限见 [`Self::scroll_limit`]。
     pub(in crate::app) fn clamp_scroll(&mut self) {
         let max_scroll = self.scroll_limit();
-        // 合并差异标签的文档本身是空的，横向范围按其中的各段。
-        let combined = self.combined_tab().map(|tab| tab.doc);
-
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
         set_scroll_line(doc, doc.scroll_line.clamp(0.0, max_scroll));
-        if doc.diff.is_some() || combined == Some(doc.id) {
-            // 差异的两侧共用一个横向滚动位置。
-            let max_x = self.diff_hscroll().map_or(0.0, |h| h.max);
-            if let Some(doc) = self.editor.active_mut() {
-                doc.scroll_x = doc.scroll_x.clamp(0.0, max_x);
-            }
-            return;
-        }
         if doc.is_wrapping() {
             doc.scroll_x = 0.0;
             return;

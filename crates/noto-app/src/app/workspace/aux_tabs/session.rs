@@ -8,14 +8,14 @@ use super::*;
 impl App {
     /// 右侧（`right` 为真）或下方的辅助栏是哪个停靠面板。
     pub(crate) fn side_dock(&self, right: bool) -> Dock {
-        if right == self.terminal_right() {
+        if right == self.dock_right(Dock::Primary) {
             Dock::Primary
         } else {
             Dock::Other
         }
     }
 
-    /// 面板 `dock` 选中的辅助标签：面板收着时也算；选中的是终端时为 `None`。
+    /// 面板 `dock` 选中的辅助标签：面板收着时也算；没有选中的辅助标签时为 `None`。
     fn active_aux_tab_in(&self, dock: Dock) -> Option<AuxTab> {
         let d = &self.search_dialog;
         let outline = AuxTab::Outline;
@@ -45,7 +45,7 @@ impl App {
         }
         let panel = |right: bool| {
             let dock = self.side_dock(right);
-            let state = self.terminal.dock(dock);
+            let state = self.docks.dock(dock);
             let shown = self.active_aux_tab_in(dock).and_then(|tab| match tab {
                 AuxTab::Outline => Some(AuxKind::Outline),
                 AuxTab::Result(tab) => self.saved_result_kind(tab),
@@ -62,13 +62,13 @@ impl App {
             bookmarks: bookmarks.then(|| self.pinned_bookmarks_file()).flatten(),
             bottom: panel(false),
             right: panel(true),
-            height: self.terminal.height,
-            width: self.terminal.width,
+            height: self.docks.height,
+            width: self.docks.width,
             tabs,
         })
     }
 
-    /// 窗口建好时按现场恢复辅助栏，在恢复终端之后：启动时恢复的目录在窗口创建之前打开。没有记录
+    /// 窗口建好时按现场恢复辅助栏，在启动时恢复的目录打开之后：启动时恢复的目录在窗口创建之前打开。没有记录
     /// 时只收起空的面板；测量启动时间时不恢复，后台还在读取目录的标签时随标签一起恢复。
     pub(in crate::app) fn restore_aux_for_window(&mut self) {
         if self.frame.bench.silent() || self.restoring_tabs() {
@@ -84,9 +84,9 @@ impl App {
         }
     }
 
-    /// 按现场 `session` 恢复辅助栏，在恢复终端之后调用；没有记录时关掉全部结果标签。
+    /// 按现场 `session` 恢复辅助栏；没有记录时关掉全部结果标签。
     ///
-    /// 面板里没有终端时显示一个辅助标签；面板直接到位，没有打开动画，焦点不动。
+    /// 面板直接到位，没有打开动画，焦点不动。
     pub(in crate::app) fn restore_aux_session(&mut self, session: Option<&AuxSession>) {
         self.restore_result_tabs(session);
         if session.is_some() {
@@ -103,8 +103,7 @@ impl App {
                 continue;
             }
             let spare = (tabs.iter().rev().copied())
-                .find(|&tab| tab == AuxTab::Outline || !result_shown)
-                .filter(|_| !self.terminal.dock_has_tabs(dock));
+                .find(|&tab| tab == AuxTab::Outline || !result_shown);
             let saved = tabs.iter().copied().find(|&tab| {
                 let kind = match tab {
                     AuxTab::Outline => Some(AuxKind::Outline),
@@ -118,17 +117,16 @@ impl App {
                 Some(AuxTab::Result(tab)) => self.show_restored_result(tab),
                 None => {}
             }
-            self.ensure_terminal_dock_group(dock);
-            self.terminal.dock_mut(dock).maximized = panel.maximized;
+            self.docks.dock_mut(dock).maximized = panel.maximized;
             self.set_dock_open(dock, panel.open);
-            self.terminal.dock_mut(dock).motion = None;
+            self.docks.dock_mut(dock).motion = None;
         }
         if let Some(session) = session {
             if session.height > 0.0 {
-                self.terminal.height = session.height;
+                self.docks.height = session.height;
             }
             if session.width > 0.0 {
-                self.terminal.width = session.width;
+                self.docks.width = session.width;
             }
         }
         // 现场里记成开着的空面板不打开；上一个目录的辅助标签关掉后空了的面板收起。

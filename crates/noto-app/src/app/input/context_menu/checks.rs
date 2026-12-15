@@ -31,9 +31,6 @@ impl App {
                 _ => None,
             };
         }
-        if let Some(&MenuTarget::LspServer(id, slot)) = target {
-            return Some(self.lsp_menu_checked(id, slot, command));
-        }
         if let Some(MenuTarget::DefaultLanguage) = target {
             let chosen = self.default_language().map(|language| language.id);
             return Some(match command {
@@ -47,85 +44,9 @@ impl App {
         if let MenuCommand::ShowTab(i) = command {
             return Some(self.editor.active == Some(i));
         }
-        if let MenuCommand::RunSelect(i) = command {
-            let current = self.run.current();
-            return Some(current.is_some_and(|c| self.run.list.get(i) == Some(c)));
-        }
-        if let MenuCommand::MergeBlame(part) = command {
-            let id = self.editor.active()?.id;
-            let panes = self.review_panes(id)?;
-            return Some(*panes.blamed.get(part)?);
-        }
-        if command == MenuCommand::ToggleBlame {
-            let doc = self.editor.active();
-            return Some(match doc.and_then(|d| d.diff.as_deref()) {
-                Some(view) => view.blamed.contains(&true),
-                None => doc.is_some_and(|d| self.git.blame.is_on(d.id)),
-            });
-        }
-        if let MenuCommand::LogColumn(column) = command {
-            return Some(self.log_column_shown(column));
-        }
-        if let Some(on) = self.log_filter_checked(command) {
-            return Some(on);
-        }
-        if command == MenuCommand::CommitAmend {
-            return Some(self.git.commit.amend);
-        }
-        if command == MenuCommand::CommitTree {
-            return Some(!self.git.commit.flat());
-        }
-        if command == MenuCommand::CommitList {
-            return Some(self.git.commit.flat());
-        }
-        if command == MenuCommand::CommitChangeList {
-            return Some(!self.git.commit.staging());
-        }
-        if let MenuCommand::CommitSortBy(sort) = command {
-            return Some(self.git.commit.sort() == sort);
-        }
-        if command == MenuCommand::CommitAllRepositories {
-            return Some(self.commit_all_repositories());
-        }
-        if command == MenuCommand::CommitStagingArea {
-            return Some(self.git.commit.staging());
-        }
-        if command == MenuCommand::CommitSignOff {
-            return Some(self.commit_signs_off());
-        }
-        if command == MenuCommand::CommitNoVerify {
-            return Some(self.git.commit.no_verify);
-        }
-        if command == MenuCommand::CommitCheckTodo {
-            return Some(self.state.commit_check_todo);
-        }
-        if command == MenuCommand::CommitReformat {
-            return Some(self.state.commit_reformat);
-        }
-        if command == MenuCommand::CommitFix {
-            return Some(self.state.commit_fix);
-        }
-        if command == MenuCommand::TerminalMaximize {
-            return Some(self.terminal.dock(self.terminal_action_dock()).maximized);
-        }
         if command == MenuCommand::MarkdownLineNumbers {
             return Some(self.markdown_line_numbers_on());
         }
-        // 日志的作者筛选：现在用着的那一项。
-        let query = self.log_view().map(|v| &v.query);
-        if let MenuCommand::FormRemote(i) = command {
-            return Some(self.form_remote_chosen(i));
-        }
-        if let MenuCommand::StatusPlace(i) = command {
-            return Some(self.location_places().get(i).is_some_and(|p| p.current));
-        }
-        if let (MenuCommand::LogAuthor(i), Some(q)) = (command, query) {
-            return Some(match i.checked_sub(1) {
-                None => q.authors.is_empty(),
-                Some(i) => (self.git.log.authors.get(i)).is_some_and(|a| q.authors.contains(a)),
-            });
-        }
-
         // 状态栏的缩进、行尾、编码、语言菜单：当前使用的那一种。
         let status_doc = match &self.overlays.context_menu {
             Some(ContextMenu {
@@ -206,23 +127,8 @@ impl App {
                     == Some(&self.config.vim_clipboard.unwrap_or_default())
             }
             MenuCommand::VimKeyOwner(vim) => vim_key.is_some_and(|c| self.vim_owns_key(c) == vim),
-            MenuCommand::OpenWorktree(i) => {
-                noto_config::WorktreeOpen::ALL.get(i)
-                    == Some(&self.config.git_open_worktree.unwrap_or_default())
-            }
             MenuCommand::StartupView(i) => {
                 noto_config::StartupView::ALL.get(i) == Some(&self.startup_view())
-            }
-            MenuCommand::PullMode(i) => {
-                noto_config::PullMode::ALL.get(i) == Some(&self.config.git_pull.unwrap_or_default())
-            }
-            MenuCommand::AiProtocol(i) => {
-                let current = self.config.ai_protocol.unwrap_or_default();
-                noto_config::AiProtocol::ALL.get(i) == Some(&current)
-            }
-            MenuCommand::LogPlacement(i) => {
-                let current = self.config.git_log_placement.unwrap_or_default();
-                noto_config::LogPlacement::ALL.get(i) == Some(&current)
             }
             MenuCommand::SearchStyle(i) => {
                 noto_config::SearchStyle::ALL.get(i) == Some(&self.search_style())
@@ -254,22 +160,9 @@ impl App {
                     == Some(&self.config.smooth_caret_movement.unwrap_or_default())
             }
             MenuCommand::ProxyMode(mode) => self.proxy_mode() == mode,
-            MenuCommand::DefaultShell(i) => {
-                let listed = i.and_then(|i| self.menu_shells().into_iter().nth(i));
-                self.menu_shell_command() == listed.map(|shell| shell.command)
-            }
-            MenuCommand::DefaultShellCustom => {
-                self.menu_shell_command().is_some_and(|configured| {
-                    (self.menu_shells().iter()).all(|shell| shell.command != configured)
-                })
-            }
             MenuCommand::SplitPreviewPosition(position) => self.split_position() == position,
             MenuCommand::OutlinePosition(position) => {
                 self.config.outline_position.unwrap_or_default() == position
-            }
-            MenuCommand::TerminalPosition(right) => self.terminal_right() == right,
-            MenuCommand::TerminalTabPosition(right) => {
-                (self.config.terminal_vertical_tabs == Some(true)) == right
             }
             MenuCommand::Zoom(i) => {
                 crate::app::settings::ZOOM_STEPS.get(i) == Some(&self.config.ui_zoom.unwrap_or(100))
@@ -282,15 +175,6 @@ impl App {
             MenuCommand::BackgroundFit(i) => {
                 noto_config::BackgroundFit::ALL.get(i)
                     == Some(&self.config.ui_background_fit.unwrap_or_default())
-            }
-            MenuCommand::RightClick(i) => {
-                noto_config::TerminalRightClick::ALL.get(i)
-                    == Some(&self.config.terminal_right_click.unwrap_or_default())
-            }
-            MenuCommand::OptionAsMeta(i) => {
-                let current =
-                    (self.config.option_as_meta).unwrap_or(noto_config::OptionAsMeta::Left);
-                noto_config::OptionAsMeta::ALL.get(i) == Some(&current)
             }
             MenuCommand::FontDefault | MenuCommand::Font(_) | MenuCommand::FallbackFont(_) => {
                 let Some(ContextMenu {

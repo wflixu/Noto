@@ -412,7 +412,7 @@ fn a_document_change_mid_drag_cancels_the_drag() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 正文窄于列表项浮层的最小宽度时悬停列表项不崩溃；终端最大化、编辑区零宽时预览不排版，
+/// 正文窄于列表项浮层的最小宽度时悬停列表项不崩溃；辅助栏最大化、编辑区零宽时预览不排版，
 /// 也不再接收鼠标。
 #[test]
 fn list_items_survive_a_narrow_or_hidden_preview() {
@@ -429,9 +429,10 @@ fn list_items_survive_a_narrow_or_hidden_preview() {
     app.relayout();
     paint(&mut app);
     hover_element(&mut app, Element::Item { block: 0, item: 0 });
-    app.config.terminal_enabled = Some(true);
-    app.run_action(crate::keymap::Action::MaximizeTerminal);
-    app.terminal.primary.grow = None;
+    app.config.outline_position = Some(noto_config::OutlinePosition::Bottom);
+    app.panels.outline.in_panel = true;
+    app.docks.primary.open = true;
+    app.docks.primary.maximized = true;
     paint(&mut app);
     assert_eq!(app.layout.editor.w, 0.0);
     assert_eq!(app.preview.markdown.area, Rect::default());

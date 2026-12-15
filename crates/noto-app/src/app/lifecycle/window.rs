@@ -31,8 +31,6 @@ impl App {
     /// 处理光标离开窗口：清除悬停状态，并解除标签宽度的锁定。
     pub(crate) fn cursor_left(&mut self) {
         self.pointer.cursor_inside = false;
-        self.dismiss_lsp_hover();
-        self.overlays.tooltip.lsp_dismissed = false;
         if self.tabs.width_lock.take().is_some() || self.preview.markdown.drag.clear_hover() {
             self.request_redraw();
         }
@@ -355,9 +353,7 @@ impl App {
     ///
     /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
     pub(crate) fn relayout(&mut self) {
-        self.sync_editor_terminal_focus();
         self.track_recent_tabs();
-        self.note_terminal_tab_position();
         self.sync_project_offer();
         // 面板打开以后换了标签（⌘W、切换标签、后退前进、新建文件）：面板里的符号、书签、用法
         // 都属于原来的文档，回车会在新标签里跳到错误的位置，所以关掉。`close_picker` 会再次
@@ -430,29 +426,13 @@ impl App {
         // 字形才有笔画可见。
         self.layout.minimap_row_height = (MINIMAP_ROW * scale).floor().max(2.0) / scale;
 
-        self.place_git_panel();
-        self.place_terminal();
+        self.place_docks();
         self.place_docked_outline();
         self.place_window_controls();
         self.place_panes();
-        // 编辑区宽度已定：合并提交的审阅按它决定显示三栏还是两栏差异，之后的排布按结果进行。
-        self.fit_merge_review();
-        // 查找条放在差异标题栏下面，「未提交的更改」（含换进某一段期间）放在工具栏和段头下面，
-        // 不遮住按钮。拆分时窗格会重新放置查找条，因此在窗格之后下移。
-        let doc = self.editor.active().map(|d| d.id);
-        let top = if self.combined_tab().is_some_and(|t| Some(t.doc) == doc) {
-            Some(crate::app::diff::DIFF_HEADER + crate::app::git::combined::SECTION_ROW)
-        } else {
-            let diff = self.editor.active().and_then(|d| d.diff.as_deref());
-            diff.map(crate::app::diff::diff_top)
-        };
-        if let Some(top) = top.filter(|_| self.layout.search.h > 0.0) {
-            self.layout.search.y += top;
-        }
         self.place_editor_parts();
-        // 依附于触发位置的浮层在终端、窗格都排好以后再放。
+        // 依附于触发位置的浮层在窗格都排好以后再放。
         self.place_places();
-        self.place_git_picker();
         self.animate_picker((w, h));
         if let Some(bottom) = self.overlays.picker.places_bottom {
             self.layout.picker.y = bottom - self.layout.picker.h;
@@ -466,52 +446,24 @@ impl App {
             self.layout.tree = Rect::new(tree.x, tree.y, 0.0, 0.0);
         }
         self.sync_wrap();
-        self.sync_terminal();
-        // 新建、重开的终端标签此时才有名字。
-        self.sync_terminal_editor_titles();
-        self.prepare_combined();
     }
 
-    /// 在编辑区里放置随当前标签变化的部分：标签栏右端的按钮、分栏预览、合并的两侧、缩略图。
+    /// 在编辑区里放置随当前标签变化的部分：标签栏右端的按钮、分栏预览、缩略图。
     pub(in crate::app) fn place_editor_parts(&mut self) {
-        self.place_terminal_return();
         self.place_preview_button();
         self.place_browser_button();
-        self.place_run_button();
         self.place_split();
-        self.place_merge_panes();
         self.place_minimap();
     }
 
-    /// 当前标签是终端或日志时，在标签栏右端留出「移至面板」按钮；终端自己的标签栏不绘制。
-    fn place_terminal_return(&mut self) {
-        let l = &mut self.layout;
-        l.terminal_return = Rect::default();
-        let movable = self
-            .editor
-            .active()
-            .is_some_and(|doc| doc.terminal || doc.log.is_some());
-        if !movable || l.tabs.w < BUTTON * 3.0 {
-            return;
-        }
-        let bar = l.tabs;
-        l.terminal_return = Rect::new(
-            bar.right() - BUTTON,
-            bar.y + (bar.h - BUTTON) / 2.0,
-            BUTTON,
-            BUTTON,
-        );
-        l.tabs.w -= BUTTON + TAB_GAP;
-    }
-
-    /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
-    /// 让出这一块。
+    /// 当前文件能预览（SVG、Markdown）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，
+    /// 标签栏让出这一块。
     ///
     /// 在可预览与不可预览的文件之间切换时，按钮组按比例从右侧展开或收起，标签栏随之让出或
     /// 收回空间。
     fn place_preview_button(&mut self) {
         let present = self.editor.active().is_some_and(|d| d.can_preview());
-        let share = self.motion.module_fx.preview.share(present);
+        let share = self.motion.presence_fx.preview.share(present);
         let l = &mut self.layout;
         l.preview = Rect::default();
         let full = crate::layout::PREVIEW_GROUP_W;
@@ -531,17 +483,9 @@ impl App {
     /// 当前文件是网页（`App::browser_page`）时，在标签栏右端留出「在浏览器中打开」按钮，标签栏
     /// 让出该处；出现、消失的动画同预览切换。
     fn place_browser_button(&mut self) {
-        let fx = &self.motion.module_fx;
+        let fx = &self.motion.presence_fx;
         let share = fx.browser.share(self.browser_page().is_some());
         self.layout.browser = self.take_tab_button(share);
-    }
-
-    /// 当前文件能在终端中运行（`App::may_run_active_file`）时，在标签栏右端留出「运行当前文件」
-    /// 按钮，标签栏让出该处；出现、消失的动画同预览切换。
-    fn place_run_button(&mut self) {
-        let fx = &self.motion.module_fx;
-        let share = fx.run_file.share(self.may_run_active_file());
-        self.layout.run_file = self.take_tab_button(share);
     }
 
     /// 在标签栏右端按出现的比例 `share`（0 到 1）留出一个按钮，标签栏让出该处，返回按钮的位置；
@@ -574,11 +518,8 @@ impl App {
         const MINIMAP_W: f32 = 84.0;
         self.layout.minimap = Rect::default();
         let shows_code = self.editor.active().is_some_and(|doc| {
-            doc.shows_text()
-                && doc.diff.is_none()
-                && doc.log.is_none()
-                && doc.preview_mode() != noto_editor::PreviewMode::Preview
-        }) && !self.combined_active();
+            doc.shows_text() && doc.preview_mode() != noto_editor::PreviewMode::Preview
+        });
         let l = &mut self.layout;
         if self.config.minimap != Some(true) || !shows_code || l.editor.w < MINIMAP_MIN {
             return;
@@ -627,14 +568,13 @@ impl App {
         }
     }
 
-    /// 终端面板开着时从编辑区划出空间：先从右边切出整个一栏，再从剩下的编辑区卡片下面切出
+    /// 辅助栏开着时从编辑区划出空间：先从右边切出整个一栏，再从剩下的编辑区卡片下面切出
     /// 一张卡片。两张卡片之间留间距，右侧间距可左右拖动改宽度，下方间距可上下拖动改高度。
     ///
     /// 窗口放不下最小尺寸时，面板不显示。动画里面板只露出一部分，这时间距不能拖。最大化时两种
-    /// 位置相同：面板铺满编辑区一栏（连同顶栏那一行），编辑区和另一侧面板不占地方，见
-    /// [`Self::place_full_terminal`]。
-    fn place_terminal(&mut self) {
-        use terminal::Dock;
+    /// 位置相同：面板铺满编辑区一栏（连同顶栏那一行），编辑区和另一侧面板不占地方。
+    fn place_docks(&mut self) {
+        use crate::app::dock::Dock;
         let l = &self.layout;
         let column = Rect::new(
             l.top_bar.x,
@@ -643,35 +583,31 @@ impl App {
             l.editor.bottom() - l.top_bar.y,
         );
         self.layout.column = Rect::default();
-        let right = if self.terminal_right() {
-            Dock::Primary
-        } else {
-            Dock::Other
-        };
+        let right = Dock::Other;
         for dock in [right, right.opposite()] {
             let (shown, on_right) = self.dock_shown(dock);
-            let full = self.terminal.fullscreen_dock();
+            let full = self.docks.fullscreen_dock();
             let (card, divider) = if shown > 0.0 && full.is_none_or(|full| full == dock) {
                 self.layout.column = column;
-                self.place_terminal_dock(column, shown, on_right, self.terminal.dock(dock).fill())
+                self.place_dock(column, shown, on_right, self.docks.dock(dock).fill())
             } else {
                 (Rect::default(), Rect::default())
             };
             match dock {
                 Dock::Primary => {
-                    self.layout.terminal = card;
-                    self.layout.terminal_divider = divider;
+                    self.layout.dock = card;
+                    self.layout.dock_divider = divider;
                 }
                 Dock::Other => {
-                    self.layout.other_terminal = card;
-                    self.layout.other_terminal_divider = divider;
+                    self.layout.other_dock = card;
+                    self.layout.other_dock_divider = divider;
                 }
             }
         }
     }
 
     /// 按露出比例和最大化进度划出面板的卡片与可拖动的间距。
-    fn place_terminal_dock(
+    fn place_dock(
         &mut self,
         column: Rect,
         shown: f32,
@@ -680,22 +616,22 @@ impl App {
     ) -> (Rect, Rect) {
         if full >= 1.0 {
             return (
-                self.place_full_terminal(column, shown, right),
+                self.place_full_dock(column, shown, right),
                 Rect::default(),
             );
         }
         let l = &mut self.layout;
         let gap = if shown < 1.0 { 0.0 } else { ISLAND_GAP };
         let (card, divider) = if right {
-            let room = l.editor.w - terminal::EDITOR_MIN_WIDTH - ISLAND_GAP;
-            if room < terminal::MIN_WIDTH {
+            let room = l.editor.w - dock::EDITOR_MIN_WIDTH - ISLAND_GAP;
+            if room < dock::MIN_WIDTH {
                 return (Rect::default(), Rect::default());
             }
-            let w = match self.terminal.width {
+            let w = match self.docks.width {
                 w if w > 0.0 => w,
-                _ => terminal::DEFAULT_WIDTH,
+                _ => dock::DEFAULT_WIDTH,
             };
-            let w = w.clamp(terminal::MIN_WIDTH, room);
+            let w = w.clamp(dock::MIN_WIDTH, room);
             let shrink = ((w + ISLAND_GAP) * shown).round();
             for rect in [&mut l.top_bar, &mut l.tabs, &mut l.editor, &mut l.text] {
                 rect.w = (rect.w - shrink).max(0.0);
@@ -709,15 +645,15 @@ impl App {
                 Rect::new(l.editor.right(), top, gap, h),
             )
         } else {
-            let room = l.editor.h - terminal::EDITOR_MIN - ISLAND_GAP;
-            if room < terminal::MIN_HEIGHT {
+            let room = l.editor.h - dock::EDITOR_MIN - ISLAND_GAP;
+            if room < dock::MIN_HEIGHT {
                 return (Rect::default(), Rect::default());
             }
-            let h = match self.terminal.height {
+            let h = match self.docks.height {
                 h if h > 0.0 => h,
-                _ => terminal::DEFAULT_HEIGHT,
+                _ => dock::DEFAULT_HEIGHT,
             };
-            let h = h.clamp(terminal::MIN_HEIGHT, room);
+            let h = h.clamp(dock::MIN_HEIGHT, room);
             let shrink = ((h + ISLAND_GAP) * shown).round();
             for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
                 rect.h = (rect.h - shrink).max(0.0);
@@ -748,7 +684,7 @@ impl App {
     ///
     /// 打开、收起的动画里面板整个从窗口边上滑进滑出（下面的滑到状态栏后面，右边的滑出窗口），
     /// 这时编辑区仍然显示在它后面。
-    fn place_full_terminal(&mut self, column: Rect, shown: f32, right: bool) -> Rect {
+    fn place_full_dock(&mut self, column: Rect, shown: f32, right: bool) -> Rect {
         let l = &mut self.layout;
         let slide = 1.0 - shown;
         let card = if right {
@@ -778,22 +714,16 @@ impl App {
     /// 标签栏以下的内容区域。最大化、还原途中按同一进度在两者之间过渡，不随面板的边移动。
     pub(crate) fn overlay_area(&self) -> Rect {
         let editor = self.layout.editor;
-        let Some(dock) = self.terminal.fullscreen_dock() else {
+        let Some(dock) = self.docks.fullscreen_dock() else {
             return editor;
         };
-        let fill = self.terminal.dock(dock).fill();
-        let dock_card = self.terminal_dock_card(dock);
+        let fill = self.docks.dock(dock).fill();
+        let dock_card = self.dock_card(dock);
         if fill <= 0.0 || dock_card.w <= 0.0 {
             return editor;
         }
-        let card = if self.terminal.group_dock(self.terminal.group_at) == dock
-            && !self.terminal_in_editor()
-        {
-            self.terminal_content_card_in(self.layout.column)
-        } else {
-            self.layout.column
-        };
-        let top = card.y + terminal::header_height(card);
+        let card = self.layout.column;
+        let top = card.y + crate::app::dock::header_height(card);
         let full = Rect::new(card.x, top, card.w, card.bottom() - top);
         if fill >= 1.0 {
             return full;
@@ -812,14 +742,7 @@ impl App {
     pub(crate) fn overlay_top(&self) -> f32 {
         let area = self.overlay_area();
         if area != self.layout.editor {
-            if self
-                .terminal
-                .fullscreen_dock()
-                .is_some_and(|dock| self.terminal.dock(dock).grow.is_some())
-            {
-                return area.y;
-            }
-            return self.terminal_find_bar().map_or(area.y, |bar| bar.bottom());
+            return area.y;
         }
         if self.layout.search.h > 0.0 {
             self.layout.search.bottom()
@@ -848,21 +771,16 @@ impl App {
 
     /// 绘制一帧之前推进动画、滚动和预览，并重新排版。
     pub(in crate::app) fn prepare_frame(&mut self) {
-        self.check_lsp_rename();
-        self.track_lsp();
         self.vim_sync();
         self.settle_animations();
         self.advance_wheel_glide();
         self.advance_fling(Instant::now());
         self.continue_drag_scroll();
-        self.track_modules();
+        self.track_presence();
         self.track_about_logo();
-        self.track_lsp_settings();
-        self.track_commit_bars();
         self.track_search_rows();
         self.track_words();
         self.track_suggest();
-        self.git_follow_active();
         self.relayout();
         self.run_when_loaded();
         self.advance_search();
@@ -950,8 +868,6 @@ impl App {
             self.bars.find.open || self.bars.find.pending_jump.is_some() || self.vim_highlights();
         self.frame.dirty |=
             self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
-        // 终端查找同样按时间片进行：这一帧之后再找一个时间片，没找完就马上绘制下一帧。
-        self.frame.dirty |= self.terminal_find_tick();
         // 动画帧按显示器的刷新率安排。winit 在 macOS 上请求重画后立即绘制，不等待屏幕刷新，
         // 因此不能直接置 `dirty`，否则绘制频率会远高于刷新率。
         self.schedule_frame(started);
@@ -960,7 +876,6 @@ impl App {
         self.publish_selection();
         #[cfg(target_os = "linux")]
         self.share_primary_selection();
-        self.after_terminal_frame();
         self.frame.presented += 1;
 
         let loading = self.editor.active().is_some_and(|d| d.is_pending());
@@ -1026,7 +941,6 @@ impl App {
                 self.set_preview_mode(noto_editor::PreviewMode::Preview);
                 self.request_redraw();
             }
-            Next::Terminal => self.toggle_terminal(),
             Next::Search(query) => {
                 self.show_global_search(false, Some(query));
             }
@@ -1044,10 +958,6 @@ impl App {
                 }
                 self.request_redraw();
             }
-        }
-        let ready = self.terminal_ready();
-        if let Some(command) = self.frame.bench.terminal_command(ready) {
-            self.terminal_input(format!("{command}\n").into_bytes());
         }
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         let done = !self.caches.highlight_pending && (!searching || self.bars.search.is_complete());

@@ -212,25 +212,16 @@ fn edits_refresh_the_outline_after_a_pause() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 大纲移到右侧辅助栏成为标签，下方的终端留在原处；再移到下方辅助栏；关闭标签后回到文件树
-/// 下方，`⌘7` 在侧栏中显示它。
+/// 大纲移到右侧辅助栏成为标签；再移到下方辅助栏；关闭标签后回到文件树下方，`⌘7` 在侧栏中
+/// 显示它。
 #[test]
 fn the_outline_moves_into_an_aux_panel_and_back() {
     use crate::app::AuxTab;
     use noto_config::OutlinePosition;
     let (mut app, dir) = outline_app("outline-aux", false);
-    // 下方面板里有一个终端（不启动辅助进程）。
-    app.config.terminal_enabled = Some(true);
-    app.terminal.primary.open = true;
-    let size = app.terminal_size();
-    app.terminal
-        .tabs
-        .push(crate::app::terminal::TermTab::new(1, size));
     app.set_outline_position(OutlinePosition::Right);
     paint(&mut app);
     assert!(app.outline_tab_shown() && app.layout.outline.x > app.layout.editor.right());
-    let primary = crate::app::terminal::Dock::Primary;
-    assert!(app.terminal.dock_has_tabs(primary) && app.terminal.dock_visible(primary));
 
     app.move_aux_tab(AuxTab::Outline, false);
     paint(&mut app);
@@ -253,7 +244,7 @@ fn the_outline_moves_into_an_aux_panel_and_back() {
 #[test]
 fn the_outline_drags_between_the_sidebar_and_an_aux_panel() {
     use crate::app::AuxTab;
-    use crate::app::terminal::HeaderHit;
+    use crate::app::dock::PanelHit;
     use noto_config::OutlinePosition;
     let (mut app, dir) = outline_app("outline-drag", false);
     let drag = |app: &mut App, from: (f32, f32), to: (f32, f32)| {
@@ -280,9 +271,9 @@ fn the_outline_drags_between_the_sidebar_and_an_aux_panel() {
 
     let tab = app
         .hits
-        .terminal
+        .dock
         .iter()
-        .find(|(_, h)| *h == HeaderHit::AuxTab(AuxTab::Outline));
+        .find(|(_, h)| *h == PanelHit::AuxTab(AuxTab::Outline));
     let rect = tab.unwrap().0;
     let tree = app.layout.tree;
     drag(

@@ -18,10 +18,6 @@ impl App {
             self.set_cursor_icon(CursorIcon::Default);
             return;
         }
-        if matches!(self.pointer.drag, Drag::DiffSplit { .. }) {
-            self.set_cursor_icon(CursorIcon::ColResize);
-            return;
-        }
         // 拖动选中的文字时显示箭头，按住复制键时显示复制样式。
         if matches!(self.pointer.drag, Drag::MoveText { moving: true, .. }) {
             let copy = self.drop_copies();
@@ -32,16 +28,10 @@ impl App {
             });
             return;
         }
-        // 新建工作树对话框打开时只判断对话框自身：
+        // 对话框打开时只判断对话框自身：
         // 名称输入框上显示文本光标（I 形），其余位置显示箭头。
         if self.overlays.form_dialog.is_some() {
-            let in_field = if self.picker_chooses_form_base() {
-                crate::app::workspace::picker::picker_parts(self, self.layout.picker)
-                    .bar
-                    .contains(x, y)
-            } else {
-                self.dialog_part_at(x, y) == Some(crate::layout::DialogPart::Branch)
-            };
+            let in_field = self.dialog_part_at(x, y) == Some(crate::layout::DialogPart::Branch);
             let icon = if in_field {
                 CursorIcon::Text
             } else {
@@ -84,11 +74,6 @@ impl App {
             return;
         }
 
-        // 语言提示卡片上：链接显示手形，文字显示文本光标，其余位置显示箭头。
-        if let Some(icon) = self.lsp_tip_cursor(x, y) {
-            self.set_cursor_icon(icon);
-            return;
-        }
         // 在文件中查找的对话框上：边缘显示改变大小的指针，输入框上显示文本光标，其余位置显示箭头。
         let edge = match self.pointer.drag {
             Drag::SearchDialogEdge { edge, .. } => Some(Some(DialogPart::Edge(edge.0, edge.1))),
@@ -120,25 +105,15 @@ impl App {
             return;
         }
 
-        // 源代码、差异、Markdown 预览和日志详情仅在最上层的目标为文字时显示文本光标；拖选差异、
-        // 预览和日志详情期间保持显示。
+        // 源代码和 Markdown 预览仅在最上层的目标为文字时显示文本光标；拖选预览期间保持显示。
         let target = self.target_at(x, y);
-        let in_text = (self.active_shows_text() && self.layout.text.contains(x, y)
-            || self.over_diff_text(x, y))
+        let in_text = self.active_shows_text()
+            && self.layout.text.contains(x, y)
             && x < self.layout.editor.right() - SCROLLBAR_HIT
-            && matches!(target, Target::Editor | Target::InlineBlame(_));
-        // 日志详情中可选择的文字上（不含可点击的提交号和文件）显示文本光标。
+            && matches!(target, Target::Editor);
         let in_field = self.field_at(x, y).is_some()
-            || matches!(
-                self.pointer.drag,
-                Drag::LogText
-                    | Drag::MarkdownText
-                    | Drag::DiffSelect { .. }
-                    | Drag::DiffSelectRead { .. }
-                    | Drag::DiffColumns { .. }
-            )
-            || matches!(target, Target::MarkdownText(None))
-            || (matches!(target, Target::LogText) && self.log_text_at(x, y, false).is_some());
+            || matches!(self.pointer.drag, Drag::MarkdownText)
+            || matches!(target, Target::MarkdownText(None));
 
         let icon = if let Hover::ResizeEdge(direction) = self.pointer.hover {
             resize_cursor(direction)
@@ -166,25 +141,7 @@ impl App {
                 noto_editor::panes::Axis::Row => CursorIcon::ColResize,
                 noto_editor::panes::Axis::Column => CursorIcon::RowResize,
             }
-        } else if let Some(index) = self.active_terminal_group_split() {
-            if self.terminal_group_split_column(index) {
-                CursorIcon::RowResize
-            } else {
-                CursorIcon::ColResize
-            }
-        } else if self.active_terminal_list_edge().is_some() {
-            CursorIcon::ColResize
-        } else if self.active_terminal_split().is_some() {
-            if self.terminal_group_right() {
-                CursorIcon::RowResize
-            } else {
-                CursorIcon::ColResize
-            }
-        } else if matches!(self.pointer.drag, Drag::GitPanelDivider { .. })
-            || self.pointer.hover == Hover::GitPanel(crate::app::git::panel::PanelHit::Divider)
-        {
-            CursorIcon::RowResize
-        } else if let (Drag::TerminalDivider { dock, .. }, _) | (_, Hover::TerminalDivider(dock)) =
+        } else if let (Drag::DockDivider { dock, .. }, _) | (_, Hover::DockDivider(dock)) =
             (&self.pointer.drag, &self.pointer.hover)
         {
             if self.dock_right(*dock) {
@@ -201,37 +158,20 @@ impl App {
         } else if matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
-                | Drag::LogDivider { .. }
-                | Drag::LogBranches { .. }
-                | Drag::DiffFiles { .. }
-                | Drag::LogColumn { .. }
-        ) || matches!(
-            self.pointer.hover,
-            Hover::Splitter
-                | Hover::Log(crate::app::git::log::LogTarget::Divider)
-                | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
-                | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
-                | Hover::Diff(crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split)
-        ) {
+        ) || matches!(self.pointer.hover, Hover::Splitter) {
             CursorIcon::ColResize
         } else if matches!(
             self.pointer.hover,
-            Hover::Log(crate::app::git::log::LogTarget::Line(..))
-                | Hover::TerminalBlock(_)
-                | Hover::Diff(crate::app::DiffTarget::Sticky(..))
-                | Hover::MarkdownLink(_)
+            Hover::MarkdownLink(_)
                 | Hover::MarkdownInsert(..)
                 | Hover::MarkdownToc(
                     crate::app::preview::markdown::TocTarget::Heading(_)
                         | crate::app::preview::markdown::TocTarget::Pin
                 )
-        ) || matches!(target, Target::BlameOpen(_))
-            || matches!(target, Target::InlineBlame(_)) && self.command_held()
-            || self.terminal.link.is_some()
-            || self.pointer.link.is_some()
+        ) || self.pointer.link.is_some()
             || matches!(target, Target::Panel(Hover::Panel(PanelButton::OpenFolder)))
         {
-            // 提交图中的线可点击（沿线跳转）；终端中命令块的色带和吸顶的命令行同样可点击。
+            // 提交图中的线可点击（沿线跳转）。
             CursorIcon::Pointer
         } else if matches!(self.pointer.drag, Drag::MarkdownBlock) {
             CursorIcon::Grabbing

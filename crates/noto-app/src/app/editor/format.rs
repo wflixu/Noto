@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use ropey::Rope;
 use noto_core::Change;
 use noto_editor::format::{
-    Cancel, FormatError, FormatRange, Formatted, Formatter, Job, Plan, Program, Survey, Task,
+    Cancel, FormatError, FormatRange, Formatted, Formatter, Job, Plan, Program, Task,
 };
 use noto_i18n::t;
 
@@ -39,16 +39,14 @@ pub(in crate::app) fn task_commands(config: &Config, task: Task) -> &BTreeMap<St
     }
 }
 
-/// 返回设置 `config` 中在主机 `host`（`None` 为本机）上运行时 `language` 的 `task` 命令。格式化
-/// 命令中主机的设置（`remote.hosts`）优先于全局的设置，修复命令只有全局的设置。
+/// 返回设置 `config` 中 `language` 的 `task` 命令。
 pub(in crate::app) fn host_command<'a>(
     config: &'a Config,
     task: Task,
     language: &str,
-    host: Option<&str>,
 ) -> Option<&'a String> {
     match task {
-        Task::Format => config.format_command(language, host),
+        Task::Format => config.format_commands.get(language),
         Task::Fix => config.fix_commands.get(language),
     }
 }
@@ -133,46 +131,6 @@ impl FormatState {
     }
 }
 
-/// 提交前修复或格式化一个文件所用工具的设置（见 [`App::commit_tool`]）。
-pub(in crate::app) struct CommitTool {
-    /// 要做的事：修复或格式化。
-    task: Task,
-    /// 文件的语言。
-    language: &'static noto_syntax::Language,
-    /// 设置中写的命令：项目设置优先于用户设置。
-    configured: Option<String>,
-    /// 项目设置中写的命令。
-    project: Option<String>,
-}
-
-impl CommitTool {
-    /// 选择提交前修复或格式化文件 `path` 的工具；没有可用的工具、或需要先征得用户同意时返回
-    /// `None`，该文件不做这一步。
-    ///
-    /// 尚未允许运行的项目工具或项目命令跳过，提交途中不弹出询问；用户此前的选择取自 `state`。
-    /// `root` 是打开的目录。逐级检查项目中的文件，应在后台线程调用。
-    pub(in crate::app) fn plan(
-        &self,
-        survey: &mut Survey,
-        path: &Path,
-        root: Option<&Path>,
-        state: &noto_config::State,
-    ) -> Option<(Plan, Duration)> {
-        let configured = self.configured.as_deref();
-        let mut plan = survey
-            .plan(self.task, self.language, path, root, configured)
-            .ok()?;
-        if let Some(approval) = approval(&plan, root, self.project.as_deref()) {
-            match approval.choice(state) {
-                Some(true) => {}
-                Some(false) if approval.searchable => plan.use_system(),
-                _ => return None,
-            }
-        }
-        Some((plan, TIMEOUT))
-    }
-}
-
 /// 一次格式化在选好工具之后要用到的内容。
 struct Launch {
     task: Task,
@@ -184,8 +142,6 @@ struct Launch {
     /// 送去格式化的内容。
     sent: Rope,
     line_ending: noto_core::LineEnding,
-    /// 文件是否在远端主机上。
-    remote: bool,
     root: Option<PathBuf>,
     /// 项目设置中为这种语言写的命令。
     project: Option<String>,
@@ -277,9 +233,6 @@ impl App {
 
     /// 格式化当前文档；`selection` 为 `true` 时只处理选中部分。
     fn format_current(&mut self, selection: bool) {
-        if self.lsp_format(selection) {
-            return;
-        }
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -293,44 +246,9 @@ impl App {
         }
     }
 
-    /// 返回提交前对磁盘上的文件 `path` 执行 `task`（修复或格式化）所用工具的设置；该文件不做
-    /// 这一步时返回 `None`。
-    ///
-    /// 工具的选法与手动修复、格式化相同（项目设置 `project` 优先于用户设置）。保存时不修复、
-    /// 不格式化的语言、远端的文件都跳过。不访问磁盘，工具由 [`CommitTool::plan`] 在后台选择。
-    pub(in crate::app) fn commit_tool(
-        &self,
-        path: &Path,
-        project: Option<&Config>,
-        task: Task,
-    ) -> Option<CommitTool> {
-        if noto_backend::is_remote(path) {
-            return None;
-        }
-        let name = path.file_name()?.to_string_lossy();
-        let language = noto_syntax::detect(&name);
-        let excluded =
-            |config: &Config| (config.format_on_save_exclude.iter()).any(|l| l == language.id);
-        if excluded(&self.config) || project.is_some_and(excluded) {
-            return None;
-        }
-        let command = |config: &Config| task_commands(config, task).get(language.id).cloned();
-        let project = project.and_then(command);
-        let configured = project.clone().or_else(|| command(&self.config));
-        Some(CommitTool {
-            task,
-            language,
-            configured,
-            project,
-        })
-    }
-
-    /// 返回用户设置中 `language` 的 `task` 命令。格式化命令按打开的目录所在的主机选用，主机的
-    /// 设置（`remote.hosts`）优先于全局的设置。修复命令只有全局的设置。
+    /// 返回用户设置中 `language` 的 `task` 命令。
     pub(in crate::app) fn user_command(&self, task: Task, language: &str) -> Option<String> {
-        let host = self.workspace_host();
-        let host = host.as_ref().map(noto_backend::Target::as_str);
-        host_command(&self.config, task, language, host).cloned()
+        host_command(&self.config, task, language).cloned()
     }
 
     /// 是否需要在保存（`⌘S`）前先修复或格式化文档 `id`。
@@ -383,14 +301,9 @@ impl App {
 
     /// 返回已打开目录中的格式化设置（`.noto/config.json` 的 `format` 一节）。
     ///
-    /// 未打开目录或没有该文件时返回 `None`，无法识别的内容在标准错误输出中提示。远端目录的项目
-    /// 配置经连接读取，不在界面线程上等待：用打开目录、保存项目配置时在后台读到的（见
-    /// [`App::remote_project`]）。
+    /// 未打开目录或没有该文件时返回 `None`，无法识别的内容在标准错误输出中提示。
     pub(in crate::app) fn project_format(&self) -> Option<Config> {
         let root = self.editor.root()?;
-        if noto_backend::is_remote(root) {
-            return self.remote_project(root).cloned();
-        }
         let (config, problems) = Config::load_project(root)?;
         for problem in problems {
             eprintln!("winc: .noto/config.json：{problem}");
@@ -517,7 +430,6 @@ impl App {
             range,
             sent,
             line_ending,
-            remote: noto_backend::is_remote(&path),
             root,
             project,
         };
@@ -1048,9 +960,7 @@ fn fit(mut plan: Plan, launch: &Launch, formatter: &Formatter) -> Result<Plan, F
         plan.restrict(range)?;
     }
     // 命令中的相对路径指向不存在的程序时直接报错，无需询问能否运行。
-    // 远端程序在运行前查找，此处无需额外向远端发送请求。
     if matches!(plan.program, Program::Project { .. })
-        && !launch.remote
         && formatter.path_installed(&plan) == Some(false)
     {
         return Err(FormatError::Missing {

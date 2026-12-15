@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use noto_config::{PROJECT_EXTENSION, ProjectError, ProjectKind, read_project, write_project};
+use noto_config::{PROJECT_EXTENSION, ProjectError, read_project, write_project};
 use noto_i18n::t;
 
 use super::files::Pick;
@@ -47,7 +47,7 @@ pub(crate) fn project_folders(file: &Path) -> Result<ProjectFolders, ProjectErro
         }
     }
     Ok(ProjectFolders {
-        native: noto_config::is_project_file(file) && !noto_backend::is_remote(file),
+        native: noto_config::is_project_file(file),
         file: given(file.to_path_buf()),
         root,
         extra,
@@ -57,12 +57,6 @@ pub(crate) fn project_folders(file: &Path) -> Result<ProjectFolders, ProjectErro
 /// `path` 是否为项目文件（不是同名的目录）。
 pub(crate) fn is_project(path: &Path) -> bool {
     noto_config::project_kind(path).is_some() && !noto_backend::fs::is_dir(path)
-}
-
-/// 按名字判断 `path` 是否为在远端主机上可以打开的项目文件：直接列出 `folders` 的几种。IDEA 的
-/// 项目要按目录结构找出模块，远端的目录不做这一步。
-pub(crate) fn opens_on_host(path: &Path) -> bool {
-    noto_config::project_kind(path).is_some_and(|kind| kind != ProjectKind::Idea)
 }
 
 /// 读取项目文件 `file` 失败时的提示。
@@ -103,10 +97,7 @@ impl App {
     pub(in crate::app) fn sync_project_offer(&mut self) {
         let current = self.editor.workspace.as_ref().and_then(|ws| ws.project());
         let wanted = (self.editor.active().and_then(|doc| doc.path.as_deref()))
-            .filter(|path| match noto_backend::is_remote(path) {
-                true => opens_on_host(path),
-                false => noto_config::project_kind(path).is_some(),
-            })
+            .filter(|path| noto_config::project_kind(path).is_some())
             .filter(|path| current != Some(*path))
             .map(Path::to_path_buf);
         if wanted == self.disk.project_offer {
@@ -149,7 +140,6 @@ impl App {
     /// 不加入本窗口，交给整个应用另选窗口（开着其所在目录的窗口、没有打开目录的窗口或新窗口）。
     pub(in crate::app) fn open_picked_file(&mut self, path: &Path) {
         let outside = self.config.open_files_in_new_window == Some(true)
-            && !noto_backend::is_remote(path)
             && !is_project(path)
             && !self.is_folder(path)
             && (self.editor.workspace.as_ref()).is_some_and(|ws| ws.folder_of(path).is_none());
@@ -164,8 +154,6 @@ impl App {
     /// 返回打开 `path` 时要打开的目录；`path` 为项目文件时一并返回其目录。读取项目文件失败时
     /// 提示原因并返回 `None`。
     ///
-    /// 远端路径不在界面线程上读取：只有连接时已读好的项目文件（见 `Shared::remote_project`）
-    /// 按项目打开，其余按目录打开。
     pub(in crate::app) fn folder_target(
         &mut self,
         path: &Path,
@@ -185,24 +173,12 @@ impl App {
 
     /// 打开 `path` 时是否按项目打开，见 [`Self::folder_target`]。
     fn opens_project(&self, path: &Path) -> bool {
-        match noto_backend::is_remote(path) {
-            true => self.fetched_project(path).is_some(),
-            false => is_project(path),
-        }
+        is_project(path)
     }
 
-    /// 项目文件 `file` 中的目录：远端的文件取连接时已读好的内容，没有时按无效处理。
+    /// 项目文件 `file` 中的目录。
     pub(in crate::app) fn project_of(&self, file: &Path) -> Result<ProjectFolders, ProjectError> {
-        match noto_backend::is_remote(file) {
-            true => self.fetched_project(file).ok_or(ProjectError::Invalid),
-            false => project_folders(file),
-        }
-    }
-
-    /// 连接时在后台读好的远端项目文件 `file`；最近读好的不是该文件时为 `None`。
-    fn fetched_project(&self, file: &Path) -> Option<ProjectFolders> {
-        let fetched = self.link.shared.remote_project.borrow();
-        fetched.as_ref().filter(|p| p.file == file).cloned()
+        project_folders(file)
     }
 
     /// 提示项目文件 `file` 读取失败的原因。
@@ -210,11 +186,9 @@ impl App {
         self.notify(NoticeKind::Error, project_error(file, error));
     }
 
-    /// 打开项目文件 `file`：远端的文件先在后台连接并读取，其余同 [`Self::open_folder`]。
+    /// 打开项目文件 `file`，同 [`Self::open_folder`]。
     pub(in crate::app) fn open_project_file(&mut self, file: &Path) {
-        if !self.reopen_remote(file) {
-            self.open_folder(file);
-        }
+        self.open_folder(file);
     }
 
     /// 用项目 `project` 中的目录替换附加目录并记录项目文件；不可用的目录跳过并提示。
@@ -264,7 +238,7 @@ impl App {
     /// 打开的目录 `root` 是基于目录的 IDEA 项目时，加入在它之外的模块目录（见
     /// [`noto_config::idea_folders`]）；已有附加的目录时不加。
     pub(in crate::app) fn add_idea_modules(&mut self, root: &Path) {
-        if noto_backend::is_remote(root) || !self.extra_folders().is_empty() {
+        if !self.extra_folders().is_empty() {
             return;
         }
         let modules = noto_config::idea_folders(root);
@@ -299,14 +273,13 @@ impl App {
         self.pick(Pick::SaveProject);
     }
 
-    /// 「将项目另存为…」建议的文件名和起始目录：文件名取打开的目录名，放在该目录中；该目录在远端
-    /// 时起始目录由面板决定，项目文件保存在本机。
+    /// 「将项目另存为…」建议的文件名和起始目录：文件名取打开的目录名，放在该目录中。
     pub(in crate::app) fn project_save_place(&self) -> (String, Option<PathBuf>) {
         let Some(root) = self.editor.root() else {
             return (format!(".{PROJECT_EXTENSION}"), None);
         };
         let name = format!("{}.{PROJECT_EXTENSION}", noto_editor::display_name(root));
-        let dir = (!noto_backend::is_remote(root)).then(|| root.to_path_buf());
+        let dir = Some(root.to_path_buf());
         (name, dir)
     }
 

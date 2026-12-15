@@ -267,13 +267,9 @@ pub(in crate::app) fn macos_folder_items(
 }
 
 impl App {
-    /// 返回状态栏路径所对应的文件。差异标签优先使用右侧文件，其次使用左侧文件。
+    /// 返回状态栏路径所对应的文件。
     fn crumb_path(&self) -> Option<&Path> {
-        let doc = self.editor.active()?;
-        doc.path.as_deref().or_else(|| {
-            let diff = doc.diff.as_deref()?;
-            diff.new.path.as_deref().or(diff.old.path.as_deref())
-        })
+        self.editor.active()?.path.as_deref()
     }
 
     /// 返回当前文件在状态栏上显示的路径段；没有活动文档时返回空列表。
@@ -409,8 +405,8 @@ impl App {
             return;
         };
 
-        // 远端的目录在后台读取，系统菜单打开期间无法换上内容：在窗口中画出菜单。
-        let own = noto_backend::is_remote(dir) || self.window.handle.is_none();
+        // 没有系统窗口时在窗口中画出菜单。
+        let own = self.window.handle.is_none();
         if !cfg!(target_os = "macos") || own {
             let mut popup = PopupMenu::new(Vec::new(), (rect.x, rect.y), false);
             popup.levels[0] = folder_level(dir);
@@ -418,8 +414,6 @@ impl App {
             self.overlays.context_menu = Some(ContextMenu {
                 target: crate::app::input::context_menu::MenuTarget::Folder,
                 entries: Vec::new(),
-                branches: Vec::new(),
-                stashes: Vec::new(),
                 recent: Vec::new(),
                 popup: Some(popup),
             });

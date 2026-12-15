@@ -1,4 +1,4 @@
-//! 命令：显示名、英文名、分组、所属模块、能否在差异和终端里执行，以及是否在命令面板中列出。
+//! 命令：显示名、英文名、分组、所属模块，以及是否在命令面板中列出。
 
 use super::*;
 
@@ -19,8 +19,6 @@ pub enum Action {
     GoToSymbol,
     GoToLine,
     GoToDefinition,
-    /// 转到光标处符号的实现，只由语言服务器查找。
-    GoToImplementation,
     OpenLink,
     FindReferences,
     GoBack,
@@ -28,7 +26,6 @@ pub enum Action {
     Settings,
     ExportSettings,
     ImportSettings,
-    ReleaseNotes,
     RecentNotices,
     KeyboardShortcuts,
     RecordKeys,
@@ -45,10 +42,6 @@ pub enum Action {
     SaveProjectAs,
     /// 选择项目文件并打开。
     OpenProject,
-    RemoteConnect,
-    RemoteDisconnect,
-    /// 把打开的目录所在主机上的一个端口转发到本机。
-    RemoteForwardPort,
     OpenRecent,
     /// 清空最近列表。
     ClearRecent,
@@ -105,7 +98,6 @@ pub enum Action {
     CopyKeyPath,
     RevealActiveFile,
     RevealActiveInTree,
-    OpenInTerminal,
     /// 退出后再次启动，恢复上次的目录、标签和未保存的内容。
     Restart,
     Quit,
@@ -272,10 +264,6 @@ pub enum Action {
     Format,
     FormatSelection,
     Fix,
-    /// 把当前文档（有选区时是选中部分）与剪贴板中的文字比较。
-    CompareWithClipboard,
-    /// 把当前文档与磁盘上已保存的版本比较。
-    CompareWithSaved,
 
     Find,
     Replace,
@@ -341,200 +329,13 @@ pub enum Action {
     ToggleReadOnly,
     /// 把窗口里的全部标签设为只读或恢复。
     ToggleReadOnlyAll,
-    /// 启动当前文档的语言服务器。
-    LspStart,
-    /// 停止当前文档的语言服务器。
-    LspStop,
-    /// 重启当前文档的语言服务器。
-    LspRestart,
-    /// 跳到当前文档的下一处诊断。
-    LspNextProblem,
-    /// 跳到当前文档的上一处诊断。
-    LspPreviousProblem,
-    /// 显示光标处的语言服务器说明。
-    LspHover,
-    /// 请求语言服务器补全。
-    LspComplete,
-    /// 显示光标处的代码操作。
-    LspCodeActions,
-    /// 重命名光标处的符号。
-    LspRename,
-    NextDifference,
-    PreviousDifference,
-    /// 两个文件的比较中：把光标处的一段改动复制到左侧的文件。
-    DiffCopyToLeft,
-    /// 两个文件的比较中：把光标处的一段改动复制到右侧的文件。
-    DiffCopyToRight,
-    /// 差异里的下一个文件。
-    NextDiffFile,
-    /// 差异里的上一个文件。
-    PreviousDiffFile,
-    /// 切换差异的单栏显示和并排显示。
-    ToggleDiffLayout,
-    GitShowChanges,
-    /// 打开「未提交的更改」标签：所有未提交的更改按文件依次排在一个标签里。
-    GitShowAllChanges,
-    /// 点击提交视图中的文件时是否在「未提交的更改」标签中查看（`git.combinedDiff`）。
-    GitToggleCombinedDiff,
-    /// 更改列表：显示选中文件的差异，焦点移到差异上。
-    ChangesShowDiff,
-    /// 更改列表：在编辑区打开选中的文件。
-    ChangesOpenSource,
-    /// 更改列表：回滚选中的文件（先确认）。
-    ChangesRollback,
-    GitShowLog,
-    GitGoToRevision,
-    /// 日志：编辑选中提交的说明。
-    GitRewordCommit,
-    /// 日志：转到选中提交的子提交。
-    GitGoToChildCommit,
-    /// 日志：转到选中提交的父提交（合并提交是第一个父提交）。
-    GitGoToParentCommit,
-    /// 在只读标签中打开 Git 操作的输出。
-    GitShowOutput,
-    /// 用设置的模型生成提交信息；正在生成时取消。
-    GitGenerateCommitMessage,
-    /// 克隆仓库。
-    GitClone,
-    /// 在当前目录中初始化仓库。
-    GitInit,
-    /// 打开提交视图并展开位置选择器。
-    GitSwitchRepository,
-    GitAddRepository,
-    GitSwitchWorktree,
-    GitNewWorktree,
-    /// 展开分支选择器（提交视图里从分支行，否则从状态栏）。
-    GitSwitchBranch,
-    /// 打开新建分支的对话框（从当前分支）。
-    GitNewBranch,
-    /// 获取远程仓库的更新。
-    GitFetch,
-    /// 拉取当前分支的上游。
-    GitPull,
-    /// 拉取当前分支的上游并变基。
-    GitPullRebase,
-    /// 打开拉取对话框：选远程和分支拉取到当前分支。
-    GitPullFrom,
-    /// 推送当前分支（没有上游时推上去并设为上游）。
-    GitPush,
-    /// 打开推送对话框：选远程和目标分支推送。
-    GitPushTo,
-    /// 和上游同步：先拉取再推送。
-    GitSync,
-    /// 储藏工作区里的更改（输入说明）。
-    GitStash,
-    /// 把全部更改加入暂存区，未跟踪的文件除外。
-    GitStageAll,
-    /// 把暂存区中的全部内容移出暂存区。
-    GitUnstageAll,
-    /// 把当前文件的更改加入暂存区。
-    GitStageFile,
-    GitFileHistory,
-    /// 将当前文件与指定分支或标签中的版本比较。
-    GitCompareWithBranch,
-    /// 当前文件中选中的几行的历史。
-    GitSelectionHistory,
-    GitBlame,
-    ShowCommit,
-    GitRevertChange,
-    ToggleTerminal,
-    /// 显示或隐藏终端面板，与焦点位置无关。
-    ToggleTerminalPanel,
-    /// 展开或收起另一侧的停靠面板。
-    ToggleOtherTerminalPanel,
-    /// 启用终端模块；模块关闭时列出，使内置终端可以从命令面板找到。
-    EnableTerminal,
-    /// 运行当前选中的配置；运行中时重新运行。
-    RunConfiguration,
-    /// 在终端中运行当前标签的文件（见 `App::run_active_file`）。
-    RunCurrentFile,
-    /// 选择运行按钮和新建的终端使用的 Python 解释器（见 `App::open_python_picker`）。
-    SelectPythonInterpreter,
-    /// 停止当前选中的配置。
-    StopConfiguration,
-    /// 打开运行配置文件。
-    EditRunConfigurations,
     /// 发送 `.http` 文件中光标所在的请求（见 `App::send_http_request`）。
     SendHttpRequest,
-    ClearTerminal,
-    /// 复制终端的选区。
-    TerminalCopy,
-    /// 把剪贴板粘贴到终端（见 `App::terminal_paste`）。
-    TerminalPaste,
-    NewTerminal,
-    /// 在当前编辑器窗格新建终端，不打开终端面板（见 `App::new_editor_terminal`）。
-    NewEditorTerminal,
-    CloseTerminal,
-    NextTerminal,
-    PreviousTerminal,
-    SplitTerminal,
-    /// 终端：把正在看的标签移到正在用的一栏后面新加的一栏（见 `App::move_terminal_to_new_group`）。
-    MoveTerminalToGroup,
-    /// 将终端标签移到另一侧的停靠面板。
-    MoveTerminalToOtherDock,
-    /// 把当前终端标签移到编辑区，保留运行中的程序。
-    MoveTerminalToEditor,
-    /// 把编辑区中的终端标签移回终端面板。
-    MoveTerminalToPanel,
-    NextTerminalPane,
-    PreviousTerminalPane,
-    FocusTerminal1,
-    FocusTerminal2,
-    FocusTerminal3,
-    FocusTerminal4,
-    FocusTerminal5,
-    FocusTerminal6,
-    FocusTerminal7,
-    FocusTerminal8,
-    FocusTerminal9,
-    FindInTerminal,
-    MaximizeTerminal,
-    /// 把终端翻到回滚缓冲的最上面。
-    ScrollTerminalTop,
-    /// 把终端翻回最新的输出。
-    ScrollTerminalBottom,
-    ToggleTerminalPosition,
     InstallShellCommand,
     UninstallShellCommand,
-    RenameTerminal,
-    PreviousCommand,
-    NextCommand,
-    FoldOutput,
-    UnfoldOutput,
-    NextError,
-    PreviousError,
-    SendToTerminal,
-}
-
-/// 可选模块。
-///
-/// 属于模块的命令只在模块开着时出现在命令面板里、响应快捷键。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Module {
-    /// Git 模块。
-    Git,
-    /// 终端模块。
-    Terminal,
-    /// 远程模块。
-    Remote,
-    /// 语言服务器模块。
-    Lsp,
 }
 
 impl Action {
-    /// 按显示顺序聚焦第 1 至第 9 个终端的命令，供数字键绑定和编号查询共用。
-    pub const TERMINAL_FOCUS: [Self; 9] = [
-        Self::FocusTerminal1,
-        Self::FocusTerminal2,
-        Self::FocusTerminal3,
-        Self::FocusTerminal4,
-        Self::FocusTerminal5,
-        Self::FocusTerminal6,
-        Self::FocusTerminal7,
-        Self::FocusTerminal8,
-        Self::FocusTerminal9,
-    ];
-
     /// 按顺序切到编辑区第 1 至第 9 个标签页的命令，供数字键绑定和编号查询共用。
     pub const TAB_FOCUS: [Self; 9] = [
         Self::FocusTab1,
@@ -551,13 +352,6 @@ impl Action {
     /// 返回切换标签页命令的标签下标（从 0 起），其他命令返回 `None`。
     pub fn tab_index(self) -> Option<usize> {
         Self::TAB_FOCUS.iter().position(|action| *action == self)
-    }
-
-    /// 返回终端聚焦命令的标签下标（从 0 起），其他命令返回 `None`。
-    pub fn terminal_index(self) -> Option<usize> {
-        Self::TERMINAL_FOCUS
-            .iter()
-            .position(|action| *action == self)
     }
 
     /// 返回命令在配置文件中的名字：变体名，首字母小写（如 `quickOpen`）。
@@ -578,18 +372,8 @@ impl Action {
     pub(crate) fn unbound_scope(self) -> super::When {
         match self {
             Self::CopyAsPrompt => super::When::Tree,
-            Self::DiffCopyToLeft | Self::DiffCopyToRight => super::When::Editor,
             _ => super::When::Global,
         }
-    }
-
-    /// 是否是在差异里导航的命令：跳到改动、切换文件。
-    pub fn navigates_diff(self) -> bool {
-        use Action::*;
-        matches!(
-            self,
-            NextDifference | PreviousDifference | NextDiffFile | PreviousDiffFile
-        )
     }
 
     /// 是否为只在编辑 Markdown 时可用的命令：行内格式、段落类型、插入块和链接，以及专注、
@@ -625,91 +409,6 @@ impl Action {
         )
     }
 
-    /// 光标在差异标签右侧时，是否把命令交给右侧对应的源文档执行。
-    ///
-    /// 「编辑」分组的命令默认交给右侧，另加保存和「选中全部匹配」。不交的有：等同于方向键、删除键
-    /// 的命令（照真的按键处理），只作用于视图的滚到中间、折叠与书签，改整份文件设置的缩进、换行符
-    /// 和语言模式命令，以及另开差异的比较命令。
-    pub fn edits_in_diff(self) -> bool {
-        use Action::*;
-        match self {
-            Save | SaveWithoutFormatting | SelectAllMatches => true,
-            Fold
-            | Unfold
-            | ToggleFold
-            | FoldRecursively
-            | UnfoldRecursively
-            | FoldAll
-            | UnfoldAll
-            | FoldLevel1
-            | FoldLevel2
-            | FoldLevel3
-            | FoldLevel4
-            | FoldLevel5
-            | FoldLevel6
-            | FoldLevel7
-            | ToggleBookmark
-            | NextBookmark
-            | PreviousBookmark
-            | ListBookmarks
-            | ClearBookmarks
-            | IndentUsingSpaces
-            | IndentUsingTabs
-            | ConvertIndentationToSpaces
-            | ConvertIndentationToTabs
-            | DetectIndentation
-            | ChangeEndOfLine
-            | ChangeLanguageMode
-            | CompareWithClipboard
-            | CompareWithSaved
-            | CursorLeft
-            | CursorRight
-            | CursorUp
-            | CursorDown
-            | CursorHome
-            | CursorEnd
-            | DeleteLeft
-            | DeleteRight
-            | ScrollToCenter
-            | MarkdownBold
-            | MarkdownItalic
-            | MarkdownCode
-            | MarkdownStrikethrough
-            | MarkdownHighlight
-            | MarkdownHeading1
-            | MarkdownHeading2
-            | MarkdownHeading3
-            | MarkdownHeading4
-            | MarkdownHeading5
-            | MarkdownHeading6
-            | MarkdownParagraph
-            | MarkdownQuote
-            | MarkdownOrderedList
-            | MarkdownBulletList
-            | MarkdownToggleTask
-            | MarkdownCodeBlock
-            | MarkdownMathBlock
-            | MarkdownTable
-            | MarkdownLink
-            | MarkdownImage
-            | MarkdownFocusMode
-            | LatexFocusMode
-            | MarkdownTypewriterMode
-            | MarkdownPastePlain => false,
-            _ => self.group() == Group::Edit,
-        }
-    }
-
-    /// 焦点在终端里时，带 ⌘ 的全局快捷键是否还作用于这个命令。
-    ///
-    /// 编辑和查找的命令针对编辑区里的文档，在终端里按下不能改到看不见的文档，交给终端
-    /// （粘贴由终端自己处理；复制、全选在终端里另有绑定）。按最近使用切换标签页的两个方向都
-    /// 交给终端：其默认键单按 `Ctrl`，正向本来就交给终端程序。
-    pub fn reaches_terminal(self) -> bool {
-        let switch = matches!(self, Action::SwitchTab | Action::SwitchTabBack);
-        self == Action::Paste || !switch && !matches!(self.group(), Group::Edit | Group::Find)
-    }
-
     /// 是否在命令面板中列出。
     ///
     /// 不列出的命令：命令面板自身（`ShowCommands`）、`RecordKeys`、剪贴板命令、`Quit`、等同于
@@ -725,8 +424,6 @@ impl Action {
                 | Cut
                 | Copy
                 | Paste
-                | TerminalCopy
-                | TerminalPaste
                 | FindNext
                 | FindPrevious
                 | ReplaceOne

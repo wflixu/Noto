@@ -19,7 +19,6 @@ use std::thread;
 use noto_search::Probe;
 
 use crate::background;
-use crate::workspace::listing::probe_remote;
 use crate::workspace::tree::{folder_prefixes, is_listed_file, walker};
 use crate::workspace::watch::Changes;
 
@@ -361,13 +360,7 @@ impl FileIndex {
         let extra = Arc::clone(&self.extra);
         let wake = self.wake.clone();
 
-        // 远端的目录要等待网络，不占线程池中的线程。
-        let spawn = if noto_backend::is_remote(&root) {
-            background::spawn_blocking
-        } else {
-            background::spawn
-        };
-        spawn(Box::new(move || {
+        background::spawn(Box::new(move || {
             let files = match job {
                 Job::Walk => Some(Patched {
                     files: Some(collect_all(&root, &extra, MAX_FILES, &worker_cancel)),
@@ -764,21 +757,14 @@ impl FileIndex {
 }
 
 /// 返回 `path` 在目录 `dir` 下的相对路径（以 `/` 分隔）；不在其下、就是它自己或含非 UTF-8 的
-/// 部分时返回 `None`。远端的路径用远端主机上的名字，与远端列出的文件表一致。
+/// 部分时返回 `None`。
 fn relative_in(dir: &Path, path: &Path) -> Option<String> {
-    match noto_backend::is_remote(dir) {
-        true => noto_backend::relative_lossy(path, dir).filter(|relative| !relative.is_empty()),
-        false => noto_search::slashed(path.strip_prefix(dir).ok()?),
-    }
+    noto_search::slashed(path.strip_prefix(dir).ok()?)
 }
 
-/// 返回目录 `dir` 下的相对路径 `relative`（以 `/` 分隔）的完整路径；远端的名字在需要转义的系统
-/// 上转义后才成为路径的一段。
+/// 返回目录 `dir` 下的相对路径 `relative`（以 `/` 分隔）的完整路径。
 fn absolute_in(dir: &Path, relative: &str) -> PathBuf {
-    match noto_backend::is_remote(dir) {
-        true => noto_backend::join(dir, relative),
-        false => dir.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR)),
-    }
+    dir.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
 }
 
 /// 返回各个附加目录在文件表中的路径前缀（见 [`folder_prefixes`]）和目录。

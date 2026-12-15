@@ -24,7 +24,7 @@ const APP_NAME: &str = "Winc";
 
 /// 构建 release，组成临时签名（ad-hoc）的 `target/release/bundle/noto.app`，返回路径和版本号。
 ///
-/// 应用包里有主程序、终端的辅助进程 `noto-pty`、`Sparkle.framework` 和图标。`target` 是 Rust 的
+/// 应用包里有主程序、`Sparkle.framework` 和图标。`target` 是 Rust 的
 /// 目标（`aarch64-apple-darwin` 或 `x86_64-apple-darwin`，在 Apple 芯片上交叉编译 Intel 版），
 /// 为 `None` 时构建本机架构。两种架构各出一个安装包、各有自己的 appcast（`SUFeedURL` 由
 /// `sparkle::UpdateConfig::plist_entries` 按架构生成）；分发前由发布者用 Developer ID 重新签名。
@@ -63,10 +63,7 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
     let contents = app.join("Contents");
     std::fs::create_dir_all(contents.join("MacOS")).map_err(io)?;
     std::fs::create_dir_all(contents.join("Resources")).map_err(io)?;
-    // 终端模块的辅助进程和主程序放在一起，主程序按自身旁边的位置查找辅助进程。
-    let helper = contents.join("MacOS/noto-pty");
     std::fs::copy(built.join("winc"), contents.join("MacOS/winc")).map_err(io)?;
-    std::fs::copy(built.join("noto-pty"), &helper).map_err(io)?;
     // 主程序不链接 Sparkle，运行时从 `Contents/Frameworks` 加载；没有更新配置时也带着。
     sparkle::embed(&contents)?;
     let updates = sparkle::UpdateConfig::load();
@@ -77,19 +74,6 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
     .map_err(io)?;
     std::fs::write(contents.join("PkgInfo"), "APPL????").map_err(io)?;
     write_services_menu(&contents.join("Resources"))?;
-    // 远端的服务进程：发布的构建记下了它们（`NOTO_REMOTE_SERVERS`），连接时按需下载，不放进
-    // 应用包。没有记下时（自己构建）放在 Resources 中，由应用的签名一并封存；macOS 的程序由链接器
-    // 连同签名一起产出，上传到那台主机后直接运行。也没有构建过（`cargo xtask server`）时不带，这个
-    // 应用包不能连接远端主机。
-    let recorded = std::env::var_os("NOTO_REMOTE_SERVERS").is_some();
-    let mut servers = 0;
-    for (_, name) in crate::server::PROGRAMS.iter().filter(|_| !recorded) {
-        let built = crate::server::dir().join(name);
-        if built.is_file() {
-            std::fs::copy(&built, contents.join("Resources").join(name)).map_err(io)?;
-            servers += 1;
-        }
-    }
     // 许可证和版权声明随程序分发，其中包括所用 CPUI 的声明。
     for name in ["LICENSE", "NOTICE"] {
         std::fs::copy(root().join(name), contents.join("Resources").join(name)).map_err(io)?;
@@ -102,20 +86,13 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
         .join(format!("{PROJECT_ICON}.icns"));
     project_icon(&bundle, &project)?;
 
-    // 可执行文件先单独签，应用的签名才包含它们（否则校验报未签名的子组件）。框架保留发布包
-    // 自带的签名。
-    run(Command::new("codesign")
-        .args(["--force", "--sign", "-"])
-        .arg(&helper))?;
+    // 应用签名包含其可执行文件；框架保留发布包自带的签名。
     run(Command::new("codesign")
         .args(["--force", "--sign", "-"])
         .arg(&app))?;
     run(Command::new("codesign")
         .args(["--verify", "--strict"])
         .arg(&app))?;
-    if !recorded && servers < crate::server::PROGRAMS.len() {
-        println!("没有构建远端的服务进程（cargo xtask server）：这个应用包不能连接远端主机");
-    }
     if !updates.enabled() {
         println!(
             "没有配置更新通道和公钥（NOTO_UPDATE_CHANNELS、NOTO_UPDATE_PUBLIC_KEY）：这个应用包不检查更新"

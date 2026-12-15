@@ -287,7 +287,7 @@ fn files_dropped_at_a_pane_edge_open_in_a_new_split() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 手动运行：截一张三个窗格（右边再上下拆）加上拆分过的终端的图。
+/// 手动运行：截一张三个窗格（右边再上下拆）的图。
 #[cfg(unix)]
 #[test]
 #[ignore = "截图，手动运行"]
@@ -298,11 +298,6 @@ fn shoot_split_panes() {
     app.run_action(Action::SplitRight);
     app.open_path(&dir.join("short.rs"));
     app.run_action(Action::SplitDown);
-    let _term = super::super::terminal::show_terminal(&mut app, "$ cargo test\r\nok\r\n");
-    let size = app.terminal_size();
-    let (mut all, at) = app.terminal.take_group(0);
-    all.push(crate::app::terminal::TermTab::new(99, size));
-    app.terminal.put_group(0, all, at);
     app.focus = Focus::Editor;
     app.relayout();
     shoot(&mut app, "split-panes");

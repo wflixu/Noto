@@ -170,23 +170,8 @@ fn draw_search(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) ->
 /// 绘制分类栏：每项一个图标加名称，行样式与文件树的行相同：当前页铺选中底色，悬停的项铺淡底色。
 fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     for &(page, row) in &layout.pages {
-        // 「语言服务器」「Git」「终端」「远程」四项随各自的模块淡入淡出（`App::track_modules`），
-        // 高度在布局中按显示比例收放；图标和文字仍按整行的高度居中，不随高度挤压。
-        let opacity = match page {
-            SettingsPage::Terminal => app
-                .motion
-                .module_fx
-                .terminal
-                .opacity(app.terminal_enabled()),
-            SettingsPage::Git => app.motion.module_fx.git.opacity(app.git_enabled()),
-            SettingsPage::Remote => app.motion.module_fx.remote.opacity(app.remote_enabled()),
-            SettingsPage::LanguageServices => app.motion.module_fx.lsp.opacity(app.lsp_enabled()),
-            _ => 1.0,
-        };
         let full = Rect::new(row.x, row.y, row.w, SETTINGS_NAV_ROW);
-        frame.with_opacity(opacity, |frame| {
-            draw_nav_row(app, frame, layout, page, row, full);
-        });
+        draw_nav_row(app, frame, layout, page, row, full);
     }
 }
 
@@ -218,12 +203,6 @@ fn draw_nav_row(
         SettingsPage::Files => icons::files(frame, icon, 1.0, p.text, layout.nav),
         SettingsPage::Markdown => icons::markdown(frame, icon, p.text, layout.nav),
         SettingsPage::Format => icons::format(frame, icon, p.text, layout.nav),
-        SettingsPage::LanguageServices => icons::language_server(frame, icon, p.text, layout.nav),
-        SettingsPage::Git => icons::git(frame, icon, 1.0, p.text, layout.nav),
-        SettingsPage::Terminal => icons::console(frame, icon, p.text, layout.nav),
-        SettingsPage::Remote => icons::remote(frame, icon, p.text, layout.nav),
-        SettingsPage::Ai => icons::sparkle(frame, icon, p.text, layout.nav),
-        SettingsPage::Modules => icons::modules(frame, icon, p.text, layout.nav),
         SettingsPage::Keys => icons::keyboard(frame, icon, p.text, layout.nav),
         SettingsPage::About => icons::about(frame, icon, p.text, layout.nav),
     }
@@ -387,7 +366,6 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                 // 编辑时用确认提示或错误原因代替设置说明。
                 Setting::FormatCommand(_)
                 | Setting::FixCommand(_)
-                | Setting::LspCommand(..)
                 | Setting::Proxy
                     if editing || (row.setting == Setting::Proxy && error.is_some()) =>
                 {
@@ -398,32 +376,15 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                     let hint = ellipsize(frame, hint, app.fonts.ui_small, room);
                     ui_text_small(frame, app, x, bottom, &hint, color, clip);
                 }
-                Setting::FormatCommand(_) | Setting::FixCommand(_) | Setting::LspCommand(..) => {
+                Setting::FormatCommand(_) | Setting::FixCommand(_) => {
                     draw_tool_detail(app, frame, row.setting, bottom)
-                }
-                // Git 模块开着但用不了：说明换成原因。
-                Setting::GitModule
-                    if app.git_enabled()
-                        && let Some(problem) = &app.git.problem =>
-                {
-                    let cy = bottom.y + bottom.h / 2.0;
-                    icons::warning(frame, (x + 6.0, cy), p.warning, clip);
-                    let text = ellipsize(frame, problem, app.fonts.ui_small, room - 18.0);
-                    ui_text_small(frame, app, x + 18.0, bottom, &text, p.warning, clip);
-                }
-                // 更新：说明换成当前的状态，找到新版本时用强调色。
-                Setting::Updates => {
-                    let (text, color) = update_status(app);
-                    let text = ellipsize(frame, &text, app.fonts.ui_small, room);
-                    ui_text_small(frame, app, x, bottom, &text, color, clip);
                 }
                 // 说明按布局时的宽度折行，最后一行仍放不下时在末尾截短。
                 setting => {
                     let text = setting.description().unwrap_or_default();
                     let size = app.fonts.ui_small;
                     let mut measure = |s: &str| frame.measure(Font::ui(size), s);
-                    let lines =
-                        crate::layout::description_lines(setting, &text, room, &mut measure);
+                    let lines = crate::layout::description_lines(&text, room, &mut measure);
                     let last = lines.len().saturating_sub(1);
                     for (i, line) in lines.into_iter().enumerate() {
                         let line = if i == last {
@@ -461,11 +422,6 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
             let (text, dim) = match app.settings.tool_row(row.setting) {
                 Some(r) => (r.tool.clone(), r.unset),
                 None if row.setting == Setting::Proxy => (app.proxy_text(), false),
-                None if row.setting == Setting::TerminalShell => match app.configured_shell() {
-                    Some(shell) => (shell.name, false),
-                    None => (t!("settings-terminal-shell-default").to_owned(), false),
-                },
-                None if row.setting == Setting::HostShell => (app.host_shell_text(), false),
                 None => (t!("format-tool-auto").to_owned(), false),
             };
             let hovered = app.settings.hover == Some(SettingsPart::Field(row.setting));
@@ -497,46 +453,25 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
             draw_product(app, frame, row, clip);
             None
         }
-        SettingControl::Button if row.setting == Setting::KeyMatches => {
-            let count = crate::keymap::count_matches(app.settings.search.text());
-            let label = t!("settings-key-matches-show", count = count);
-            let role = ButtonRole::Normal;
-            draw_action_button(app, frame, row.control, &label, role, true, hovered);
-            None
-        }
-        SettingControl::Button
-            if matches!(
-                row.setting,
-                Setting::ExportSettings | Setting::ImportSettings
-            ) =>
-        {
-            let label = if row.setting == Setting::ExportSettings {
-                t!("settings-export-button")
-            } else {
-                t!("settings-import-button")
+        SettingControl::Button => {
+            let label = match row.setting {
+                Setting::KeyMatches => {
+                    let count = crate::keymap::count_matches(app.settings.search.text());
+                    t!("settings-key-matches-show", count = count)
+                }
+                Setting::ExportSettings => t!("settings-export-button").to_owned(),
+                Setting::ImportSettings => t!("settings-import-button").to_owned(),
+                _ => return None,
             };
             draw_action_button(
                 app,
                 frame,
                 row.control,
-                label,
+                &label,
                 ButtonRole::Normal,
                 true,
                 hovered,
             );
-            None
-        }
-        SettingControl::Button => {
-            // 不支持应用内更新时说明行已写明原因，不显示按钮；正在检查、下载时按钮变淡。找到
-            // 新版本以后按钮接着更新（见 `App::update_action`）。
-            use crate::app::UpdateAction;
-            let action = app.update_action();
-            if action != UpdateAction::None {
-                let enabled = !matches!(action, UpdateAction::Busy | UpdateAction::Downloading);
-                let label = action.label();
-                let role = ButtonRole::Normal;
-                draw_action_button(app, frame, row.control, label, role, enabled, hovered);
-            }
             None
         }
         SettingControl::Stepper => {
@@ -661,7 +596,7 @@ fn draw_reset(
     app.hits.reset_links.push((setting, hit));
 }
 
-/// 绘制「关于」页的链接：右对齐的显示名后跟外链箭头；在应用内打开的更新日志后跟朝右的箭头。
+/// 绘制「关于」页的链接：右对齐的显示名后跟外链箭头。
 ///
 /// 悬停时只在内容处铺悬停底色（[`crate::layout::value_area`]），点击范围与之相同。
 fn draw_link(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
@@ -675,11 +610,7 @@ fn draw_link(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
     }
     let right = area.right() - SETTINGS_GLYPH_PAD;
     let center = (right - 4.5, area.y + area.h / 2.0);
-    if row.setting == Setting::ReleaseNotes {
-        icons::chevron(frame, center, 6.5, Direction::Right, p.text_dim, clip);
-    } else {
-        icons::external(frame, center, p.text_dim, clip);
-    }
+    icons::external(frame, center, p.text_dim, clip);
     ui_text(
         frame,
         app,
@@ -728,65 +659,6 @@ fn draw_product(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Re
     }
     let x = (area.x + (area.w - w) / 2.0).round();
     ui_text(frame, app, x, area, &text, p.text_muted, clip);
-}
-
-/// 找到新版本 `version` 时的说明：不由应用自己更新的安装写明从哪里取得。
-fn found_text(version: &str) -> String {
-    #[cfg(not(target_os = "macos"))]
-    {
-        use crate::updates::Delivery;
-        match crate::updates::delivery() {
-            Some(Delivery::Download) => {
-                return t!("settings-updates-found-download", version = version);
-            }
-            Some(Delivery::Pacman) => {
-                return t!("settings-updates-found-pacman", version = version);
-            }
-            Some(Delivery::Scoop) => {
-                return t!("settings-updates-found-scoop", version = version);
-            }
-            _ => {}
-        }
-    }
-    t!("settings-updates-found", version = version)
-}
-
-/// 「关于」页「更新」一行下方的状态文字和颜色；也是状态栏更新按钮的悬停提示（见
-/// `status::update_tooltip`）。
-pub(in crate::view) fn update_status(app: &App) -> (String, Color) {
-    use crate::winc::UpdateState;
-    let p = &*app.palette;
-    match &*app.link.shared.update_state.borrow() {
-        UpdateState::Off => (t!("settings-updates-off").to_owned(), p.text_muted),
-        UpdateState::Idle => (t!("settings-updates-idle").to_owned(), p.text_muted),
-        UpdateState::Checking => (t!("settings-updates-checking").to_owned(), p.text_muted),
-        UpdateState::Latest => (t!("settings-updates-latest").to_owned(), p.text_muted),
-        UpdateState::Found(version) => (found_text(version), p.accent),
-        UpdateState::Failed(None) => (t!("settings-updates-failed").to_owned(), p.text_muted),
-        UpdateState::Failed(Some(failure)) => (
-            t!(
-                "settings-updates-failed-because",
-                reason = failure.message()
-            ),
-            p.text_muted,
-        ),
-        UpdateState::Downloading(version, percent) => (
-            t!(
-                "settings-updates-downloading",
-                version = version.as_str(),
-                percent = *percent
-            ),
-            p.text_muted,
-        ),
-        UpdateState::Ready(version) => (
-            t!("settings-updates-ready", version = version.as_str()),
-            p.accent,
-        ),
-        UpdateState::InstallFailed(error) => (
-            t!("settings-updates-install-failed", error = error.as_str()),
-            p.error,
-        ),
-    }
 }
 
 /// 返回两行高的设置行中，名称所在的行和下方说明所在的行。
@@ -858,10 +730,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
     let latex_auto = app.latex_tool_label();
     let (configured, placeholder) = match row.setting {
         Setting::UiFont => (app.config.ui_font.clone(), t!("settings-font-default")),
-        Setting::TerminalFont => (
-            app.config.terminal_font.clone(),
-            t!("settings-terminal-font-default"),
-        ),
         Setting::MarkdownFont => (
             app.config.markdown_font.clone(),
             t!("settings-markdown-font-default"),
@@ -869,22 +737,8 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         Setting::FormatCommand(_) | Setting::FixCommand(_) => {
             (None, t!("settings-command-placeholder"))
         }
-        Setting::LspCommand(..) => (None, t!("settings-lsp-command-placeholder")),
-        Setting::TerminalShell | Setting::HostShell => {
-            (None, t!("settings-terminal-shell-placeholder"))
-        }
-        Setting::HostServerDir => (app.host_value(row.setting), "~/.noto-server"),
-        Setting::HostEnv(_) => (app.host_value(row.setting), ""),
-        Setting::AddHostEnv => (None, t!("settings-host-env-placeholder")),
         Setting::Proxy => (None, t!("settings-proxy-placeholder")),
-        Setting::AiHeader(name) => (app.config.ai_headers.get(name).cloned(), ""),
-        Setting::AddAiHeader => (None, t!("settings-ai-header-placeholder")),
-        Setting::GitPath => (app.config.git_path.clone(), t!("settings-git-path-auto")),
         Setting::LatexPath => (app.config.latex_path.clone(), latex_auto.as_str()),
-        Setting::TerminalStartFolder => (
-            app.config.terminal_start_folder.clone(),
-            t!("settings-terminal-start-folder-default"),
-        ),
         Setting::MarkdownImageFolder => (
             app.config.markdown_image_folder.clone(),
             t!("settings-markdown-image-folder-default"),
@@ -900,20 +754,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         Setting::FilesExclude => (
             crate::app::exclude_text(&app.config.files_exclude),
             t!("settings-files-exclude-none"),
-        ),
-        Setting::AiBaseUrl => (
-            app.config.ai_base_url.clone(),
-            t!("settings-ai-base-url-default"),
-        ),
-        Setting::AiModel => (app.config.ai_model.clone(), t!("settings-ai-model-unset")),
-        Setting::AiReasoningEffort => (
-            app.config.ai_reasoning_effort.clone(),
-            t!("settings-ai-effort-unset"),
-        ),
-        // 密钥不显示明文，只显示末尾几位，用于区分不同的密钥。
-        Setting::AiApiKey => (
-            app.config.ai_api_key.as_deref().map(masked),
-            t!("settings-ai-api-key-unset"),
         ),
         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
     };
@@ -1193,7 +1033,7 @@ fn mini_window(frame: &mut Frame<'_>, p: &Palette, rect: Rect, clip: Rect) {
         frame.rect_clipped(dot, d / 2.0, p.text_dim.alpha(0.6), clip);
     }
 
-    // 文件树：第三行是选中的行，一行是改动的文件（Git 的修改色）。
+    // 文件树：第三行是选中的行，一行是改动的文件。
     let rows: [(f32, Color); 6] = [
         (0.55, p.text_muted),
         (0.7, p.text_muted),
@@ -1294,10 +1134,3 @@ fn outline(frame: &mut Frame<'_>, color: Color, rect: Rect, radius: f32, clip: R
     frame.stroke(&shapes, 1.0, color, clip);
 }
 
-/// 返回密钥 `key` 的显示文本：8 个圆点加末尾 4 个字符；不超过 8 个字符时只显示圆点。
-fn masked(key: &str) -> String {
-    let count = key.chars().count();
-    let shown = if count > 8 { 4 } else { 0 };
-    let tail: String = key.chars().skip(count - shown).collect();
-    format!("{}{tail}", "•".repeat(8))
-}

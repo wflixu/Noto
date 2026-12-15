@@ -38,24 +38,17 @@ impl App {
                 Some((path, folder))
             })
             .collect();
-        let remote = targets
-            .iter()
-            .any(|(path, _)| noto_backend::is_remote(path));
         let unsaved = self.dirty_ropes().into_iter().collect();
         let read = move || collect_prompt(targets, unsaved);
         let Some(proxy) = self.link.proxy.clone() else {
-            let result = noto_backend::remote::allow_blocking(read);
+            let result = read();
             self.prompt_copied(result);
             return;
         };
         let task = move || {
             let _ = proxy.send_event(UserEvent::PromptCopied(read()));
         };
-        if remote {
-            noto_editor::background::spawn_blocking(task);
-        } else {
-            noto_editor::background::spawn(task);
-        }
+        noto_editor::background::spawn_blocking(task);
     }
 
     /// 只在成功整理出非空提示词时替换剪贴板。
@@ -126,7 +119,7 @@ fn collect_prompt(
             if files.len() == MAX_PROMPT_FILES {
                 return Err(PromptCopyError::TooManyFiles);
             }
-            let name = if cfg!(windows) && !noto_backend::is_remote(&path) {
+            let name = if cfg!(windows) {
                 name.replace('\\', "/")
             } else {
                 name

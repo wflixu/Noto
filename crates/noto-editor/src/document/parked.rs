@@ -66,14 +66,14 @@ impl Parked {
 
 impl Parked {
     /// 文本修改以后，按改动重新计算各窗格保存的断行（见 `Wrap::edit`）；`layout` 是显示整行的
-    /// 行与文档的内联提示。
+    /// 行与文档的色块。
     pub(crate) fn edit_wraps(
         &mut self,
         text: &impl noto_core::Lines,
         lines: (usize, usize, usize),
         layout: (
             &crate::editing::long_lines::WholeLines,
-            Option<&crate::document::lsp::Inlays>,
+            Option<&crate::document::swatches::Swatches>,
         ),
     ) {
         for (_, view) in &mut self.views {

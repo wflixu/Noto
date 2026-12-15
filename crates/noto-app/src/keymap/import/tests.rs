@@ -143,10 +143,6 @@ fn vscode_keybindings_add_and_remove_keys() {
         keys(custom, Action::DeleteFilePermanently).unwrap(),
         ["alt+cmd+backspace", "shift+cmd+backspace"]
     );
-    assert_eq!(
-        keys(custom, Action::ToggleOtherTerminalPanel).unwrap(),
-        ["alt+cmd+b", "shift+cmd+b"]
-    );
 
     // 没有 `keybindings.json`：只换用 VS Code 方案；格式不对时说明原因。
     let empty = scratch("vscode-empty");

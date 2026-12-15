@@ -64,50 +64,35 @@ impl App {
     pub(in crate::app) fn close_tab(&mut self, index: usize) {
         if let Some(doc) = self.editor.documents.get(index) {
             let ids = [doc.id];
-            if !self.confirm_editor_terminal_tabs(&ids) {
-                self.request_close(CloseRequest::Tabs(ids.to_vec()));
-            }
+            self.request_close(CloseRequest::Tabs(ids.to_vec()));
         }
     }
 
     /// 一次关闭多个标签：没有修改的直接关闭，有修改的合并为一次询问。
     pub(in crate::app) fn close_tabs(&mut self, ids: Vec<DocumentId>) {
-        if !self.confirm_editor_terminal_tabs(&ids) {
-            self.request_close(CloseRequest::Tabs(ids));
-        }
+        self.request_close(CloseRequest::Tabs(ids));
     }
 
     /// 处理退出请求：`⌘Q`、程序坞菜单中的「退出」、命令面板中的「退出」。
     ///
     /// 下次启动时恢复会话（设置中关掉了「恢复上次的窗口」时除外）。
     pub(crate) fn request_quit(&mut self) {
-        if !self.confirm_terminal_quit(CloseRequest::Quit) {
-            self.request_close(CloseRequest::Quit);
-        }
+        self.request_close(CloseRequest::Quit);
     }
 
     /// 重新启动 Winc：要求退出后再次启动（见 [`crate::relaunch`]），之后与退出相同，未保存的
-    /// 内容写入备份，启动后恢复。已经下载好更新时一并安装。
+    /// 内容写入备份，启动后恢复。
     ///
-    /// 是明确要求的操作，不经关闭前确认（`confirm_close`）；退出在保存询问或终端确认中被取消时
-    /// 不再重新启动。
+    /// 是明确要求的操作，不经关闭前确认（`confirm_close`）；退出在保存询问中被取消时不再重新
+    /// 启动。
     pub(in crate::app) fn restart(&mut self) {
-        self.cancel_lsp_rename();
         crate::relaunch::request();
-        #[cfg(not(target_os = "macos"))]
-        if matches!(
-            *self.link.shared.update_state.borrow(),
-            crate::winc::UpdateState::Ready(_)
-        ) {
-            crate::updates::restart();
-        }
         self.request_quit();
     }
 
     /// 处理用户发起的退出：开了关闭前确认（`confirm_close`）时先询问，之后同
     /// [`App::request_quit`]。
     pub(crate) fn ask_quit(&mut self) {
-        self.cancel_lsp_rename();
         if !self.ask_before_close(CloseRequest::Quit) {
             self.request_quit();
         }
@@ -116,7 +101,6 @@ impl App {
     /// 处理关闭窗口：标题栏左侧的关闭按钮、`⇧⌘W`，以及没有标签时的 `⌘W`；开了关闭前确认
     /// 时先询问。
     pub(in crate::app) fn request_close_window(&mut self) {
-        self.cancel_lsp_rename();
         if !self.ask_before_close(CloseRequest::CloseWindow) {
             self.close_window_confirmed();
         }
@@ -170,12 +154,10 @@ impl App {
     /// macOS 上关闭窗口默认不退出应用：关闭目录和所有标签，隐藏窗口，应用留在程序坞中，点击
     /// 图标时窗口带着开始页回来，退出用 ⌘Q；开了 `editor.quitOnLastWindowClose` 时与其他平台
     /// 相同，关闭最后一个窗口就是退出。还有别的窗口时只关闭当前窗口。开着目录的窗口与退出一样不逐个询问，未保存的内容写入备份；没开目录的窗口逐个
-    /// 询问。窗口关闭后其中的终端随之结束，有程序在运行时先确认；macOS 上终端继续运行，不确认。
+    /// 询问。
     fn close_window_confirmed(&mut self) {
         if self.link.shared.others() {
-            if !self.confirm_terminal_quit(CloseRequest::CloseWindow) {
-                self.request_close(CloseRequest::CloseWindow);
-            }
+            self.request_close(CloseRequest::CloseWindow);
         } else if self.last_window_quits() {
             self.request_quit();
         } else {
@@ -183,8 +165,7 @@ impl App {
         }
     }
 
-    /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在问要不要
-    /// 结束终端里的程序。
+    /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在关闭前确认。
     ///
     /// 应用层据此判断一次 ⌘Q 是还在进行还是被取消了。
     pub(crate) fn closing_pending(&self) -> bool {
@@ -194,7 +175,7 @@ impl App {
             || self.closing.confirming.is_some()
     }
 
-    /// 是否正在为退出询问（要不要保存、要不要结束终端里的程序），而不是为别的关闭。
+    /// 是否正在为退出询问（要不要保存、要不要确认），而不是为别的关闭。
     pub(crate) fn quit_pending(&self) -> bool {
         let quits = |p: &Option<SavePrompt>| {
             p.as_ref()
@@ -206,15 +187,13 @@ impl App {
             || self.closing.confirming == Some(CloseRequest::Quit)
     }
 
-    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有标签和终端，回到开始页。
+    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有标签，回到开始页。
     pub(in crate::app) fn close_folder(&mut self) {
         if self.editor.workspace.is_none() {
             return;
         }
         self.remember_session();
-        if !self.confirm_terminal_quit(CloseRequest::CloseFolder) {
-            self.request_close(CloseRequest::CloseFolder);
-        }
+        self.request_close(CloseRequest::CloseFolder);
     }
 
     /// 处理关闭请求 `request`：没有修改的标签直接关闭，有未保存修改的先询问。
@@ -466,13 +445,10 @@ impl App {
             CloseRequest::Switch(folder) => {
                 self.stage_closed_workspace();
                 self.remove_all_tabs();
-                self.close_all_terminal_tabs();
                 self.open_folder_now(&folder);
             }
             CloseRequest::CloseFolder => {
                 self.remove_all_tabs();
-                self.close_all_terminal_tabs();
-                self.set_terminal_open(false);
                 self.close_folder_now();
             }
         }
@@ -489,16 +465,11 @@ impl App {
         self.vim_persist();
         self.remember_window();
         self.stage_closed_workspace();
-        for group in &mut self.terminal.groups {
-            group.editor = None;
-            group.shown = false;
-        }
         self.remove_all_tabs();
         if self.editor.workspace.is_some() {
             self.close_folder_now();
         }
         self.close_settings();
-        self.leave_lsp();
         self.hide_window();
     }
 
@@ -565,7 +536,6 @@ impl App {
             // 前台窗格的标签都关掉了：窗格跟着去掉。
             self.drop_empty_pane();
             self.forget_closed_panes();
-            self.lsp_documents_changed();
             if closing && self.editor.workspace.is_none() && self.editor.documents.is_empty() {
                 self.remember_session();
             }
@@ -586,9 +556,7 @@ impl App {
             self.vim_store_marks(id);
         }
         if let Some(doc) = self.editor.close(index) {
-            self.lsp_documents_changed();
             self.cancel_load(doc.id);
-            self.forget_git_document(doc.id, doc.path.as_deref());
             self.preview.markdown.forget(doc.id);
             self.preview.latex.forget(doc.id);
         }
@@ -620,11 +588,7 @@ impl App {
             _ => self.editor.close(index),
         };
         if let Some(doc) = &closed {
-            if doc.terminal {
-                self.close_editor_terminal_session(doc.id);
-            }
             self.cancel_load(doc.id);
-            self.forget_git_document(doc.id, doc.path.as_deref());
             self.preview.markdown.forget(doc.id);
             self.preview.latex.forget(doc.id);
         }
@@ -693,15 +657,14 @@ impl App {
     }
 }
 
-/// 关闭与退出流程的状态：进行中的保存确认、终端确认，以及是否已可以退出。
+/// 关闭与退出流程的状态：进行中的保存确认，以及是否已可以退出。
 #[derive(Default)]
 pub struct Closing {
     /// 正在询问「要保存修改吗」。
     pub(crate) prompt: Option<SavePrompt>,
     /// 已选择「保存」、正在等待另存为面板：保存完成后继续处理余下的步骤。
     pub(crate) continuation: Option<SavePrompt>,
-    /// 正在确认关闭（关闭前确认，或结束终端中运行的程序）时，确认后要执行的关闭（退出或
-    /// 关闭窗口）。
+    /// 正在确认关闭（关闭前确认）时，确认后要执行的关闭（退出或关闭窗口）。
     ///
     /// 为 `Some` 期间，退出流程尚未得出结果（见 [`crate::winc`]）。
     pub(crate) confirming: Option<CloseRequest>,
@@ -712,10 +675,7 @@ pub struct Closing {
 #[cfg(test)]
 mod tests;
 
-/// 退出在开始之前被取消（关闭前确认、终端确认中选了取消）：之后的退出不再重新启动，也不再
-/// 启动新版本。
+/// 退出在开始之前被取消（关闭前确认中选了取消）：之后的退出不再重新启动。
 pub(in crate::app) fn quit_abandoned() {
     crate::relaunch::cancel();
-    #[cfg(not(target_os = "macos"))]
-    crate::updates::cancel_restart();
 }

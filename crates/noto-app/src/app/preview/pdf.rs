@@ -98,8 +98,7 @@ fn open_document(
             .name("noto-pdf-outline".to_owned())
             .spawn(task);
     };
-    let remote = noto_backend::is_remote(path);
-    if remote || cfg!(windows) {
+    if cfg!(windows) {
         match noto_preview::pdf::read(path) {
             Ok(bytes) => {
                 // 转为 `Arc<[u8]>` 会复制一份。
@@ -109,10 +108,6 @@ fn open_document(
                     outline(noto_preview::pdf::outline(&shared))
                 }));
                 return Document::from_bytes(&bytes);
-            }
-            Err(reason) if remote => {
-                outline(Vec::new());
-                return Err(reason);
             }
             Err(_) => {}
         }

@@ -164,20 +164,6 @@ pub fn link_badge(
     );
 }
 
-/// 绘制小号目录图标，约 12×10，以 `(cx, cy)` 为中心：合上的 [`folder`] 按宽度缩小，线条和小号
-/// 分支图标一样细，用于侧栏小号文字旁。
-pub fn folder_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    const WIDTH: f32 = 1.25;
-    draw(frame, Icon::Folder, center, 12.0, WIDTH, color, clip);
-}
-
-/// 绘制小号工作树图标，12×12，以 `(cx, cy)` 为中心：左上、右下各一个圆角方框，由一道折线
-/// 相连，表示从同一个仓库另外签出的目录。线条和小号分支图标一样细。
-pub fn worktree_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    const WIDTH: f32 = 1.25;
-    draw(frame, Icon::Worktree, center, 12.0, WIDTH, color, clip);
-}
-
 /// 绘制「新建文件」图标，占 12×15 的位置（左上角 `(x, y)`）：和文件树工具栏的 [`add_file`] 是
 /// 同一个图标，居中放在这块位置。
 ///

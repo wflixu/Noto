@@ -398,35 +398,6 @@ fn the_tab_menu_saves_the_clicked_tab_or_the_selection() {
 }
 
 #[test]
-fn git_file_menus_reveal_only_existing_ssh_mount_entries() {
-    let dir = sample_folder("git-menus-mounted-files");
-    let mut app = app_with(&dir, false);
-    let host = noto_backend::Target::new("build").unwrap();
-    let path = noto_backend::virtual_path(&host, b"/repo/short.rs");
-    app.config
-        .remote_local_folders
-        .insert("build:/repo".into(), dir.to_string_lossy().into_owned());
-
-    for exists in [true, false] {
-        if !exists {
-            std::fs::remove_file(dir.join("short.rs")).unwrap();
-        }
-        for target in [
-            MenuTarget::CommitFile(path.clone()),
-            MenuTarget::LogFile(0, path.clone()),
-        ] {
-            app.open_context_menu(target, (20.0, 20.0));
-            let commands = menu_commands(&app);
-            assert!(commands.contains(&(MenuCommand::Reveal, exists)));
-            assert!(commands.contains(&(MenuCommand::GitOpenFile, true)));
-            assert!(commands.contains(&(MenuCommand::CopyFileName, true)));
-            app.dismiss_popup();
-        }
-    }
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn tab_context_menu_closes_others_right_and_saved() {
     let dir = search_folder("ctx-tabs");
     let mut app = app_with(&dir, false);
@@ -764,11 +735,9 @@ fn the_menu_bar_lists_commands_with_their_keys() {
         item(&app, 0, save).unwrap().1,
         Some(("s".to_owned(), crate::macos::MOD_COMMAND))
     );
-    // 「视图」中的终端和 Git 日志随模块的开关出现。
-    let (terminal, log) = (Action::ToggleTerminal.title(), Action::GitShowLog.title());
-    assert!(item(&app, 3, terminal).is_none() && item(&app, 3, log).is_none());
-    app.config.terminal_enabled = Some(true);
-    assert!(item(&app, 3, terminal).is_some());
+    // 「视图」中的 Git 日志随模块的开关出现。
+    let log = Action::GitShowLog.title();
+    assert!(item(&app, 3, log).is_none());
 
     let (tag, _) = item(&app, 3, Action::ShowCommands.title()).unwrap();
     app.run_command_menu(tag);

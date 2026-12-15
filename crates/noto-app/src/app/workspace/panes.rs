@@ -132,8 +132,6 @@ struct ParkedPane {
     /// 只用其中 [`PANE_AREAS`] 的部分。
     scrollbars: Scrollbars,
     preview: PanePreview,
-    /// 日志视图在绘制时更新的状态。
-    log: crate::app::git::log::LogFrame,
     /// 最近一次从前台换下时的标签栏控件：标签、新建和列表按钮、预览切换与浏览器按钮。
     /// 绘制该窗格时临时换到前台，换回后随之更新。
     controls: Vec<Rect>,
@@ -148,7 +146,6 @@ impl ParkedPane {
             hits: Vec::new(),
             scrollbars: Scrollbars::default(),
             preview: PanePreview::default(),
-            log: Default::default(),
             controls: Vec::new(),
         }
     }
@@ -341,7 +338,6 @@ impl App {
         std::mem::swap(&mut self.hits.tabs, &mut parked.hits);
         (self.scroll.bars).exchange(&mut parked.scrollbars, &PANE_AREAS);
         self.preview.exchange(&mut parked.preview);
-        self.git.log.exchange_frame(&mut parked.log);
         parked.controls.clear();
     }
 
@@ -379,7 +375,6 @@ impl App {
     pub(in crate::app) fn focus_pane(&mut self, pane: PaneId) {
         if self.switch_pane(pane) {
             self.focus = Focus::Editor;
-            self.activate_editor_terminal();
             self.relayout();
             self.request_redraw();
         }
@@ -396,29 +391,17 @@ impl App {
             self.scroll.glide = glide;
             return f(self);
         };
-        let saved = (self.layout, self.git.merge.geometry());
-        let terminal = (self.terminal.group_at, self.terminal.panel_at);
+        let saved = self.layout;
         // 期间若重新排版，展开的仍是用户的前台窗格，而不是临时换上来的 `pane`；嵌套调用时保留
         // 最外层记下的。
         let front = self.panes.front.replace(self.panes.front.unwrap_or(back));
-        if let Some(at) = self
-            .editor
-            .active()
-            .filter(|doc| doc.terminal)
-            .and_then(|doc| self.editor_terminal_group(doc.id))
-        {
-            self.rotate_terminal_group(at);
-        }
         self.use_pane_rects(rects);
         self.place_editor_parts();
         self.sync_wrap();
         let result = f(self);
         self.switch_pane(back);
         self.panes.front = front;
-        self.layout = saved.0;
-        self.rotate_terminal_group(terminal.0);
-        self.terminal.panel_at = terminal.1;
-        self.git.merge.set_geometry(saved.1);
+        self.layout = saved;
         self.sync_wrap();
         self.scroll.glide = glide;
         result
@@ -435,11 +418,10 @@ impl App {
         let (x, y) = self.pointer.mouse;
         let mut elsewhere = false;
         let dragging = self.tab_dragging();
-        let fx = &mut self.motion.module_fx;
+        let fx = &mut self.motion.presence_fx;
         let buttons = (
             std::mem::take(&mut fx.preview),
             std::mem::take(&mut fx.browser),
-            std::mem::take(&mut fx.run_file),
             fx.preview_mode.take(),
         );
         let under = self.background_pane_at(x, y);
@@ -459,8 +441,8 @@ impl App {
                 app.panes.drawing_background = false;
             });
         }
-        let fx = &mut self.motion.module_fx;
-        (fx.preview, fx.browser, fx.run_file, fx.preview_mode) = buttons;
+        let fx = &mut self.motion.presence_fx;
+        (fx.preview, fx.browser, fx.preview_mode) = buttons;
         self.focus = focus;
         self.pointer.drag = drag;
         self.pointer.hover = if elsewhere { Hover::None } else { hover };
@@ -752,7 +734,7 @@ impl App {
             }
         }
         for doc in docs {
-            if !copy || self.editor.document(*doc).is_some_and(|doc| doc.terminal) {
+            if !copy {
                 self.editor.remove_from_pane(source, *doc);
             }
         }
@@ -761,7 +743,6 @@ impl App {
             self.activate_tab(index);
         }
         self.focus = Focus::Editor;
-        self.activate_editor_terminal();
         self.relayout();
         self.request_redraw();
     }

@@ -5,11 +5,6 @@ use noto_i18n::t;
 use super::*;
 
 impl App {
-    /// Git 模块开着、`path` 在某个已知仓库里（见 [`App::repo_of`]），不一定是当前仓库。
-    pub(super) fn in_repo(&self, path: &Path) -> bool {
-        self.repo_of(path).is_some()
-    }
-
     /// 返回 `path` 相对于它所在的目录（打开的目录或附加的目录）的路径；不在这些目录内或就是
     /// 目录本身时返回 `None`。
     pub(crate) fn relative_path(&self, path: &Path) -> Option<String> {
@@ -171,11 +166,8 @@ impl App {
         };
         let input = entry.field.text().to_owned();
         // 先等待后台保存完成：保存的最后一步把临时文件改名为原路径，
-        // 在此之前改名会使旧路径上重新出现该文件。远端的保存与改名在同一个线程上按顺序执行，
-        // 不需要在界面线程上等待。
-        if !noto_backend::is_remote(&path) {
-            self.wait_for_saves();
-        }
+        // 在此之前改名会使旧路径上重新出现该文件。
+        self.wait_for_saves();
 
         let Some(root) = self.folder_root(&path) else {
             return;
@@ -281,22 +273,19 @@ impl App {
         (message, detail.to_string(), button.to_string())
     }
 
-    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到废纸篓（远端的路径总是直接
-    /// 删除）。
+    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到废纸篓。
     ///
     /// 其中文件对应的标签：没有修改的关闭，有修改的保留，内容仍在，保存时会重新创建文件。
     /// 某一项删除失败时提示原因，其余各项仍然删除。
     pub(in crate::app) fn delete_entries(&mut self, paths: &[PathBuf], permanent: bool) {
-        // 先等待后台保存完成，否则已删除的文件会被保存重新写出。远端的保存与删除按顺序执行。
-        if !paths.iter().any(|path| noto_backend::is_remote(path)) {
-            self.wait_for_saves();
-        }
+        // 先等待后台保存完成，否则已删除的文件会被保存重新写出。
+        self.wait_for_saves();
         let Some(first) = paths.first().cloned() else {
             return;
         };
         let (trash, paths) = (self.trash, paths.to_vec());
         let delete = move || {
-            let remove = |path: &PathBuf| match permanent || noto_backend::is_remote(path) {
+            let remove = |path: &PathBuf| match permanent {
                 true => noto_backend::fs::remove_all(path),
                 false => trash(path),
             };

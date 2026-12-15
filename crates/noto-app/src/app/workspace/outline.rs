@@ -2,7 +2,7 @@
 //!
 //! 大纲是文件树下方可以展开、收起的区域：标题行始终在底部，展开时向上拉开符号列表；
 //! 拖动标题行的上沿可以调整高度。符号由 [`noto_editor::symbols`] 逐行识别，
-//! 没有可用的语言服务器符号时在后台提取，结果到达前列表保持原样。切换文档时立即开始提取；
+//! 符号在后台提取，结果到达前列表保持原样。切换文档时立即开始提取；
 //! 内容停止变化 [`OUTLINE_DELAY`] 后提取；尚未读完的文档（`Document::is_pending`）读完后再提取。
 //!
 //! 大纲也可以移到编辑区下方或右侧的辅助栏，成为其中的一个标签（`editor.outlinePosition`，见
@@ -111,7 +111,7 @@ pub struct OutlineState {
     pub open: bool,
     /// 展开时符号列表的高度（逻辑像素），拖动标题行的上沿时改变。
     pub height: f32,
-    /// 大纲在辅助栏中时，面板正在显示它的标签（而不是终端或结果标签）。
+    /// 大纲在辅助栏中时，面板正在显示它的标签（而不是结果标签）。
     pub in_panel: bool,
     /// 展开、收起的过渡：起点的列表高度与时钟；不在过渡中时为 `None`。
     pub motion: Option<(f32, Clock)>,
@@ -268,7 +268,7 @@ impl App {
         self.layout.sidebar.right() > 0.0 && o.h > OUTLINE_HEADER
     }
 
-    /// 大纲在辅助栏中显示时，列表铺满辅助标签所在面板标签栏以下的部分；在终端面板排好之后调用。
+    /// 大纲在辅助栏中显示时，列表铺满辅助标签所在面板标签栏以下的部分；在辅助栏排好之后调用。
     pub(in crate::app) fn place_docked_outline(&mut self) {
         if !self.outline_docked() {
             return;
@@ -278,8 +278,8 @@ impl App {
             return;
         }
         let dock = self.aux_tab_dock(super::aux_tabs::AuxTab::Outline);
-        let card = self.terminal_dock_card(dock);
-        let top = card.y + crate::app::terminal::header_height(card);
+        let card = self.dock_card(dock);
+        let top = card.y + crate::app::dock::header_height(card);
         self.layout.outline = Rect::new(card.x, top, card.w, (card.bottom() - top).max(0.0));
     }
 
@@ -513,10 +513,6 @@ impl App {
             let rows =
                 (entries.iter()).map(|e| (e.title.as_str(), e.level, e.anchor.as_ref().map(|_| 0)));
             self.apply_outline(Some(id), contents_symbols(rows), empty);
-            return;
-        }
-        if let Some(items) = self.lsp_symbols(doc).map(<[Symbol]>::to_vec) {
-            self.apply_outline(Some(id), items, None);
             return;
         }
         // Markdown 的预览也是可以编辑的文本，同样列出标题。

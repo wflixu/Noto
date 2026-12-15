@@ -14,7 +14,7 @@ use noto_syntax::TokenKind;
 /// 取自调参：远长于常见的网址和 Markdown 行，限制鼠标每次移动时读取的文字。
 const LINE_MAX: usize = 4096;
 
-/// 没有可转到定义的名字的语言：纯文本、文档、数据和配置格式。接入语言服务器时不受此限。
+/// 没有可转到定义的名字的语言：纯文本、文档、数据和配置格式。
 const NAMELESS: &[&str] = &[
     "codeowners",
     "csv",
@@ -104,30 +104,24 @@ impl App {
             return None;
         };
         let path = local_target(from, address)?;
-        let exists = if noto_backend::is_remote(&path) {
-            self.known_folder(&path) == Some(false)
-        } else {
-            noto_backend::fs::is_file(&path)
-        };
+        let exists = noto_backend::fs::is_file(&path);
         exists.then_some(link)
     }
 
     /// 返回代码中位置 `pos` 处可以转到定义的名字；关键字、注释、字符串和数字中的不算。
     ///
-    /// 未接入语言服务器时，标记语言只在内嵌的脚本和样式中查找，标签和正文不算。
+    /// 标记语言只在内嵌的脚本和样式中查找，标签和正文不算。
     fn definition_name_at(&self, pos: usize) -> Option<TextLink> {
         let doc = self.editor.active().filter(|doc| doc.shows_text())?;
         let language = doc.highlighter.language();
         let text = doc.text();
-        if !doc.lsp_attached() {
-            if NAMELESS.contains(&language.id) {
-                return None;
-            }
-            let caret = Selection::new(pos, pos);
-            let code = || (doc.highlighter).comment_scope(text, caret, EMBED_SCAN).1;
-            if language.tag_indent && code().id == language.id {
-                return None;
-            }
+        if NAMELESS.contains(&language.id) {
+            return None;
+        }
+        let caret = Selection::new(pos, pos);
+        let code = || (doc.highlighter).comment_scope(text, caret, EMBED_SCAN).1;
+        if language.tag_indent && code().id == language.id {
+            return None;
         }
         let (line, col) = text.pos_to_line_col(pos);
         let len = text.line_len(line);

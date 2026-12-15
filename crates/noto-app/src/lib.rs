@@ -9,13 +9,11 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod app;
-mod askpass;
 mod bench;
 mod cli;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod color_scheme;
 mod crash;
-mod credentials;
 mod elevated;
 mod field;
 mod frame_log;
@@ -35,15 +33,12 @@ mod portal;
 #[cfg(any(windows, target_os = "macos", test))]
 mod recents;
 mod relaunch;
-mod release_notes;
 mod shell_command;
 mod shell_integration;
 mod system;
 mod theme;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod trash;
-#[cfg(not(target_os = "macos"))]
-mod updates;
 mod view;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod wayland;
@@ -74,10 +69,6 @@ use winc::{Envelope, Winc};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 winc、参数有误）直接返回或退出进程。
 pub fn run() {
-    // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
-    if let Some(code) = askpass::helper() {
-        std::process::exit(code);
-    }
     // 以管理员身份启动、只写一个文件的写入进程，同样不创建窗口。
     if let Some(code) = elevated::helper() {
         std::process::exit(code);
@@ -86,18 +77,6 @@ pub fn run() {
     let tokens = instance::LaunchTokens::take();
     shell_command::enter_real_path();
     crash::install();
-    // 本线程是界面线程：不等待远端主机的应答，访问远端文件的操作都在后台线程上进行。
-    noto_backend::remote::forbid_blocking();
-    // 连接断开时各项操作失败的原因原样出现在提示里：用界面语言说明。
-    noto_backend::remote::describe_unavailable(|what| {
-        use noto_backend::remote::Unavailable;
-        match what {
-            Unavailable::Lost => noto_i18n::t!("workspace-remote-error-lost").to_owned(),
-            Unavailable::NotConnected => {
-                noto_i18n::t!("workspace-remote-error-not-connected").to_owned()
-            }
-        }
-    });
     #[cfg(windows)]
     windows::attach_console();
     // `--help` 和无法识别的选项不需要窗口，先处理参数；用法与错误信息按系统语言输出。
@@ -126,16 +105,12 @@ pub fn run() {
         noto_config::files::import_into_portable();
     }
 
-    // 配置中某个服务器的一项写了无法识别的键时，按内置服务器的设置节提示应写入的位置。
-    noto_config::set_settings_sections(noto_lsp::settings_section);
-
     // 配置必须在加载字体之前读出，第一帧即使用用户指定的字体和字号。读入配置时的问题按系统语言
     // 描述（语言已在处理参数之前设定），界面语言随后按配置设定。
     let (config, mut problems) = Config::load();
     set_locale(config.language.unwrap_or_default().resolve());
     problems.extend(keymap::install_from(&config));
     app::install_extension_languages(&config);
-    app::remote::hosts::install(&config);
     for problem in &problems {
         eprintln!("winc: {problem}");
     }
@@ -164,10 +139,9 @@ pub fn run() {
         .and_then(Path::parent)
         .map(|dir| dir.join("backups"));
 
-    // 已经有 winc 在运行：交给它打开并切到前台，本进程不再启动。临时打开（`--wait`、`-`）要等标签关
-    // 闭或读标准输入，自己打开；只有内置终端中的 `--wait` 交出去，在该应用里打开并等它的标签关闭。
-    // 测量时、指定了 `--new-instance` 时也不交出去。读不了的目标现在就报告：之后可能交给其他进程，
-    // 错误不再回到这个终端。
+    // 已经有 winc 在运行：交给它打开并切到前台，本进程不再启动。临时打开（`--wait`、`-`）要等标签
+    // 关闭或读标准输入，自己打开。测量时、指定了 `--new-instance` 时也不交出去。读不了的目标现在
+    // 就报告：之后可能交给其他进程，错误不再回到这个终端。
     let mut args = args;
     if let Err(message) = cli::check_inputs(&args) {
         eprintln!("winc: {message}");
@@ -177,15 +151,8 @@ pub fn run() {
     if failed && args.targets.is_empty() {
         std::process::exit(1);
     }
-    let owner = std::env::var_os(app::terminal::TERMINAL_ENV).filter(|_| {
-        args.wait
-            && !args.stdin
-            && args.diffs.is_empty()
-            && !args.targets.is_empty()
-            && !(args.targets.iter()).any(|t| noto_backend::fs::is_dir(&t.path))
-    });
-    let shares = (!args.one_off() || owner.is_some()) && !args.new_instance && !bench.silent();
-    let handoff = shares.then(|| hand_over(&args, &tokens, owner.as_deref().map(Path::new)));
+    let shares = !args.one_off() && !args.new_instance && !bench.silent();
+    let handoff = shares.then(|| hand_over(&args, &tokens));
     if handoff == Some(instance::Handoff::Accepted) {
         std::process::exit(i32::from(failed));
     }
@@ -196,26 +163,14 @@ pub fn run() {
     // 没有连上任何 winc：几乎同时启动的几个进程中只有一个成为整个应用，其余的等它开始等待后把
     // 目标交给它（见 `instance::claim`）。
     let app_lock = match handoff {
-        Some(instance::Handoff::Unreachable) if owner.is_none() => {
-            match instance::claim(|| hand_over(&args, &tokens, None)) {
+        Some(instance::Handoff::Unreachable) => {
+            match instance::claim(|| hand_over(&args, &tokens)) {
                 instance::Claim::Forwarded => std::process::exit(i32::from(failed)),
                 instance::Claim::Own(lock) => lock,
             }
         }
         _ => None,
     };
-
-    // 现场不再记着的终端输出在后台删掉；设置中关闭了保存时全部删掉。
-    if let Some(dir) = state_path
-        .as_deref()
-        .and_then(noto_config::terminal_outputs_dir)
-    {
-        let keep = (state.terminal_outputs())
-            .filter(|_| config.terminal_restore_output != Some(false))
-            .map(str::to_owned)
-            .collect();
-        app::terminal::output::prune_in_background(dir, keep);
-    }
 
     // 在打开文件、恢复现场和建立事件循环的同时读取主题目录。
     let themes_dir = noto_config::themes_dir();
@@ -231,8 +186,8 @@ pub fn run() {
         eprintln!("winc: {problem}");
     }
     // `--wait` 给的全是打不开的目标（例如目录）时没有标签可等，窗口在命令行目标处理完之后
-    // 不会自行退出，调用 winc 的程序（如 `git`）会一直等待。此时直接以失败状态退出。
-    if args.wait && !args.stdin && args.diffs.is_empty() && editor.documents.is_empty() {
+    // 不会自行退出，调用 winc 的程序会一直等待。此时直接以失败状态退出。
+    if args.wait && !args.stdin && editor.documents.is_empty() {
         eprintln!(
             "winc: {}",
             noto_i18n::t!("cmd-cli-wait-needs-openable-file")
@@ -264,7 +219,6 @@ pub fn run() {
         let _ = editor.open_folder(home);
     }
     let restored_folder = session.is_some();
-    let restored_standalone = standalone.is_some();
     // 从命令行打开的目录没有现场，只恢复其未保存的内容；临时打开时不恢复任何内容。
     let restored = if args.one_off() {
         Default::default()
@@ -378,15 +332,9 @@ pub fn run() {
     let mut app = App::new(editor, proxy, bench, config, fonts, themes);
     // 第一个窗口出示启动本进程时给出的激活令牌，合成器随之结束启动通知。
     app.set_activation(tokens.for_window(is_wayland(&event_loop)));
-    app.watch_git_output();
     noto_editor::proxy::configure(&app.config);
     app.store.config_path = config_path;
-    app.git.commit.set_flat(!state.commit_tree);
-    let sort = crate::app::CommitSort::from_key(&state.commit_sort);
-    app.git.commit.set_sort(sort);
-    app.editor.diff_unified = app.config.diff_inline == Some(true);
     (app.editor).set_align_columns(app.config.align_columns != Some(false));
-    app.editor.diff_collapse = app.config.diff_collapse_unchanged != Some(false);
     app.state = state;
     app.vim_restore_history();
     if restored_folder {
@@ -399,11 +347,8 @@ pub fn run() {
         app.announce_new_file();
     }
     // 临时打开（`--wait`、`-`）时不记录现场、不加入最近列表、不备份，下次启动的状态不受影响。
-    // `--diff` 的各对在后台比较，`--wait` 等待其结果（见 `App::diff_resolved`）。
     if args.one_off() {
         app.start_one_off(&args);
-        app.open_diffs(&args.diffs);
-        app.start_merges(&args.merges);
     } else {
         app.store.state_path = state_path;
         app.backup.root = backup_root;
@@ -420,20 +365,9 @@ pub fn run() {
         }
         // 从命令行打开的目录同样记入「最近打开」。
         app.remember_workspace();
-        // 远端的目录启动时没有连接，无法像本机目录那样直接打开，在后台连接：命令行上的
-        // `ssh://` 参数，或者上次开着的远端目录。
-        match cli::remote_open(&args.targets) {
-            Some(open) => app.open_remote(open),
-            None if args.targets.is_empty() => {
-                let reconnecting = !restored_standalone && app.restore_remote_folder();
-                if !reconnecting && args.diffs.is_empty() {
-                    app.show_startup_view();
-                }
-            }
-            None => {}
+        if args.targets.is_empty() {
+            app.show_startup_view();
         }
-        app.open_diffs(&args.diffs);
-        app.start_merges(&args.merges);
     }
 
     noto.add(key, app);
@@ -445,17 +379,7 @@ pub fn run() {
         eprintln!("winc: {e}");
         std::process::exit(1);
     }
-    if noto.fails_on_exit() {
-        std::process::exit(1);
-    }
-    // 更新程序启动新版本时不再重复启动。
-    #[cfg(not(target_os = "macos"))]
-    let relaunched = updates::after_exit();
-    #[cfg(target_os = "macos")]
-    let relaunched = false;
-    if !relaunched {
-        relaunch::after_exit();
-    }
+    relaunch::after_exit();
 }
 
 /// 按命令行参数打开目录和文件的结果。
@@ -474,14 +398,13 @@ pub(crate) struct Opened {
 /// 只给出文件时不打开其所在的目录；带位置的目标（`文件:行` 等）选中该处。
 /// 不存在的文件打开为新文件，保存时才写入磁盘（见 [`Editor::open_tab_or_new`]）。
 /// 大文件只开标签不读取，留给窗口在后台读取（见 [`App::load_at_launch`]）。临时打开（`--wait`、
-/// `-`）时不接受目录。远端的目标（`ssh://`）跳过：连接之后才能打开，见 [`cli::remote_open`]。
+/// `-`）时不接受目录。
 pub(crate) fn open_targets(editor: &mut Editor, args: &cli::Args) -> Opened {
     let mut problems = Vec::new();
     let mut jumps = Vec::new();
     let mut first_file = None;
     let mut project = None;
-    let local = args.targets.iter();
-    for target in local.filter(|t| !noto_backend::is_remote(&t.path)) {
+    for target in &args.targets {
         if args.add {
             let result = match &mut editor.workspace {
                 Some(workspace) => workspace.add_folder(&target.path).map(|_| ()),
@@ -558,26 +481,12 @@ pub(crate) fn open_targets(editor: &mut Editor, args: &cli::Args) -> Opened {
     }
 }
 
-/// 把要打开的目录和文件交给正在运行的 winc（`owner` 为内置终端所属进程的地址，没有时交给整个
+/// 把要打开的目录和文件交给正在运行的 winc（交给整个
 /// 应用），由该进程切到打开该目录的窗口、新建窗口或切到前台，返回转交的结果。
-fn hand_over(
-    args: &cli::Args,
-    tokens: &instance::LaunchTokens,
-    owner: Option<&Path>,
-) -> instance::Handoff {
+fn hand_over(args: &cli::Args, tokens: &instance::LaunchTokens) -> instance::Handoff {
     let targets = args.targets.iter().map(|t| cli::Target {
         path: instance::absolute(&t.path),
         ..t.clone()
-    });
-    let diffs = args.diffs.iter().map(|d| cli::Diff {
-        left: instance::absolute(&d.left),
-        right: instance::absolute(&d.right),
-    });
-    let merges = args.merges.iter().map(|m| cli::Merge {
-        ours: instance::absolute(&m.ours),
-        theirs: instance::absolute(&m.theirs),
-        base: instance::absolute(&m.base),
-        result: instance::absolute(&m.result),
     });
     let token = tokens.forwarded().map(str::to_owned);
     if args.add {
@@ -590,15 +499,10 @@ fn hand_over(
     let launch = instance::Launch {
         targets: targets.collect(),
         folders: Vec::new(),
-        diffs: diffs.collect(),
-        merges: merges.collect(),
         token,
         wait: args.wait,
     };
-    match owner {
-        Some(address) => instance::forward_to(address, &launch),
-        None => instance::forward_to_app(&launch),
-    }
+    instance::forward_to_app(&launch)
 }
 
 /// 事件循环是否使用 Wayland。
@@ -663,8 +567,6 @@ pub(crate) fn standalone_at_launch<'a>(
     if config.restore_folder == Some(false)
         || args.one_off()
         || args.add
-        || !args.diffs.is_empty()
-        || !args.merges.is_empty()
         || !opens_files
         || editor.root().is_some()
         || opened.project.is_some()
@@ -680,9 +582,7 @@ pub(crate) fn standalone_at_launch<'a>(
 /// 启动时打开它而不是单独打开文件，与已在运行时把文件交给开着所在目录的窗口一致。
 pub(crate) fn launch_home(state: &State, args: &cli::Args) -> Option<PathBuf> {
     use app::workspace::project::{is_project, project_folders};
-    let file = |path: &Path| {
-        !noto_backend::is_remote(path) && !noto_backend::fs::is_dir(path) && !is_project(path)
-    };
+    let file = |path: &Path| !noto_backend::fs::is_dir(path) && !is_project(path);
     let first = args.targets.first()?;
     if args.one_off() || args.add || !args.targets.iter().all(|t| file(&t.path)) {
         return None;

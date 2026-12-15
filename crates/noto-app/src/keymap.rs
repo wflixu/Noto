@@ -418,13 +418,9 @@ pub enum Context {
     Other,
     /// 设置中「快捷键」页的搜索框。
     Keys,
-    /// 终端面板。应用快捷键的处理规则见 [`lookup_allowed`]。
-    Terminal,
     /// 编辑 Markdown：可编辑的预览，以及 `markdown.shortcuts` 开着时 Markdown 文件的源代码。
     /// 编辑区的绑定在这里同样生效，另有写作命令的绑定。
     Markdown,
-    /// 提交视图的更改列表。
-    Changes,
 }
 
 impl Context {
@@ -440,9 +436,7 @@ impl Context {
             Context::Other => 16,
             Context::Replace => 32,
             Context::Keys => 64,
-            Context::Terminal => 128,
             Context::Markdown => 256,
-            Context::Changes => 512,
         }
     }
 }
@@ -450,7 +444,7 @@ impl Context {
 /// 一条绑定的生效范围。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum When {
-    /// 所有区域。终端中的应用快捷键还要经过 [`lookup_allowed`] 的判断。
+    /// 所有区域。
     Global,
     /// 编辑区。
     Editor,
@@ -465,19 +459,13 @@ pub enum When {
     Panel,
     /// 文件树。
     Tree,
-    /// 提交视图的更改列表。
-    Changes,
     /// 「快捷键」页的搜索框里。
     KeysPage,
     /// 焦点既不在编辑区也不在查找条的区域（文件树、搜索面板等）。
     ///
     /// 查找条与编辑区属于同一范围。
     NotEditor,
-    /// 终端面板里。
-    Terminal,
     /// 所有区域。
-    ///
-    /// 终端里的 ⌃ 组合也优先按这一条处理（显示或隐藏终端）。
     Everywhere,
 }
 
@@ -496,23 +484,18 @@ impl When {
         const TREE: u16 = Context::Tree.bit();
         const REPLACE: u16 = Context::Replace.bit();
         const KEYS: u16 = Context::Keys.bit();
-        const TERMINAL: u16 = Context::Terminal.bit();
-        // 更改列表属于编辑区以外的区域：覆盖这些区域的范围都覆盖它。
-        const CHANGES: u16 = Context::Changes.bit();
-        const OTHER: u16 = Context::Other.bit() | CHANGES;
+        const OTHER: u16 = Context::Other.bit();
         match self {
-            When::Global => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER | TERMINAL,
+            When::Global => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER,
             When::Editor => EDITOR,
             When::Markdown => MARKDOWN,
             When::EditorOrFind => EDITOR | FIND | REPLACE,
             When::ReplaceInput => REPLACE,
             When::Panel => PANEL,
             When::Tree => TREE,
-            When::Changes => CHANGES,
             When::KeysPage => KEYS,
             When::NotEditor => PANEL | TREE | OTHER,
-            When::Terminal => TERMINAL,
-            When::Everywhere => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER | TERMINAL,
+            When::Everywhere => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER,
         }
     }
 
@@ -538,10 +521,8 @@ impl When {
             When::ReplaceInput => Some(t!("cmd-when-replace-input")),
             When::Panel => Some(t!("cmd-when-panel")),
             When::Tree => Some(t!("cmd-when-tree")),
-            When::Changes => Some(t!("cmd-when-changes")),
             When::KeysPage => Some(t!("cmd-when-keys-page")),
             When::NotEditor => Some(t!("cmd-when-not-editor")),
-            When::Terminal => Some(t!("cmd-when-terminal")),
             When::Everywhere => None,
         }
     }
@@ -694,12 +675,6 @@ pub fn lookup(
     lookup_allowed(table, stroke, pending, context, |_| true)
 }
 
-/// 焦点在终端里时，带修饰键 `mods` 的全局快捷键是否不交给终端里的程序：macOS 上带 ⌘，其他系统
-/// 上带 Ctrl+Shift。其余组合（包括单按 Ctrl 的组合）由终端里的程序处理。
-fn kept_from_terminal(mods: Mods) -> bool {
-    mods.has(Mods::META) || !cfg!(target_os = "macos") && mods.has(Mods::CTRL | Mods::SHIFT)
-}
-
 /// 按上下文和当前输入状态查找按键；被 `allowed` 排除的绑定不占用组合键第一段。
 pub fn lookup_allowed(
     table: &[Binding],
@@ -708,18 +683,7 @@ pub fn lookup_allowed(
     context: Context,
     allowed: impl Fn(&Binding) -> bool,
 ) -> Lookup {
-    // 终端自己用到的键（清屏、新建标签等）在终端里不再作为其他范围的快捷键：终端的绑定暂停时
-    // （全屏程序运行中），按键交给程序。所查绑定的第一段都是 `key`。
-    let key = pending.unwrap_or(stroke);
-    let owned = context == Context::Terminal
-        && (table.iter()).any(|b| b.when == When::Terminal && b.first == key);
-    let applies = |b: &&Binding| {
-        b.when.covers(context)
-            && (context != Context::Terminal
-                || b.when == When::Terminal
-                || !owned && b.runs_in_terminal())
-            && allowed(b)
-    };
+    let applies = |b: &&Binding| b.when.covers(context) && allowed(b);
     match pending {
         Some(first) => Lookup::Run(
             table

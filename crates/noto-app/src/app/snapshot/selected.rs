@@ -78,24 +78,6 @@ fn previews_report_their_selected_text() {
 
 #[cfg(unix)]
 #[test]
-fn the_terminal_selection_is_read_as_text() {
-    use crate::app::terminal::{Point, Selection, Unit};
-    let mut app = blank_app(false);
-    super::terminal::show_terminal(&mut app, "hello world\r\n");
-    assert_eq!(app.picked_selection(), Picked::Nothing);
-    let line = app.terminal.tab().unwrap().top();
-    app.terminal.tab_mut().unwrap().selection = Some(Selection {
-        anchor: Point { line, col: 6 },
-        head: Point { line, col: 11 },
-        unit: Unit::Char,
-    });
-    assert!(matches!(app.picked_selection(), Picked::Terminal { .. }));
-    assert_eq!(selected(&app), Some(("world".to_owned(), (0, 5))));
-}
-
-/// 窗口有焦点时每帧按选区公开；失去焦点时撤下，没有焦点期间不再公开。
-#[cfg(target_os = "macos")]
-#[test]
 fn selections_are_published_while_focused_and_withdrawn_on_blur() {
     let (mut app, dir) = open("ax-publish", "a.txt", "one two\n");
     app.editor.active_mut().unwrap().selection = Selection::new(0, 3);
