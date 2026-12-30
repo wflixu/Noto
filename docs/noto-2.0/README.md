@@ -1,0 +1,48 @@
+# Noto 2.0 设计文档
+
+> 状态：框架骨架已搭建（2026-12-30），功能开发尚未开始。
+> 当前 `dev` 分支是 MoonBit + MoUI 0.11.4 的项目骨架；旧的 Winc / Rust 实现
+> 保留在 git 历史与 `cpui` 分支。
+> 本目录描述下一版 Noto；与 `docs/spec/prd.md` 冲突时，以本目录为准。
+
+## 一句话
+
+Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidian 能力、并提供 Agent CLI 的轻量原生个人知识库。
+
+它是**迷你版、定制版 Obsidian**：保留 Obsidian 的写作与知识连接体验，把真正常用的插件能力做成内置功能；不是插件平台，也不是 Obsidian 的完整复刻。
+
+## 已确认的产品方向
+
+| 项目 | 结论 |
+| --- | --- |
+| 产品形态 | macOS 优先的原生桌面应用 |
+| 定位 | 精简、定制的迷你 Obsidian |
+| 扩展方式 | 不做插件系统；喜欢的 Obsidian 插件能力内置为第一方功能 |
+| 编辑器体验 | 所见即所得的 Markdown 写作 |
+| 正文存储 | 普通 Markdown 文件是唯一权威数据源 |
+| AI 接入 | 不内置模型；提供 Agent 可调用的 CLI，由外部 Agent 查询和操作文档 |
+| 移动端 | 未来再做；届时语音录入是重要功能 |
+| 其他平台 | Windows / Linux / Web 暂不承诺 |
+| 不做或暂不做 | 第三方插件、Git、云同步、Notion 数据库 |
+
+## 文档导航
+
+1. [产品定位与边界](./01-positioning.md)
+2. [功能地图与内置插件原则](./02-feature-map.md)
+3. [Agent CLI 与 AI 接入](./03-agent-cli.md)
+4. [技术架构与数据模型](./04-architecture.md)
+5. [开发阶段与验收](./05-roadmap.md)
+6. [已确认决策与待确认问题](./06-open-questions.md)
+
+## 当前最需要确认
+
+1. **你喜欢的 Obsidian 插件清单**：按重要程度排序，这是"内置哪些功能"的直接依据。
+2. **Agent CLI 的范围**：首批开放哪些命令、是否允许 Agent 直接创建 / 修改 / 移动 / 删除笔记。
+3. **移动端时间表与语音录入的边界**：只要求录音转文字，还是还要整理成笔记或日记。
+
+## 技术方案现状
+
+已搭建 **MoonBit + MoUI 0.11.4（Skia）** 的项目骨架：macOS 入口、三栏占位外壳、
+共享 TEA app 与 CLI 骨架。编辑器（MoMark / moui_richtext）、业务 Core、SQLite 索引等
+尚未接入，Phase 0 技术验证仍需完成。依赖版本固定在 `moon.mod` 与 `moui.project.json`；
+详见 [技术架构](./04-architecture.md) 与 [开发阶段](./05-roadmap.md)。

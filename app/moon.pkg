@@ -1,0 +1,11 @@
+import {
+  "wzzc-dev/moui/views",
+  "wzzc-dev/moui",
+  "wzzc-dev/moui/services",
+}
+
+supported_targets = "native"
+
+options(
+  targets: { },
+)

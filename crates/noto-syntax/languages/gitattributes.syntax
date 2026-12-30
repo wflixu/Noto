@@ -1,5 +1,0 @@
-language gitattributes
-name Git Attributes
-files .gitattributes
-comment line "#"
-limn gitattributes

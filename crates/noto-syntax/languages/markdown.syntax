@@ -1,8 +1,0 @@
-language markdown
-name Markdown
-extensions md markdown mdown mkd mkdn
-comment block "<!--" "-->"
-surround "*_~$"
-indent-unit "  "
-editor cjk-pairs
-limn md

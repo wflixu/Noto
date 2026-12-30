@@ -1,9 +1,0 @@
-language gdscript
-name GDScript
-extensions gd
-comment line "#"
-editor single-quotes triple-quotes
-indent-after ":{(["
-indent-unit "	"
-role word capitalized -> type
-limn gdscript
