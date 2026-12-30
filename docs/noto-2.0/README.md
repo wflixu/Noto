@@ -3,7 +3,9 @@
 > 状态：框架骨架已搭建（2026-12-30），功能开发尚未开始。
 > 当前 `dev` 分支是 MoonBit + MoUI 0.11.4 的项目骨架；旧的 Winc / Rust 实现
 > 保留在 git 历史与 `cpui` 分支。
-> 本目录描述下一版 Noto；与 `docs/spec/prd.md` 冲突时，以本目录为准。
+> 本目录描述下一版 Noto 的产品、AI / Agent 与架构方案。
+> 早期 PRD 的功能需求已并入 [功能地图与产品需求](./02-feature-map.md)；
+> 旧技术选型不再适用。
 
 ## 一句话
 
@@ -28,7 +30,7 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 ## 文档导航
 
 1. [产品定位与边界](./01-positioning.md)
-2. [功能地图与内置插件原则](./02-feature-map.md)
+2. [功能地图与产品需求](./02-feature-map.md)
 3. [Agent CLI 与 AI 接入](./03-agent-cli.md)
 4. [技术架构与数据模型](./04-architecture.md)
 5. [开发阶段与验收](./05-roadmap.md)

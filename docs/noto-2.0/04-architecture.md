@@ -208,20 +208,24 @@ MyKnowledge/
     ├── templates/
     │   └── daily.md
     └── data/
-        └── index.db
+        ├── index.db
+        └── collections/         # 若启用集合：定义与视图配置
 ```
 
 | 位置 | 内容 | 文件树显示 |
 | --- | --- | --- |
 | 普通目录 / `.md` | 用户笔记，唯一正文来源 | 显示 |
 | `assets/` | 图片和附件 | 默认隐藏 |
-| `.noto/` | 当前 Vault 的配置、模板与索引缓存 | 隐藏 |
+| `.noto/` | 当前 Vault 的配置、模板、集合定义与索引缓存 | 隐藏 |
 
 应用级数据（窗口状态、最近打开的 Vault、全局设置）放在
 `~/Library/Application Support/noto/`。Noto 不保存模型 API Key。
 
 > 待确认：模板是放在 Vault 的 `.noto/templates/`（随库迁移）还是应用支持目录（全局共享）。
 > 当前推荐前者；详细讨论见 [待确认问题](./06-open-questions.md)。
+
+集合若保留，其定义和视图配置属于 Vault 配置而不是索引缓存，默认放在
+`.noto/data/collections/`；是否启用及范围见 [待确认问题](./06-open-questions.md)。
 
 ### 6.2 SQLite 是缓存，不是数据源
 

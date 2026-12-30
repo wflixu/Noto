@@ -66,7 +66,7 @@ moon run cmd/noto --target native -- --version --json
 
 - [Noto 2.0 设计文档总览](./docs/noto-2.0/README.md)
 - [产品定位与边界](./docs/noto-2.0/01-positioning.md)
-- [功能地图与内置插件原则](./docs/noto-2.0/02-feature-map.md)
+- [功能地图与产品需求](./docs/noto-2.0/02-feature-map.md)
 - [Agent CLI 与 AI 接入](./docs/noto-2.0/03-agent-cli.md)
 - [技术架构与数据模型](./docs/noto-2.0/04-architecture.md)
 - [开发阶段与验收](./docs/noto-2.0/05-roadmap.md)
@@ -74,4 +74,4 @@ moon run cmd/noto --target native -- --version --json
 
 ## 许可
 
-GPL-3.0-or-later。见 [LICENSE](./LICENSE) 与 [NOTICE](./NOTICE)。
+GPL-3.0-or-later。见 [LICENSE](./LICENSE)。
