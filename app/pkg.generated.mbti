@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wflixu/noto/app"
+
+import {
+  "wzzc-dev/moui/core",
+  "wzzc-dev/moui/services",
+}
+
+// Values
+pub fn program() -> @core.Program[Model, Msg]
+
+pub fn program_with_environment(@services.AppEnvironment) -> @core.Program[Model, Msg]
+
+pub fn update(Model, Msg, @services.AppEnvironment) -> Model
+
+pub fn view(Model, @core.ViewEnvironment) -> @core.View[Msg]
+
+// Errors
+
+// Types and methods
+pub struct Model {
+  page : Page
+}
+pub fn Model::current_page(Self) -> Page
+pub fn Model::new() -> Self
+
+pub(all) enum Msg {
+  SelectPage(Page)
+}
+
+pub(all) enum Page {
+  Notes
+  Daily
+  Search
+  Graph
+  Tags
+  Settings
+}
+pub fn Page::id(Self) -> String
+pub fn Page::summary(Self) -> String
+pub fn Page::title(Self) -> String
+
+// Type aliases
+
+// Traits

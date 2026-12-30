@@ -1,117 +1,77 @@
-![Noto](./public/imgs/noto-icon.png)
-
 # Noto
 
-> 一个专注、可定制的本地笔记应用：保留 Obsidian 中真正好用的部分，去掉臃肿。
+Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源的个人知识库：
+迷你版、定制版 Obsidian，常用 Obsidian 能力直接内置，不做插件系统；
+通过 Agent CLI 让外部 AI Agent 操作笔记，不在应用内接模型。
 
-Noto 是一款基于 **Tauri 2.0 + Vue 3 + Rust** 的桌面笔记应用。它以 Markdown 作为原生格式，所有笔记都保存在你选择的本地文件夹里，不绑定账号，也不依赖云服务。
-
-项目最初是 Typst 可视化编辑器 **Typster**。在使用过程中，方向逐渐转向更日常的笔记场景：与其做一个大而全的编辑器，不如做一个像 Obsidian 那样、但更轻、更顺手的定制版笔记工具。因此 Noto 会保留高频且顺手的能力，并把低频、臃肿的部分挡在门外。
-
----
-
-## 设计原则
-
-- **本地优先**：笔记就是文件夹里的 Markdown 文件，随时可以用任何编辑器打开。
-- **专注写作**：编辑、预览、搜索、链接是核心，不为“大而全”牺牲启动速度和界面简洁。
-- **按需定制**：保留真正改善工作流的能力，而不是堆砌配置项。
-- **轻量**：基于 Tauri，安装包和内存占用都远小于 Electron 应用。
-
-## 计划中的能力
-
-> 以下是方向性清单，具体范围会在开发过程中持续收敛。
-
-- Markdown 所见即所得编辑，兼顾源码模式
-- 双向链接与反向链接
-- 标签、全文搜索与快速跳转
-- 本地附件、图片与文件树管理
-- 主题、快捷键与布局定制
-- 可选的功能模块，而不是庞大的第三方插件市场
-
-**明确不做**：账号体系、强制云同步、社交/协作、复杂的插件运行时。数据始终属于用户自己的文件夹。
-
-## 当前状态
-
-⚠️ **方向调整中**：仓库中的代码仍主要来自 Typster（Typst 编辑器）阶段，正在逐步替换为 Noto 的笔记应用架构。本 README 描述的是目标形态，不代表当前已全部实现；Typst 相关能力会在重构中逐步移除。
+> **当前阶段：框架骨架。** 旧的 Winc / Rust 实现已从 `dev` 移除，保留在 git 历史和
+> `cpui` 分支。产品定位、功能地图、Agent CLI 约定与路线图见
+> [Noto 2.0 设计文档](./docs/noto-2.0/README.md)。
 
 ## 技术栈
 
-| 层 | 技术 |
-|---|---|
-| 桌面框架 | Tauri 2.0 |
-| 后端 | Rust |
-| 前端 | Vue 3 + TypeScript |
-| 编辑器 | Tiptap / ProseMirror |
-| 状态管理 | Pinia |
-| 构建 | Vite + pnpm |
+- **MoonBit**：共享的 TEA 应用逻辑与后续 `core` 业务模块。
+- **MoUI 0.11.4 + Skia**：macOS 原生 UI；不使用 WebView。
+- **Markdown 文件**：正文唯一数据源。
+- **Agent CLI**：`cmd/noto`，外部 Agent 的正式操作入口（当前为骨架）。
+- **编辑器**：计划接入 `moui_richtext` / MoMark，尚未接入。
 
-## 快速开始
+## 当前进度
 
-### 环境要求
+- [x] 清理旧 Winc / Rust 应用代码与构建配置
+- [x] 搭建 MoonBit + MoUI 项目骨架
+- [x] macOS 应用入口与基础三栏外壳
+- [x] Agent CLI 骨架（`--version` / `--help`）
+- [ ] Phase 0：MoUI / MoMark / `moui_richtext` 集成与验证
+- [ ] 工作空间、文件树、编辑器、索引、双链、搜索、日记
 
-- Node.js >= 18
-- pnpm >= 8
-- Rust >= 1.70
-- macOS / Windows / Linux（当前主要在 macOS 上开发）
+## 目录
 
-### 安装与开发
+| 路径 | 作用 |
+| --- | --- |
+| `app/` | 共享应用逻辑：Model / Msg / update / view |
+| `macos_skia/` | macOS 原生入口 |
+| `cmd/noto/` | Agent CLI 可执行入口 |
+| `assets/icon.svg` | Noto 应用图标 |
+| `docs/noto-2.0/` | 当前产品与技术设计文档 |
+| `.moui/dev.mjs` | `moui dev` 生成的开发辅助脚本 |
 
-```bash
-pnpm install      # 安装前端依赖
-pnpm start        # 启动完整开发环境（前端 + Tauri）
+## 本地开发
+
+环境：macOS，MoonBit 工具链（已验证 `0.1.20261126`），MoUI CLI `0.11.4`。
+
+```sh
+# 可选：安装 MoUI CLI（用于脚手架、打包、Agent 检查）
+moon install wzzc-dev/moui_cli/cmd/moui
+moui --version --json
+moui doctor
+
+# 更新依赖
+moon update
+
+# 运行 macOS 应用
+moon run macos_skia --target native
+
+# 构建 / 检查
+moon build macos_skia --target native
+moon test app --target native
+
+# Agent CLI 骨架
+moon run cmd/noto --target native -- --version --json
 ```
 
-也可以分步启动：
+依赖版本固定在 `moon.mod`（MoUI 0.11.4）与 `moui.project.json`，不要在功能开发中随意升级。
 
-```bash
-pnpm dev          # 仅前端开发服务器
-pnpm tauri dev    # 仅 Tauri 应用
-```
+## 设计文档
 
-### 构建
+- [Noto 2.0 设计文档总览](./docs/noto-2.0/README.md)
+- [产品定位与边界](./docs/noto-2.0/01-positioning.md)
+- [功能地图与产品需求](./docs/noto-2.0/02-feature-map.md)
+- [Agent CLI 与 AI 接入](./docs/noto-2.0/03-agent-cli.md)
+- [技术架构与数据模型](./docs/noto-2.0/04-architecture.md)
+- [开发阶段与验收](./docs/noto-2.0/05-roadmap.md)
+- [已确认决策与待确认问题](./docs/noto-2.0/06-open-questions.md)
 
-```bash
-pnpm pack         # 等同于 pnpm tauri build
-```
+## 许可
 
-## 项目结构
-
-> 当前目录结构仍保留 Typster 阶段的形态，重构会逐步调整。
-
-```text
-Noto/
-├── src/                  # 前端源码（Vue 3）
-├── src-tauri/            # Rust 后端与 Tauri 配置
-├── public/               # 静态资源
-├── spec/                 # 产品文档
-├── CLAUDE.md             # 项目开发说明
-└── README.md
-```
-
-## 路线图
-
-- [ ] 收敛现有代码，移除 Typst 相关模块
-- [ ] Markdown 笔记核心：文件树、编辑、预览、搜索
-- [ ] 双向链接、标签与反向链接
-- [ ] 主题与个性化配置
-- [ ] 打包与首次发布
-
-## 参与贡献
-
-欢迎提交 Issue 或 PR。开始之前请先阅读 `CLAUDE.md`，并确保改动聚焦、可验证。
-
-- 仓库：<https://github.com/wflixu/Noto>
-- 问题反馈：<https://github.com/wflixu/Noto/issues>
-
-## 许可证
-
-MIT License，详见 [LICENSE](./LICENSE)。
-
-## 致谢
-
-- 项目起源于 [Typster](https://github.com/wflixu/typster)（Typst 可视化编辑器）。
-- 产品方向受 [Obsidian](https://obsidian.md) 启发；Noto 与 Obsidian 官方无关联。
-
----
-
-*最后更新：2026-11-01*
+GPL-3.0-or-later。见 [LICENSE](./LICENSE)。
