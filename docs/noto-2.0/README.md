@@ -6,6 +6,10 @@
 > 本目录描述下一版 Noto 的产品、AI / Agent 与架构方案。
 > 早期 PRD 的功能需求已并入 [功能地图与产品需求](./02-feature-map.md)；
 > 旧技术选型不再适用。
+>
+> 界面方向已通过四轮反馈确认（2027-01-01），见
+> [界面设计（交互原型）](./07-ui-design.md) 与
+> [HTML 原型](../../design/noto-ui-preview.html)；原型尚未映射到 MoUI 实现。
 
 ## 一句话
 
@@ -35,6 +39,7 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 4. [技术架构与数据模型](./04-architecture.md)
 5. [开发阶段与验收](./05-roadmap.md)
 6. [已确认决策与待确认问题](./06-open-questions.md)
+7. [界面设计（交互原型）](./07-ui-design.md)
 
 ## 当前最需要确认
 

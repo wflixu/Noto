@@ -21,6 +21,7 @@ Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源�
 - [x] 清理旧 Winc / Rust 应用代码与构建配置
 - [x] 搭建 MoonBit + MoUI 项目骨架
 - [x] macOS 应用入口与基础三栏外壳
+- [x] 界面方向与交互原型（`design/noto-ui-preview.html`，尚未映射到 MoUI）
 - [x] Agent CLI 骨架（`--version` / `--help`）
 - [ ] Phase 0：MoUI / MoMark / `moui_richtext` 集成与验证
 - [ ] 工作空间、文件树、编辑器、索引、双链、搜索、日记
@@ -33,6 +34,7 @@ Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源�
 | `macos_skia/` | macOS 原生入口 |
 | `cmd/noto/` | Agent CLI 可执行入口 |
 | `assets/icon.svg` | Noto 应用图标 |
+| `design/` | 界面交互原型与预览图 |
 | `docs/noto-2.0/` | 当前产品与技术设计文档 |
 | `.moui/dev.mjs` | `moui dev` 生成的开发辅助脚本 |
 
@@ -71,6 +73,7 @@ moon run cmd/noto --target native -- --version --json
 - [技术架构与数据模型](./docs/noto-2.0/04-architecture.md)
 - [开发阶段与验收](./docs/noto-2.0/05-roadmap.md)
 - [已确认决策与待确认问题](./docs/noto-2.0/06-open-questions.md)
+- [界面设计（交互原型）](./docs/noto-2.0/07-ui-design.md)
 
 ## 许可
 

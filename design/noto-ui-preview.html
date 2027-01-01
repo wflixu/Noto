@@ -1,0 +1,3289 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Noto — 界面设计预览</title>
+  <script>
+    (function () {
+      var theme = new URLSearchParams(location.search).get("theme");
+      if (theme !== "dark" && theme !== "light") {
+        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <style>
+    /* Noto 2.0 · macOS 界面方案
+       纸、墨与琥珀；原生工具栏、紧凑侧栏、细分隔线、系统字体。
+       不使用外部字体、图片或网络资源。 */
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+      --titlebar: #e9e3d9;
+      --sidebar: #ebe5db;
+      --sidebar-2: #e6dfd4;
+      --canvas: #fbf9f4;
+      --surface: #fffdf8;
+      --inspector: #f4efe6;
+      --chrome: #f0ebe1;
+      --panel: #f3ede3;
+      --panel-2: #efe8dc;
+      --control: #ece5da;
+      --control-border: rgba(48, 36, 18, 0.14);
+      --control-active: #ded4c4;
+      --seg-active: #fbf8f1;
+      --hover: rgba(56, 43, 24, 0.055);
+      --selection: rgba(184, 108, 43, 0.16);
+      --selection-strong: rgba(184, 108, 43, 0.24);
+      --line: rgba(48, 36, 18, 0.12);
+      --line-strong: rgba(48, 36, 18, 0.22);
+      --ink: #201c17;
+      --ink-2: #494136;
+      --muted: #6c6254;
+      --faint: #918677;
+      --accent: #9d5923;
+      --accent-strong: #864515;
+      --on-accent: #fffaf2;
+      --focus: #0b66cc;
+      --success: #3d7253;
+      --mark: rgba(218, 167, 74, 0.27);
+      --code-bg: #f1ebdf;
+      --table-head: #f2ecdf;
+      --popover: #fffcf7;
+      --popover-border: rgba(48, 36, 18, 0.16);
+      --tooltip: #fffdf8;
+      --toast-bg: #2d2923;
+      --toast-text: #fbf6ec;
+      --shadow-popover: 0 14px 36px rgba(34, 26, 16, 0.16), 0 2px 7px rgba(34, 26, 16, 0.08);
+      --shadow-dialog: 0 28px 80px rgba(24, 18, 10, 0.24), 0 4px 14px rgba(24, 18, 10, 0.12);
+      --scroll-thumb: rgba(48, 36, 18, 0.22);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --titlebar: #1e1c19;
+      --sidebar: #23211e;
+      --sidebar-2: #1f1d1a;
+      --canvas: #201e1b;
+      --surface: #25231f;
+      --inspector: #1c1a18;
+      --chrome: #26231f;
+      --panel: #2a2722;
+      --panel-2: #2c2823;
+      --control: #302c27;
+      --control-border: rgba(255, 240, 215, 0.11);
+      --control-active: #3b352d;
+      --seg-active: #3a342c;
+      --hover: rgba(255, 243, 224, 0.055);
+      --selection: rgba(222, 155, 86, 0.18);
+      --selection-strong: rgba(222, 155, 86, 0.26);
+      --line: rgba(255, 243, 224, 0.09);
+      --line-strong: rgba(255, 243, 224, 0.16);
+      --ink: #f0e8da;
+      --ink-2: #d0c4b2;
+      --muted: #a99c89;
+      --faint: #7e7466;
+      --accent: #d99552;
+      --accent-strong: #f0b97d;
+      --on-accent: #22180e;
+      --focus: #66aaff;
+      --success: #7fbd94;
+      --mark: rgba(220, 159, 80, 0.24);
+      --code-bg: #181613;
+      --table-head: #27241f;
+      --popover: #2a2722;
+      --popover-border: rgba(255, 242, 222, 0.13);
+      --tooltip: #2b2824;
+      --toast-bg: #f0e8da;
+      --toast-text: #211d17;
+      --shadow-popover: 0 16px 42px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+      --shadow-dialog: 0 30px 90px rgba(0, 0, 0, 0.52), 0 4px 16px rgba(0, 0, 0, 0.34);
+      --scroll-thumb: rgba(255, 243, 224, 0.2);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      background: var(--titlebar);
+      color: var(--ink);
+      font: 13px/1.45 var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input { margin: 0; color: inherit; font: inherit; }
+    button { padding: 0; border: 0; background: none; cursor: default; -webkit-tap-highlight-color: transparent; }
+    button, [role="button"] { user-select: none; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    ::selection { background: var(--selection-strong); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); background-clip: content-box; border: 3px solid transparent; border-radius: 10px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .skip-link { position: fixed; top: 8px; left: 50%; z-index: 300; transform: translate(-50%, -160%); padding: 7px 12px; border: 1px solid var(--popover-border); border-radius: 6px; background: var(--popover); color: var(--ink); box-shadow: var(--shadow-popover); font-weight: 600; text-decoration: none; }
+    .skip-link:focus { transform: translate(-50%, 0); }
+    .svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-xs { width: 13px; height: 13px; }
+
+    /* Window frame */
+    .app-shell {
+      --sidebar-w: 264px;
+      --inspector-w: 318px;
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--inspector-w);
+      grid-template-rows: 44px minmax(0, 1fr);
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--canvas);
+    }
+    .app-shell.sidebar-collapsed { --sidebar-w: 0px; }
+    .app-shell.sidebar-collapsed > .sidebar { display: none; }
+    .app-shell.inspector-collapsed { --inspector-w: 0px; }
+    .app-shell.inspector-collapsed > .inspector { display: none; }
+
+    .titlebar {
+      position: relative;
+      z-index: 100;
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      height: 44px;
+      padding: 0 12px;
+      background: var(--titlebar);
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+    }
+    .tb-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .tb-center { justify-self: center; min-width: 0; }
+    .tb-right { display: flex; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; }
+    .traffic-lights { display: flex; align-items: center; gap: 8px; flex: none; }
+    .traffic-lights span { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.16); }
+    .tl-red { background: #ff5f57; }
+    .tl-yellow { background: #febc2e; }
+    .tl-green { background: #28c840; }
+    .toolbar-icon { display: grid; place-items: center; width: 28px; height: 26px; border-radius: 5px; color: var(--ink-2); }
+    .toolbar-icon:hover { background: var(--hover); color: var(--ink); }
+    .toolbar-icon:active { background: var(--selection); }
+    .vault-button { display: flex; align-items: center; gap: 7px; max-width: min(360px, 46vw); height: 34px; padding: 2px 10px 2px 8px; border-radius: 6px; text-align: left; }
+    .vault-button:hover { background: var(--hover); }
+    .vault-button > .icon { color: var(--muted); }
+    .vault-copy { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+    .vault-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--ink); }
+    .vault-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 1.15; color: var(--muted); }
+    .vault-chevron { width: 11px; height: 11px; color: var(--muted); }
+    .tb-center { display: flex; align-items: center; justify-content: center; min-width: 0; }
+    .window-brand { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; font-weight: 650; white-space: nowrap; }
+    .app-mark { display: block; width: 19px; height: 19px; flex: none; border-radius: 4px; }
+
+    /* Sidebar */
+    .sidebar { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 10px 8px; background: linear-gradient(180deg, var(--sidebar), var(--sidebar-2)); border-right: 1px solid var(--line); user-select: none; }
+    .sidebar-scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 2px; }
+    .primary-nav { display: flex; flex-direction: column; gap: 1px; }
+    .nav-row { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--ink-2); font-size: 13px; font-weight: 500; text-align: left; }
+    .nav-row > .icon { color: var(--muted); }
+    .nav-row:hover { background: var(--hover); color: var(--ink); }
+    .nav-row.active { background: var(--selection); color: var(--ink); font-weight: 600; }
+    .nav-row.active > .icon { color: var(--accent-strong); }
+    .nav-count { margin-left: auto; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; font-weight: 400; }
+    .sidebar-context { margin-top: 0; padding-top: 0; border-top: 0; }
+    .context-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0 4px 4px 8px; }
+    .context-label { color: var(--muted); font-size: 11px; font-weight: 600; }
+    .context-actions { display: flex; align-items: center; gap: 1px; }
+    .small-icon-btn { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 5px; color: var(--muted); }
+    .small-icon-btn:hover { background: var(--hover); color: var(--ink); }
+    .small-icon-btn .icon { width: 14px; height: 14px; }
+    .file-tree { display: flex; flex-direction: column; gap: 1px; }
+    .tree-row { display: flex; align-items: center; gap: 5px; width: 100%; height: 26px; padding: 0 6px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .tree-row:hover { background: var(--hover); color: var(--ink); }
+    .tree-row.active { background: var(--selection); color: var(--ink); font-weight: 600; }
+    .tree-row .icon { width: 14px; height: 14px; color: var(--muted); }
+    .tree-row .chevron { width: 10px; height: 10px; transition: transform 0.12s ease; }
+    .tree-folder[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+    .tree-folder .folder-icon { color: var(--muted); }
+    .tree-note { padding-left: 20px; }
+    .tree-children { display: flex; flex-direction: column; gap: 1px; }
+    .tree-note-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-row.active .tree-note-title { color: var(--ink); }
+    .sidebar-footer { display: flex; align-items: center; gap: 4px; flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .sidebar-footer .vault-button { flex: 1; min-width: 0; max-width: none; padding: 2px 6px 2px 5px; }
+    .settings-button { flex: none; width: 27px; height: 27px; }
+    .sidebar-library { display: flex; flex-direction: column; gap: 1px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .sidebar-group-label { padding: 0 8px 5px; color: var(--muted); font-size: 11px; font-weight: 600; }
+
+    /* Workspace and view chrome */
+    .workspace { grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas); }
+    .view { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+    .view-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; height: 40px; padding: 0 18px 0 22px; background: var(--canvas); border-bottom: 1px solid var(--line); }
+    .view-title { margin: 0; color: var(--ink); font-size: 13.5px; font-weight: 650; }
+    .view-head-meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+    .head-actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .date-nav, .month-nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .date-nav-label, .month-nav-label { padding: 0 4px; color: var(--ink-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .nav-chevron-btn { display: grid; place-items: center; width: 25px; height: 24px; border-radius: 5px; color: var(--ink-2); }
+    .nav-chevron-btn:hover { background: var(--hover); color: var(--ink); }
+    .nav-chevron-btn .icon { width: 13px; height: 13px; }
+    .push-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--control); color: var(--ink-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset; }
+    .push-button:hover { background: var(--control-active); color: var(--ink); }
+    .push-button:active { background: var(--selection); }
+    .push-button .icon { width: 13px; height: 13px; }
+
+    /* Floating document outline */
+    .notes-view { position: relative; }
+    .document-outline { position: absolute; top: 52px; right: 14px; z-index: 30; }
+    .outline-handle { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 30px; max-height: 86px; padding: 7px 5px; overflow: hidden; border-radius: 6px; opacity: 0.72; }
+    .outline-handle:hover, .outline-handle[aria-expanded="true"] { background: var(--hover); opacity: 1; }
+    .outline-mini-line { display: block; flex: none; height: 2px; border-radius: 1px; background: var(--line-strong); }
+    .outline-mini-line.depth-1 { width: 22px; }
+    .outline-mini-line.depth-2 { width: 20px; }
+    .outline-mini-line.depth-3 { width: 12px; }
+    .outline-mini-line.depth-4 { width: 8px; }
+    .outline-mini-line.active { background: var(--accent); }
+    .outline-popover { position: absolute; top: -6px; right: calc(100% + 6px); width: 238px; max-height: min(62vh, 430px); padding: 6px; overflow: hidden auto; border: 1px solid var(--popover-border); border-radius: 8px; background: var(--popover); box-shadow: var(--shadow-popover); }
+    .outline-popover-head { padding: 4px 8px 6px; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+    .outline-list { display: flex; flex-direction: column; gap: 1px; }
+    .outline-item { display: block; width: 100%; min-height: 27px; padding: 4px 8px; overflow: hidden; border-radius: 5px; color: var(--ink-2); font-size: 12px; line-height: 1.4; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+    .outline-item.depth-3 { padding-left: 20px; font-size: 11.5px; }
+    .outline-item:hover { background: var(--hover); color: var(--ink); }
+    .outline-item[aria-current="location"] { background: var(--selection); color: var(--ink); font-weight: 600; }
+
+    /* Tabs and editor mode */
+    .tabbar { display: flex; align-items: stretch; flex: none; height: 36px; padding-left: 6px; background: var(--chrome); border-bottom: 1px solid var(--line); user-select: none; }
+    .tabs { display: flex; flex: 1; align-items: stretch; min-width: 0; overflow: hidden auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; max-width: 190px; color: var(--muted); border-right: 1px solid var(--line); }
+    .tab-main { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px 0 10px; color: inherit; text-align: left; font-size: 12.5px; }
+    .tab-main > .icon { width: 13px; height: 13px; color: var(--muted); }
+    .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab.active { background: var(--canvas); color: var(--ink); }
+    .tab.active .tab-main > .icon { color: var(--accent-strong); }
+    .tab:not(.active):hover { background: var(--hover); color: var(--ink-2); }
+    .tab-close { display: grid; place-items: center; flex: none; width: 23px; color: var(--muted); opacity: 0; }
+    .tab.active .tab-close, .tab:hover .tab-close, .tab:focus-within .tab-close { opacity: 1; }
+    .tab-close:hover { color: var(--ink); background: var(--hover); }
+    .tab-close .icon { width: 11px; height: 11px; }
+    .tab-add { align-self: center; flex: none; display: grid; place-items: center; width: 27px; height: 26px; margin-left: 3px; border-radius: 5px; color: var(--muted); }
+    .tab-add:hover { background: var(--hover); color: var(--ink); }
+    .tab-context-menu { position: fixed; z-index: 255; min-width: 210px; max-width: min(300px, calc(100vw - 16px)); padding: 5px; border: 1px solid var(--popover-border); border-radius: 8px; background: var(--popover); box-shadow: var(--shadow-popover); user-select: none; }
+    .tab-context-menu:focus { outline: none; }
+    .tab-context-menu button { display: flex; align-items: center; width: 100%; min-height: 28px; padding: 4px 10px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; white-space: nowrap; }
+    .tab-context-menu button:hover:not(:disabled), .tab-context-menu button:focus-visible:not(:disabled) { background: var(--selection); color: var(--ink); outline: none; }
+    .tab-context-menu button:disabled { color: var(--faint); opacity: 0.65; }
+    .tab-context-sep { height: 1px; margin: 4px 5px; background: var(--line); }
+    .segmented { display: inline-flex; align-items: center; flex: none; align-self: center; gap: 1px; height: 24px; margin-right: 9px; margin-left: 6px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--control); }
+    .segmented button { display: grid; place-items: center; width: 26px; height: 18px; border-radius: 4px; color: var(--muted); }
+    .segmented button:hover { color: var(--ink); }
+    .segmented button[aria-pressed="true"] { background: var(--seg-active); color: var(--ink); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.09); }
+    .segmented .icon { width: 14px; height: 14px; }
+
+    /* Notes */
+    .editor-scroller { flex: 1; min-height: 0; overflow: hidden auto; background: var(--surface); }
+    .note-column { max-width: 760px; margin: 0 auto; padding: 40px 48px 96px; }
+    .note-kicker { margin-bottom: 7px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    .note-header h1 { margin: 0 0 10px; color: var(--ink); font-family: var(--font-display); font-size: 30px; font-weight: 650; line-height: 1.22; letter-spacing: -0.022em; }
+    .note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; margin: 0 0 24px; color: var(--muted); font-size: 12px; }
+    .note-tag { color: var(--muted); white-space: nowrap; }
+    .meta-sep { color: var(--faint); }
+    .status-label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .status-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+    .lede { margin: 0 0 22px; color: var(--ink-2); font-size: 16px; line-height: 1.65; }
+    .note-content { color: var(--ink); font-size: 15px; line-height: 1.78; }
+    .note-content h2 { margin: 31px 0 10px; font-family: var(--font-display); font-size: 19px; font-weight: 650; line-height: 1.35; letter-spacing: -0.012em; }
+    .note-content h3 { margin: 22px 0 8px; font-size: 16px; font-weight: 650; line-height: 1.4; }
+    .note-content p { margin: 0 0 15px; }
+    .note-content strong { font-weight: 650; color: var(--ink); }
+    .note-content mark { padding: 0 2px; border-radius: 2px; background: var(--mark); color: inherit; }
+    .note-content blockquote { margin: 18px 0; padding: 1px 0 1px 14px; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+    .note-content ul, .note-content ol { margin: 8px 0 17px; padding-left: 22px; }
+    .note-content li { margin: 4px 0; }
+    .note-content li::marker { color: var(--muted); }
+    .task-list { list-style: none; padding-left: 0 !important; }
+    .task-list li label { display: flex; align-items: flex-start; gap: 8px; padding-left: 0; }
+    .task-list input[type="checkbox"] { width: 14px; height: 14px; margin: 5px 0 0; accent-color: var(--accent); }
+    .text-inline-link, .wikilink { color: var(--accent-strong); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+    .text-inline-link:hover, .wikilink:hover { text-decoration-color: var(--accent-strong); background: var(--selection); }
+    .callout { margin: 18px 0; padding: 10px 13px 9px 14px; border-left: 2px solid var(--accent); border-radius: 0 4px 4px 0; background: var(--panel); }
+    .callout-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+    .callout-head .icon { width: 14px; height: 14px; color: var(--accent-strong); }
+    .callout p { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+    .dot-sep { color: var(--faint); }
+    .note-content code, .inline-code { padding: 2px 5px; border-radius: 4px; background: var(--panel-2); color: var(--ink-2); font-family: var(--font-mono); font-size: 0.88em; }
+    .code-block { margin: 16px 0 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: var(--code-bg); }
+    .code-head { display: flex; align-items: center; justify-content: space-between; height: 29px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+    .code-head .icon { width: 13px; height: 13px; }
+    .code-copy { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 4px; color: var(--muted); }
+    .code-copy:hover { background: var(--hover); color: var(--ink); }
+    .code-block pre { margin: 0; padding: 12px 14px 13px; overflow-x: auto; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; line-height: 1.65; }
+    .code-prompt { color: var(--accent-strong); }
+    .note-table { width: 100%; margin: 14px 0 20px; border-collapse: collapse; font-size: 13px; }
+    .note-table th { padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 600; text-align: left; }
+    .note-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); }
+    .note-table tr:last-child td { border-bottom: 1px solid var(--line); }
+    .related-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 26px; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .related-row > span:first-child { margin-right: 2px; color: var(--muted); }
+    .source-pane { max-width: 760px; margin: 0 auto; padding: 36px 48px 96px; }
+    .source-pane pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-family: var(--font-mono); font-size: 13px; line-height: 1.75; tab-size: 2; user-select: text; }
+
+    /* Today */
+    .today-scroller { flex: 1; min-height: 0; overflow: hidden auto; background: var(--surface); }
+    .today-column { max-width: 760px; margin: 0 auto; padding: 34px 48px 96px; }
+    .today-date { margin: 0 0 25px; }
+    .today-weekday { margin: 0 0 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
+    .today-date h1 { margin: 0 0 7px; color: var(--ink); font-family: var(--font-display); font-size: 30px; font-weight: 650; line-height: 1.2; letter-spacing: -0.022em; }
+    .today-sub { margin: 0; color: var(--muted); font-size: 12px; }
+    .today-column .note-content { font-size: 15px; line-height: 1.78; }
+
+    /* Calendar */
+    .calendar-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 20px 24px 30px; background: var(--surface); }
+    .calendar-wrap { max-width: 900px; margin: 0 auto; }
+    .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 25px; align-items: center; color: var(--muted); font-size: 10.5px; font-weight: 600; text-align: center; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+    .cal-day { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; min-height: 76px; padding: 7px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; vertical-align: top; }
+    .cal-day:hover { background: var(--hover); }
+    .cal-day.out { color: var(--muted); }
+    .cal-day.selected { background: var(--selection); }
+    .cal-daynum { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 500; line-height: 25px; font-variant-numeric: tabular-nums; }
+    .cal-day.today .cal-daynum { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+    .cal-day.selected:not(.today) .cal-daynum { box-shadow: inset 0 0 0 1.5px var(--accent-strong); color: var(--accent-strong); }
+    .cal-dots { display: flex; align-items: center; gap: 3px; height: 6px; }
+    .cal-dot { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+    .cal-more { color: var(--muted); font-size: 9px; line-height: 1; }
+    .cal-note-count { margin-top: -2px; color: var(--muted); font-size: 10.5px; line-height: 1.2; }
+    .cal-agenda { display: grid; grid-template-columns: minmax(150px, 0.35fr) minmax(0, 1fr); gap: 16px; margin-top: 17px; padding-top: 13px; border-top: 1px solid var(--line); }
+    .agenda-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .agenda-kicker { color: var(--muted); font-size: 10.5px; }
+    .agenda-title { color: var(--ink); font-size: 13px; font-weight: 600; }
+    .agenda-notes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px 18px; min-width: 0; }
+    .agenda-note { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; padding: 2px 0; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .agenda-note .icon { width: 13px; height: 13px; color: var(--muted); }
+    .agenda-note:hover { color: var(--accent-strong); }
+    .agenda-note:hover .icon { color: var(--accent-strong); }
+    .agenda-empty { color: var(--muted); font-size: 12px; }
+
+    /* Tags */
+    .tags-body { display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr); flex: 1; min-height: 0; }
+    .tag-index { min-height: 0; overflow: hidden auto; padding: 14px 10px 24px; border-right: 1px solid var(--line); background: var(--canvas); }
+    .tag-row { display: flex; align-items: center; gap: 4px; width: 100%; height: 29px; padding: 0 8px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .tag-hash { color: var(--muted); }
+    .tag-count { margin-left: auto; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .tag-row:hover { background: var(--hover); color: var(--ink); }
+    .tag-row.active { background: var(--selection); color: var(--ink); font-weight: 600; }
+    .tag-row.active .tag-hash { color: var(--accent-strong); }
+    .tag-results { min-height: 0; overflow: hidden auto; padding: 22px 27px 42px; background: var(--surface); }
+    .tag-results-head { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .tag-results-head h2 { margin: 0 0 4px; color: var(--ink); font-family: var(--font-display); font-size: 23px; font-weight: 650; letter-spacing: -0.018em; }
+    .tag-results-head p { margin: 0; color: var(--muted); font-size: 12px; }
+    .note-list { display: flex; flex-direction: column; }
+    .note-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 13px 3px; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; }
+    .note-row:hover { background: var(--hover); }
+    .note-row > .icon { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
+    .note-row-body { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+    .note-row-title { color: var(--ink); font-size: 14px; font-weight: 600; }
+    .note-row-excerpt { display: -webkit-box; overflow: hidden; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .note-row-meta { display: flex; flex-wrap: wrap; gap: 3px 9px; color: var(--muted); font-size: 10.5px; }
+
+    /* Collections */
+    .collections-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 24px 28px 44px; background: var(--surface); }
+    .collection-wrap { max-width: 960px; margin: 0 auto; }
+    .collection-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 17px; }
+    .collection-head h2 { margin: 0 0 5px; color: var(--ink); font-family: var(--font-display); font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+    .collection-head p { margin: 0; color: var(--muted); font-size: 12px; }
+    .table-scroll { overflow-x: auto; border-top: 1px solid var(--line); }
+    .native-table { width: 100%; min-width: 560px; border-collapse: collapse; color: var(--ink); font-size: 12.5px; text-align: left; }
+    .native-table th { padding: 9px 12px; background: var(--table-head); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .native-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    .native-table tbody tr:hover { background: var(--hover); }
+    .note-cell { display: flex; align-items: center; gap: 9px; width: 100%; max-width: 100%; text-align: left; }
+    .note-cell > .icon { width: 15px; height: 15px; color: var(--muted); }
+    .note-cell-copy { min-width: 0; }
+    .note-cell-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+    .note-cell-path { display: block; overflow: hidden; margin-top: 1px; color: var(--muted); font-family: var(--font-mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .table-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); white-space: nowrap; }
+    .table-tags { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; color: var(--accent-strong); }
+    .table-updated { color: var(--muted); white-space: nowrap; }
+
+    /* Inspector */
+    .inspector { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--inspector); border-left: 1px solid var(--line); }
+    .inspector-header { display: flex; align-items: center; flex: none; height: 38px; padding: 0 14px; }
+    .inspector-header h2 { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 650; }
+    .inspector-tabs { display: grid; grid-template-columns: repeat(2, 1fr); flex: none; gap: 1px; height: 26px; margin: 0 12px 10px; padding: 2px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--control); }
+    .inspector-tabs button { height: 20px; border-radius: 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    .inspector-tabs button:hover { color: var(--ink); }
+    .inspector-tabs button[aria-selected="true"] { background: var(--seg-active); color: var(--ink); font-weight: 600; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08); }
+    .inspector-footer { position: relative; display: flex; align-items: center; flex: none; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--inspector); }
+    .calendar-trigger { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 7px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .calendar-trigger:hover { background: var(--hover); color: var(--ink); }
+    .calendar-trigger > .icon { flex: none; width: 15px; height: 15px; color: var(--accent-strong); }
+    .calendar-trigger-meta { margin-left: auto; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .calendar-popover { position: absolute; right: 12px; bottom: calc(100% + 8px); left: 12px; z-index: 40; padding: 12px; border: 1px solid var(--popover-border); border-radius: 10px; background: var(--popover); box-shadow: var(--shadow-popover); }
+    .calendar-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .calendar-pop-head strong { display: block; color: var(--ink); font-size: 13px; font-weight: 650; }
+    .calendar-pop-head span { display: block; margin-top: 2px; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
+    .calendar-pop-head .push-button { flex: none; height: 24px; padding: 0 9px; }
+    .inspector-scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px 28px; }
+    .inspector-panel { min-width: 0; }
+    .insp-current { display: flex; flex-direction: column; gap: 2px; margin: 1px 0 16px; }
+    .insp-title { overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .insp-path { overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .insp-section { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+    .insp-sections-gap { height: 16px; }
+    .insp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+    .insp-head h3 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.01em; }
+    .insp-count { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .outline-widget { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: stretch; padding: 6px 0 3px; }
+    .outline-rail { position: relative; display: flex; flex-direction: column; justify-content: space-between; width: 34px; height: 148px; }
+    .outline-rail::before { position: absolute; top: 4px; bottom: 4px; left: 8px; width: 1.5px; border-radius: 1px; background: var(--line-strong); content: ""; }
+    .outline-tick { position: relative; z-index: 1; display: flex; align-items: center; flex: none; width: 28px; height: 20px; border-radius: 3px; }
+    .outline-tick::before { display: block; width: 8px; height: 2px; margin-left: 8px; border-radius: 1px; background: var(--line-strong); content: ""; }
+    .outline-tick.depth-2::before { width: 10px; }
+    .outline-tick.depth-3::before { width: 5px; margin-left: 11px; }
+    .outline-tick:hover::before, .outline-tick:focus-visible::before { width: 16px; background: var(--accent-strong); }
+    .outline-tick.active::before { width: 16px; height: 2.5px; background: var(--accent); }
+    .outline-tick:focus-visible { outline-offset: 0; }
+    .outline-status { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+    .outline-kicker { color: var(--muted); font-size: 10.5px; }
+    .outline-current { color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .outline-hint { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .outline-rail-empty { display: none; }
+    .outline-rail-empty + .outline-status { grid-column: 1 / -1; }
+    .backlink-list { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+    .backlink { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 8px; border-radius: 5px; text-align: left; }
+    .backlink:hover { background: var(--hover); }
+    .backlink-title { display: flex; align-items: center; gap: 5px; color: var(--ink); font-size: 12.5px; font-weight: 600; }
+    .backlink-title .icon { width: 12px; height: 12px; color: var(--muted); }
+    .backlink-excerpt { color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
+    .empty-note { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .property-list { display: flex; flex-direction: column; gap: 7px; margin: 0; }
+    .property-row { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12px; }
+    .property-row dt { color: var(--muted); }
+    .property-row dd { min-width: 0; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+    .property-tags { display: flex; flex-wrap: wrap; gap: 3px 8px; color: var(--accent-strong); }
+    .property-path { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+    .property-tags-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+    .property-tag-edit { display: inline-flex; align-items: center; gap: 3px; height: 21px; padding: 0 5px 0 7px; border-radius: 4px; background: var(--selection); color: var(--accent-strong); font-size: 11.5px; }
+    .property-tag-edit:hover { background: var(--selection-strong); }
+    .property-tag-x { color: var(--muted); font-size: 11px; line-height: 1; }
+    .property-input, .property-select { width: 100%; min-width: 0; height: 24px; padding: 1px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ink-2); font-size: 12px; }
+    .property-input:hover, .property-select:hover { background: var(--hover); }
+    .property-input:focus-visible, .property-select:focus-visible { outline-offset: 1px; background: var(--control); }
+    .property-input::placeholder { color: var(--muted); opacity: 1; }
+    .property-tag-input { flex: 1; min-width: 68px; height: 21px; padding: 1px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ink-2); font-size: 11.5px; }
+    .property-tag-input:hover { background: var(--hover); }
+    .property-tag-input:focus-visible { outline-offset: 1px; background: var(--control); }
+    .property-tag-input::placeholder { color: var(--muted); opacity: 1; }
+    .property-static { color: var(--ink-2); }
+    .graph-summary { margin: 1px 0 7px; color: var(--muted); font-size: 11.5px; }
+    .graph-view { padding: 10px 0 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .graph-view svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .graph-edge { stroke: var(--line-strong); stroke-width: 1.15; }
+    .graph-edge.extra { stroke: var(--line); }
+    .graph-node { cursor: default; }
+    .graph-node circle { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.2; }
+    .graph-node.current circle { fill: var(--accent); stroke: var(--accent); }
+    .graph-node text { fill: var(--ink-2); font-family: var(--font-ui); font-size: 10px; text-anchor: middle; pointer-events: none; }
+    .graph-node.current text { fill: var(--ink); font-weight: 600; }
+    .graph-node:hover circle { stroke: var(--accent-strong); }
+    .graph-node:focus { outline: none; }
+    .graph-node:focus-visible circle { stroke: var(--focus); stroke-width: 2.4; }
+    .graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 13px; margin-top: 9px; color: var(--muted); font-size: 10.5px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line-strong); }
+    .legend-dot.current { background: var(--accent); border-color: var(--accent); }
+    .mini-month-head { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; }
+    .mini-month-label { flex: 1; color: var(--ink); font-size: 12.5px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+    .mini-weekdays, .mini-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .mini-weekdays span { display: grid; place-items: center; height: 21px; color: var(--muted); font-size: 9.5px; font-weight: 500; }
+    .mini-grid { row-gap: 1px; }
+    .mini-day { position: relative; display: grid; place-items: center; width: 100%; height: 29px; min-width: 0; border-radius: 4px; color: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .mini-day:hover { background: var(--hover); }
+    .mini-day.out { color: var(--muted); }
+    .mini-day .mini-num { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+    .mini-day.today .mini-num { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+    .mini-day.selected:not(.today) .mini-num { box-shadow: inset 0 0 0 1.5px var(--accent-strong); color: var(--accent-strong); }
+    .mini-dot { position: absolute; bottom: 0; left: 50%; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--accent); }
+    .mini-agenda { margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .mini-agenda .agenda-head { margin-bottom: 5px; }
+    .mini-agenda .agenda-notes { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+    .mini-agenda .agenda-note { width: 100%; padding: 5px 6px; border-radius: 4px; }
+    .mini-agenda .agenda-note:hover { background: var(--hover); }
+    .mini-agenda .agenda-note .icon { flex: none; }
+    .insp-hint { margin: 11px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+    /* Attachments */
+    .attachments-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 20px 28px 40px; background: var(--surface); }
+    .attachments-wrap { max-width: 960px; margin: 0 auto; }
+    .attachments-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .attachment-filter { height: 26px; margin: 0; }
+    .attachment-filter button { width: auto; height: 20px; padding: 0 12px; font-size: 11.5px; }
+    .attachment-base { flex: 1; min-width: 180px; color: var(--muted); font-size: 11.5px; }
+    .attachment-base code { font-family: var(--font-mono); font-size: 10.5px; }
+    .attachment-table-scroll { overflow-x: auto; }
+    .attachment-table { min-width: 640px; border-top: 1px solid var(--line); }
+    .attachment-columns, .attachment-row { display: grid; grid-template-columns: 34px minmax(180px, 1fr) 74px 84px 90px 60px; align-items: center; column-gap: 10px; }
+    .attachment-columns { min-height: 30px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--table-head); color: var(--muted); font-size: 10.5px; font-weight: 600; }
+    .attachment-row { min-height: 58px; padding: 8px; border-bottom: 1px solid var(--line); }
+    .attachment-row:hover { background: var(--hover); }
+    .attachment-kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 32px; height: 38px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--muted); font-family: var(--font-mono); font-size: 8px; line-height: 1; }
+    .attachment-kind.image { color: var(--accent-strong); }
+    .attachment-kind .icon { width: 15px; height: 15px; }
+    .attachment-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .attachment-name { overflow: hidden; color: var(--ink); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-path { overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-size, .attachment-added { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .attachment-refs { color: var(--ink-2); font-size: 11px; white-space: nowrap; }
+    .attachment-refs.unused { color: var(--muted); }
+    .attachment-actions { display: flex; justify-content: flex-end; gap: 2px; }
+    .attachment-empty { padding: 30px 10px; color: var(--muted); font-size: 12px; text-align: center; }
+
+    /* Settings window */
+    dialog.settings-window { position: fixed; inset: 0; width: min(790px, calc(100vw - 28px)); max-width: none; height: min(560px, calc(100dvh - 36px)); max-height: none; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--popover-border); border-radius: 12px; background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-dialog); }
+    dialog.settings-window::backdrop { background: rgba(20, 16, 11, 0.17); }
+    .settings-titlebar { position: relative; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 12px; background: var(--titlebar); border-bottom: 1px solid var(--line); }
+    .settings-titlebar h2 { position: absolute; left: 50%; margin: 0; transform: translateX(-50%); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .settings-titlebar .traffic-lights { gap: 7px; }
+    .settings-titlebar .traffic-lights span { width: 11px; height: 11px; }
+    .settings-done { display: inline-flex; align-items: center; justify-content: center; min-width: 50px; height: 24px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--control); color: var(--ink-2); font-size: 12px; }
+    .settings-done:hover { background: var(--control-active); color: var(--ink); }
+    .settings-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); height: calc(100% - 44px); min-height: 0; }
+    .settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; overflow: hidden auto; background: var(--sidebar); border-right: 1px solid var(--line); }
+    .settings-nav button { display: flex; align-items: center; gap: 8px; flex: none; height: 30px; padding: 0 8px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .settings-nav button:hover { background: var(--hover); }
+    .settings-nav button[aria-selected="true"] { background: var(--selection); color: var(--ink); font-weight: 600; }
+    .settings-nav .icon { width: 14px; height: 14px; color: var(--muted); }
+    .settings-nav button[aria-selected="true"] .icon { color: var(--accent-strong); }
+    .settings-content { min-height: 0; overflow: hidden auto; padding: 22px 26px 28px; }
+    .settings-panel h3 { margin: 0 0 6px; color: var(--ink); font-family: var(--font-display); font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
+    .settings-description { max-width: 560px; margin: 0 0 18px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .settings-group { overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 58px; padding: 10px 14px; }
+    .settings-row + .settings-row { border-top: 1px solid var(--line); }
+    .settings-row-label { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; color: var(--ink); font-size: 12.5px; }
+    .settings-row-label small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .settings-control { display: flex; align-items: center; justify-content: flex-end; flex: none; width: 232px; min-width: 0; }
+    .settings-field { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 7px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--control); }
+    .settings-field > .icon { flex: none; width: 13px; height: 13px; color: var(--muted); }
+    .settings-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 12px; }
+    .settings-field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .settings-field input:focus-visible { outline: none; }
+    .settings-select { width: 100%; height: 28px; padding: 0 7px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--control); color: var(--ink); font-size: 12px; }
+    .settings-path { display: block; width: 100%; padding: 5px 8px; overflow-wrap: anywhere; border-radius: 4px; background: var(--control); color: var(--ink-2); font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5; }
+    .settings-footnote { margin: 14px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .settings-panel .push-button { margin-top: 13px; }
+    .switch { position: relative; flex: none; width: 38px; height: 22px; padding: 0; border: 1px solid var(--control-border); border-radius: 11px; background: var(--control); }
+    .switch[aria-checked="true"] { border-color: var(--accent); background: var(--accent); }
+    .switch-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); transition: transform 0.12s ease; }
+    .switch[aria-checked="true"] .switch-thumb { transform: translateX(16px); }
+    .settings-callout { margin: 15px 0 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--accent); color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+    .mini-month-head .push-button { height: 22px; padding: 0 7px; font-size: 10.5px; }
+    .mini-cal-foot { margin: 12px 2px 0; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+    /* Popover, quick switcher, tip, toast */
+    .vault-popover { position: fixed; z-index: 160; width: 304px; max-width: calc(100vw - 20px); padding: 8px; border: 1px solid var(--popover-border); border-radius: 9px; background: var(--popover); box-shadow: var(--shadow-popover); }
+    .popover-label { padding: 4px 8px 5px; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+    .vault-current-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px 8px; border-radius: 6px; background: var(--panel); }
+    .vault-current-row > .icon { width: 15px; height: 15px; margin-top: 2px; color: var(--accent-strong); }
+    .vault-current-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+    .vault-current-name { color: var(--ink); font-size: 12.5px; font-weight: 600; }
+    .vault-current-path { overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .compat-badge { flex: none; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+    .popover-note { margin: 0; padding: 8px 8px 8px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .menu-sep { height: 1px; margin: 6px 4px; background: var(--line); }
+    .popover-action { display: flex; align-items: center; gap: 8px; width: 100%; height: 29px; padding: 0 8px; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; text-align: left; }
+    .popover-action:hover { background: var(--selection); color: var(--ink); }
+    .popover-action .icon { width: 14px; height: 14px; color: var(--muted); }
+    .popover-foot { margin-top: 5px; padding: 8px 8px 2px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; line-height: 1.45; }
+
+    dialog.quick-switcher { position: fixed; inset: 0; width: min(580px, calc(100vw - 28px)); max-width: none; height: fit-content; max-height: min(470px, calc(100dvh - 40px)); margin: 11vh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--popover-border); border-radius: 11px; background: var(--popover); color: var(--ink); box-shadow: var(--shadow-dialog); }
+    dialog.quick-switcher::backdrop { background: rgba(20, 16, 11, 0.17); }
+    .quick-head { display: flex; align-items: center; gap: 9px; height: 49px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+    .quick-head > .icon { width: 16px; height: 16px; color: var(--muted); }
+    .quick-head input { flex: 1; min-width: 0; height: 42px; padding: 0; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 15px; }
+    .quick-head input::placeholder { color: var(--muted); opacity: 1; }
+    .quick-head:focus-within { box-shadow: inset 0 -2px 0 var(--focus); }
+    .quick-head input:focus-visible { outline: none; }
+    kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--control); color: var(--muted); font: 10.5px/1 var(--font-ui); }
+    .quick-esc { flex: none; }
+    .quick-results { max-height: min(350px, calc(100dvh - 25vh)); overflow: hidden auto; padding: 6px; }
+    .quick-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 9px; border-radius: 6px; color: var(--ink); text-align: left; }
+    .quick-row > .icon { flex: none; width: 15px; height: 15px; color: var(--muted); }
+    .quick-row.selected { background: var(--selection); }
+    .quick-row.selected > .icon { color: var(--accent-strong); }
+    .quick-row-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+    .quick-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+    .quick-row-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 10.5px; }
+    .quick-empty { padding: 26px 12px; color: var(--muted); font-size: 12.5px; text-align: center; }
+    .quick-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; padding: 6px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; }
+    .quick-hints { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+    .quick-hints span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .quick-ready { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; white-space: nowrap; }
+
+    .outline-tooltip { position: fixed; z-index: 190; max-width: min(270px, calc(100vw - 20px)); padding: 6px 9px; border: 1px solid var(--popover-border); border-radius: 6px; background: var(--tooltip); color: var(--ink); box-shadow: var(--shadow-popover); font-size: 12px; line-height: 1.35; pointer-events: none; }
+    .tip-level { margin-right: 6px; color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+    .toast { position: fixed; right: 18px; bottom: 18px; z-index: 220; max-width: min(390px, calc(100vw - 36px)); padding: 8px 12px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 7px; background: var(--toast-bg); color: var(--toast-text); box-shadow: 0 7px 24px rgba(0, 0, 0, 0.18); font-size: 12px; line-height: 1.45; opacity: 0; transform: translateY(5px); pointer-events: none; transition: opacity 0.12s ease, transform 0.12s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .sidebar-scrim { display: none; }
+
+    @media (max-width: 1280px) {
+      .app-shell { --sidebar-w: 248px; --inspector-w: 304px; }
+      .note-column, .today-column { padding-left: 42px; padding-right: 42px; }
+    }
+    @media (max-width: 1120px) {
+      .app-shell { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+      .inspector { position: fixed; top: 44px; right: 0; bottom: 0; z-index: 80; width: min(318px, 90vw); box-shadow: -12px 0 36px rgba(28, 20, 10, 0.16); }
+      .app-shell.inspector-collapsed { --inspector-w: 0px; }
+    }
+    @media (max-width: 860px) {
+      .app-shell { grid-template-columns: minmax(0, 1fr); }
+      .workspace { grid-column: 1; }
+      .titlebar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+      .tb-left { gap: 10px; }
+      .tb-center { justify-self: center; }
+      .app-shell .sidebar { position: fixed; top: 44px; left: 0; bottom: 0; z-index: 70; width: min(280px, 86vw); box-shadow: 12px 0 36px rgba(28, 20, 10, 0.2); }
+      .app-shell:not(.sidebar-collapsed) .sidebar { display: flex; }
+      .sidebar-scrim { position: fixed; inset: 44px 0 0; z-index: 60; display: none; background: rgba(20, 16, 11, 0.18); }
+      .app-shell:not(.sidebar-collapsed) .sidebar-scrim { display: block; }
+    }
+    @media (max-width: 700px) {
+      .note-column, .today-column { padding: 30px 24px 74px; }
+      .source-pane { padding: 28px 24px 74px; }
+      .note-header h1, .today-date h1 { font-size: 26px; }
+      .note-content { font-size: 14.5px; }
+      dialog.settings-window { width: calc(100vw - 16px); height: min(620px, calc(100dvh - 20px)); }
+      .settings-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+      .settings-nav { flex-direction: row; overflow: hidden auto; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .settings-nav button { height: 28px; padding: 0 9px; }
+      .settings-content { padding: 18px 16px 24px; }
+      .settings-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .settings-control { width: 100%; justify-content: flex-start; }
+      .attachments-body { padding: 16px 16px 34px; }
+      .view-head { padding: 0 12px 0 16px; }
+      .calendar-body { padding: 14px 12px 24px; }
+      .cal-day { min-height: 58px; padding: 5px 6px; }
+      .cal-note-count { display: none; }
+      .cal-agenda { grid-template-columns: 1fr; gap: 7px; }
+      .tags-body { display: flex; flex-direction: column; }
+      .tag-index { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; flex: none; max-height: 150px; padding: 10px 12px; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+      .tag-row { width: auto; height: 26px; padding: 0 8px; }
+      .tag-results { padding: 18px 16px 34px; }
+      .collections-body { padding: 20px 16px 36px; }
+      .tabbar { padding-left: 3px; }
+      .tab { max-width: 156px; }
+      .document-outline { display: none !important; }
+      .quick-foot { align-items: flex-start; flex-direction: column; }
+      .quick-ready { margin-left: 0; }
+    }
+    @media (max-width: 560px) {
+      .traffic-lights { display: none; }
+      .titlebar { padding: 0 7px; }
+      .tb-left { gap: 4px; }
+      .segmented { margin-right: 5px; }
+      .note-column, .today-column, .source-pane { padding-left: 19px; padding-right: 19px; }
+      .note-header h1, .today-date h1 { font-size: 24px; }
+      .view-title { font-size: 13px; }
+      .date-nav-label, .month-nav-label { font-size: 11.5px; }
+      .cal-day { min-height: 48px; padding: 4px; gap: 4px; }
+      .cal-daynum { width: 20px; height: 20px; font-size: 11px; }
+      .cal-dots { gap: 2px; }
+      .cal-dot { width: 3px; height: 3px; }
+      .calendar-weekdays { font-size: 10px; }
+      .collection-head { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .date-nav-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#view-notes">跳到正文</a>
+
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"/><path d="m16.5 3.5 4 4L11 17H7v-4Z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.5 13.5 13.5 20.5a2 2 0 0 1-2.8 0L3 12.8V4h8.8l8.7 8.7a.56.56 0 0 1 0 .8Z"/><circle cx="7.7" cy="7.7" r="1.2"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6Z"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c1.4 0 2.5-.8 3.5-2M14 7h6M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5L10.1 17a2 2 0 0 1-2.8-2.8l7.6-7.6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-5-6 7-2-2-4 4"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0ZM12 16v5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></symbol>
+  </svg>
+
+  <div class="app-shell" id="appShell" role="group" aria-label="Noto 界面原型">
+    <header class="titlebar" role="banner">
+      <div class="tb-left">
+        <div class="traffic-lights" aria-hidden="true"><span class="tl-red"></span><span class="tl-yellow"></span><span class="tl-green"></span></div>
+        <button class="toolbar-icon" id="sidebarToggle" type="button" aria-label="隐藏侧栏" aria-controls="sidebar" aria-expanded="true" title="切换侧栏">
+          <svg class="icon" aria-hidden="true"><use href="#i-panel-left"></use></svg>
+        </button>
+      </div>
+      <div class="tb-center">
+        <span class="window-brand">
+          <svg class="app-mark" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="window-mark-ink" x1="180" y1="64" x2="840" y2="960" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#39404B"/><stop offset=".55" stop-color="#262B33"/><stop offset="1" stop-color="#181C22"/>
+              </linearGradient>
+              <linearGradient id="window-mark-paper" x1="380" y1="212" x2="700" y2="820" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#FBF6EC"/><stop offset="1" stop-color="#EFE5D4"/>
+              </linearGradient>
+              <linearGradient id="window-mark-fold" x1="610" y1="236" x2="716" y2="352" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#E7DBC7"/><stop offset="1" stop-color="#D6C6AC"/>
+              </linearGradient>
+              <linearGradient id="window-mark-ribbon" x1="372" y1="196" x2="438" y2="430" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#F0B368"/><stop offset="1" stop-color="#DE9440"/>
+              </linearGradient>
+            </defs>
+            <rect width="1024" height="1024" rx="224" fill="url(#window-mark-ink)"/>
+            <path d="M330 250H610L730 370V772A46 46 0 0 1 684 818H330A46 46 0 0 1 284 772V296A46 46 0 0 1 330 250Z" fill="url(#window-mark-paper)"/>
+            <path d="M610 250L730 370H656A46 46 0 0 1 610 324Z" fill="url(#window-mark-fold)"/>
+            <rect x="356" y="452" width="302" height="30" rx="15" fill="#B7A98F"/>
+            <rect x="356" y="524" width="196" height="30" rx="15" fill="#C7BAA3"/>
+            <path d="M372 232H452V444L412 410L372 444Z" fill="url(#window-mark-ribbon)"/>
+          </svg>
+          <span class="window-name">Noto</span>
+        </span>
+      </div>
+      <div class="tb-right">
+        <button class="toolbar-icon" id="searchButton" type="button" aria-label="搜索或快速打开笔记" aria-haspopup="dialog" aria-controls="quickSwitcher" title="快速打开 (⌘K)">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        </button>
+        <button class="toolbar-icon" id="newNoteButton" type="button" aria-label="新建笔记" title="新建笔记 (⌘N)" data-toast="新建笔记：原型中展示的是界面与交互框架">
+          <svg class="icon" aria-hidden="true"><use href="#i-compose"></use></svg>
+        </button>
+        <button class="toolbar-icon" id="roamButton" type="button" aria-label="笔记漫游：随机打开一篇历史笔记" title="笔记漫游：随机打开一篇历史笔记">
+          <svg class="icon" aria-hidden="true"><use href="#i-shuffle"></use></svg>
+        </button>
+        <button class="toolbar-icon" id="inspectorToggle" type="button" aria-label="隐藏笔记信息" aria-controls="inspector" aria-expanded="true" title="切换笔记信息">
+          <svg class="icon" aria-hidden="true"><use href="#i-panel-right"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <aside class="sidebar" id="sidebar" aria-label="仓库与导航">
+      <div class="sidebar-scroll">
+        <div class="sidebar-context" id="sidebarContext">
+          <div class="context-head">
+            <span class="context-label">文件</span>
+            <span class="context-actions">
+              <button class="small-icon-btn" type="button" aria-label="新建笔记" title="新建笔记" data-toast="新建笔记：原型中展示的是界面与交互框架">
+                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+              </button>
+              <button class="small-icon-btn" type="button" aria-label="新建文件夹" title="新建文件夹" data-toast="新建文件夹：原型中展示的是界面与交互框架">
+                <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+              </button>
+            </span>
+          </div>
+          <div class="file-tree" role="group" aria-label="文件树">
+            <div class="tree-group" id="dailyTreeGroup"></div>
+            <div class="tree-group">
+              <button class="tree-row tree-folder" type="button" data-folder-toggle aria-expanded="true" aria-controls="folder-dev">
+                <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                <svg class="icon folder-icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                <span>开发</span>
+              </button>
+              <div class="tree-children" id="folder-dev" role="group">
+                <button class="tree-row tree-note active" type="button" data-open-note="moonbit" aria-current="page">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span class="tree-note-title">MoonBit</span>
+                </button>
+                <button class="tree-row tree-note" type="button" data-open-note="moui">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span class="tree-note-title">MoUI</span>
+                </button>
+                <button class="tree-row tree-note" type="button" data-open-note="architecture">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span class="tree-note-title">架构设计</span>
+                </button>
+              </div>
+            </div>
+            <div class="tree-group">
+              <button class="tree-row tree-folder" type="button" data-folder-toggle aria-expanded="false" aria-controls="folder-reading">
+                <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                <svg class="icon folder-icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                <span>阅读</span>
+              </button>
+              <div class="tree-children" id="folder-reading" role="group" hidden>
+                <button class="tree-row tree-note" type="button" data-open-note="markdown">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span class="tree-note-title">Markdown 编辑器</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-library" aria-label="资料库">
+          <div class="sidebar-group-label">资料库</div>
+          <button class="nav-row" type="button" data-view="tags">
+            <svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg><span>标签</span><span class="nav-count" id="navTagCount">8</span>
+          </button>
+          <button class="nav-row" type="button" data-view="collections">
+            <svg class="icon" aria-hidden="true"><use href="#i-table"></use></svg><span>集合</span><span class="nav-count">1</span>
+          </button>
+          <button class="nav-row" type="button" data-view="attachments">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg><span>附件</span><span class="nav-count" id="navAttachmentCount">4</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="vault-button" id="vaultButton" type="button" aria-haspopup="dialog" aria-controls="vaultPopover" aria-expanded="false" aria-label="当前仓库：我的知识库，兼容 Obsidian" title="当前仓库 · 兼容 Obsidian">
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+          <span class="vault-copy"><span class="vault-name">我的知识库</span><span class="vault-kind">Obsidian 仓库</span></span>
+          <svg class="icon vault-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+        </button>
+        <button class="small-icon-btn settings-button" id="settingsButton" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="settingsDialog" title="设置 (⌘,)">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace" id="main" tabindex="-1">
+      <section class="view notes-view" id="view-notes" aria-label="笔记">
+        <div class="tabbar">
+          <div class="tabs" id="tabstrip" role="tablist" aria-label="打开的笔记"></div>
+          <button class="tab-add" id="newTabButton" type="button" aria-label="新建笔记标签" title="新建笔记" data-toast="新建笔记：原型中展示的是界面与交互框架">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+          </button>
+          <div class="segmented" role="group" aria-label="编辑模式">
+            <button id="wysiwygButton" type="button" aria-pressed="true" aria-label="所见即所得模式" title="所见即所得模式">
+              <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+            </button>
+            <button id="sourceButton" type="button" aria-pressed="false" aria-label="源码模式" title="源码模式">
+              <svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="document-outline" id="documentOutline" hidden>
+          <button class="outline-handle" id="outlineHandle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="outlinePanel" aria-label="展开文档大纲"></button>
+          <div class="outline-popover" id="outlinePanel" role="navigation" aria-label="文档大纲" hidden>
+            <div class="outline-popover-head">大纲</div>
+            <div class="outline-list" id="outlineList"></div>
+          </div>
+        </div>
+
+        <div class="editor-scroller" id="editorScroller" tabindex="-1">
+          <article class="note-page" id="note-moonbit" data-note="moonbit" role="tabpanel">
+            <div class="note-column">
+              <header class="note-header">
+                <div class="note-kicker">开发 / MoonBit</div>
+                <h1>MoonBit 桌面开发</h1>
+                <div class="note-meta">
+                  <span class="note-tag">#技术研究</span><span class="note-tag">#MoonBit</span><span class="meta-sep" aria-hidden="true">·</span><span class="status-label"><span class="status-dot" aria-hidden="true"></span>进行中</span>
+                </div>
+              </header>
+              <div class="note-content">
+                <p class="lede">用 MoonBit 写一个真正原生、启动迅速的桌面应用。这页笔记记录技术判断、开放问题，以及之后可以复用的设计。</p>
+                <blockquote>原生应用不是把浏览器装进壳里，而是让 UI、文件系统和状态管理住在同一个运行时里。</blockquote>
+                <h2 id="mb-why">为什么选择 MoonBit？</h2>
+                <p>MoonBit 有<strong>静态类型</strong>、简洁的工具链和<mark>原生性能</mark>。桌面应用不必依赖 WebView，也不需要把同一份状态在前后端各维护一次。</p>
+                <h2 id="mb-tech">技术方向</h2>
+                <aside class="callout">
+                  <div class="callout-head"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"></use></svg><span>技术方向</span></div>
+                  <p>原生桌面应用 <span class="dot-sep">·</span> WebAssembly <span class="dot-sep">·</span> AI Agent</p>
+                </aside>
+                <h2 id="mb-editor">编辑器内核</h2>
+                <p>基座使用 MoUI，编辑体验优先复用 <button class="wikilink" type="button" data-open-note="moui">MoUI</button> 的能力。如果它不能提供可靠的源码映射，就需要在进入功能开发前收窄首版范围。</p>
+                <h3 id="mb-validate">验证清单</h3>
+                <ul class="task-list">
+                  <li><label><input type="checkbox" checked><span>验证 MoUI 0.11.4 + Skia</span></label></li>
+                  <li><label><input type="checkbox"><span>完成复杂 Markdown 往返测试</span></label></li>
+                  <li><label><input type="checkbox"><span>固定编辑器依赖版本</span></label></li>
+                </ul>
+                <h2 id="mb-agent">Agent 与数据边界</h2>
+                <p>Noto 不内置模型。外部 Agent 通过 CLI 读写 Markdown；Markdown 永远是唯一正文数据源，索引只是可重建的缓存。</p>
+                <div class="code-block">
+                  <div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="复制命令" title="复制命令" data-copy="noto notes search &quot;MoonBit&quot; --json" data-copy-toast="已复制命令"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+                  <pre><code><span class="code-prompt">$</span> noto notes search "MoonBit" --json</code></pre>
+                </div>
+                <div class="related-row"><span>相关笔记</span><button class="text-inline-link" type="button" data-open-note="architecture">架构设计</button><span class="dot-sep" aria-hidden="true">·</span><button class="text-inline-link" type="button" data-open-note="daily-2027-01-01">今日日记</button></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="note-page" id="note-moui" data-note="moui" role="tabpanel" hidden>
+            <div class="note-column">
+              <header class="note-header">
+                <div class="note-kicker">开发 / UI 框架</div>
+                <h1>MoUI</h1>
+                <div class="note-meta">
+                  <span class="note-tag">#框架</span><span class="note-tag">#MoonBit</span><span class="meta-sep" aria-hidden="true">·</span><span class="status-label"><span class="status-dot" aria-hidden="true"></span>验证中</span>
+                </div>
+              </header>
+              <div class="note-content">
+                <p class="lede">MoUI 是 Noto 界面层的基础：一个声明式、以 TEA 为中心的 MoonBit GUI 框架。</p>
+                <h2 id="moui-model">三层模型</h2>
+                <ol class="simple-list">
+                  <li><strong>Model</strong> 保存应用状态，业务逻辑集中在 update。</li>
+                  <li><strong>Msg</strong> 描述用户意图，视图只负责声明。</li>
+                  <li><strong>Effect</strong> 把文件、网络、时间等副作用隔离在边界外。</li>
+                </ol>
+                <h2 id="moui-pending">待验证</h2>
+                <ul class="task-list">
+                  <li><label><input type="checkbox" checked><span>macOS Skia 窗口与中文字体</span></label></li>
+                  <li><label><input type="checkbox"><span>命令面板与键盘焦点</span></label></li>
+                  <li><label><input type="checkbox"><span>moui_richtext 的源码映射</span></label></li>
+                </ul>
+                <h2 id="moui-links">相关笔记</h2>
+                <p>先读 <button class="wikilink" type="button" data-open-note="architecture">架构设计</button>，再回看 <button class="wikilink" type="button" data-open-note="moonbit">MoonBit 桌面开发</button>。</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="note-page" id="note-architecture" data-note="architecture" role="tabpanel" hidden>
+            <div class="note-column">
+              <header class="note-header">
+                <div class="note-kicker">Noto / 架构</div>
+                <h1>架构设计</h1>
+                <div class="note-meta">
+                  <span class="note-tag">#架构</span><span class="note-tag">#Noto</span><span class="meta-sep" aria-hidden="true">·</span><span class="status-label"><span class="status-dot" aria-hidden="true"></span>持续更新</span>
+                </div>
+              </header>
+              <div class="note-content">
+                <p class="lede">Markdown 是正文唯一数据源；SQLite 只存可重建的索引缓存；外部 Agent 通过 CLI 进入同一个 Core。</p>
+                <h2 id="arch-layers">分层</h2>
+                <table class="note-table">
+                  <thead><tr><th>层</th><th>负责</th></tr></thead>
+                  <tbody>
+                    <tr><td>App</td><td>窗口、导航、命令、编辑器外壳</td></tr>
+                    <tr><td>Core</td><td>链接、反链、搜索、日记、标签、模板</td></tr>
+                    <tr><td>CLI</td><td>Agent 的正式入口，与 App 共用同一套规则</td></tr>
+                  </tbody>
+                </table>
+                <h2 id="arch-files">文件布局</h2>
+                <p>普通 Markdown 文件保持人类可读；模板和索引放在隐藏目录；图片与附件集中存放在 <span class="inline-code">assets/</span>。</p>
+                <h2 id="arch-constraints">关键约束</h2>
+                <ul class="simple-list">
+                  <li>用户未编辑的区域，不因保存或格式化被重写。</li>
+                  <li>外部修改与 CLI 写入都要经过内容哈希检查。</li>
+                  <li>删除索引不丢笔记，重新扫描即可恢复。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="note-page" id="note-markdown" data-note="markdown" role="tabpanel" hidden>
+            <div class="note-column">
+              <header class="note-header">
+                <div class="note-kicker">阅读 / 选型</div>
+                <h1>Markdown 编辑器</h1>
+                <div class="note-meta">
+                  <span class="note-tag">#选型</span><span class="note-tag">#编辑器</span><span class="meta-sep" aria-hidden="true">·</span><span class="status-label"><span class="status-dot" aria-hidden="true"></span>调研中</span>
+                </div>
+              </header>
+              <div class="note-content">
+                <p class="lede">编辑器是 Noto 最重要的技术选择。它决定写作是否顺手，也决定 Markdown 原文能否被尊重。</p>
+                <h2 id="md-goals">选型标准</h2>
+                <ul class="simple-list">
+                  <li>所见即所得，同时保留 Markdown 源码模式。</li>
+                  <li>光标、选区、中文输入法和撤销栈可靠。</li>
+                  <li>源码映射足够稳定，未编辑区域不被改写。</li>
+                  <li>命令与快捷键可以由 Noto 自己管理。</li>
+                </ul>
+                <h2 id="md-judgement">当前判断</h2>
+                <blockquote>在 MoMark / moui_richtext 上做 Phase 0 验证，先把往返测试做扎实，再谈扩展。</blockquote>
+              </div>
+            </div>
+          </article>
+
+          <div class="source-pane" id="sourcePane" hidden><pre><code id="sourceCode"></code></pre></div>
+        </div>
+      </section>
+
+      <section class="view tags-view" id="view-tags" aria-label="标签" hidden>
+        <div class="view-head">
+          <h1 class="view-title">标签</h1>
+          <span class="view-head-meta" id="tagSummary"></span>
+        </div>
+        <div class="tags-body">
+          <div class="tag-index" id="tagIndex" role="group" aria-label="全部标签"></div>
+          <div class="tag-results" id="tagResults"></div>
+        </div>
+      </section>
+
+      <section class="view collections-view" id="view-collections" aria-label="集合" hidden>
+        <div class="view-head">
+          <h1 class="view-title">集合</h1>
+          <span class="view-head-meta">基于 Frontmatter</span>
+        </div>
+        <div class="collections-body">
+          <div class="collection-wrap">
+            <div class="collection-head">
+              <div>
+                <h2>项目笔记</h2>
+                <p>按状态汇总 · 由 Frontmatter 自动生成 · 4 篇笔记</p>
+              </div>
+              <button class="push-button" type="button" data-toast="集合管理：原型中展示的是表格视图">编辑集合</button>
+            </div>
+            <div class="table-scroll">
+              <table class="native-table">
+                <caption class="sr-only">项目笔记集合，按状态、标签和更新时间列出</caption>
+                <thead><tr><th scope="col">笔记</th><th scope="col">状态</th><th scope="col">标签</th><th scope="col">更新</th></tr></thead>
+                <tbody id="collectionRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="view attachments-view" id="view-attachments" aria-label="附件" hidden>
+        <div class="view-head">
+          <h1 class="view-title">附件</h1>
+          <span class="view-head-meta" id="attachmentCount">4 个附件</span>
+        </div>
+        <div class="attachments-body">
+          <div class="attachments-wrap">
+            <div class="attachments-toolbar">
+              <div class="segmented attachment-filter" role="group" aria-label="附件类型">
+                <button type="button" data-attachment-filter="all" aria-pressed="true">全部</button>
+                <button type="button" data-attachment-filter="image" aria-pressed="false">图片</button>
+                <button type="button" data-attachment-filter="file" aria-pressed="false">文件</button>
+              </div>
+              <span class="attachment-base" id="attachmentBase"></span>
+              <button class="push-button" id="importAttachmentButton" type="button" title="导入附件">
+                <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>导入附件…
+              </button>
+            </div>
+            <div class="attachment-table-scroll">
+              <div class="attachment-table">
+                <div class="attachment-columns" aria-hidden="true"><span></span><span>名称</span><span>大小</span><span>引用</span><span>添加</span><span></span></div>
+                <div id="attachmentList"></div>
+              </div>
+            </div>
+            <p class="insp-hint">图片和附件统一存放在仓库中，使用相对路径引用；删除笔记不会自动删除附件。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="笔记信息">
+      <div class="inspector-header"><h2>笔记信息</h2></div>
+      <div class="inspector-tabs" role="tablist" aria-label="信息类型">
+        <button type="button" role="tab" id="inspectorTabDoc" aria-controls="inspectorDoc" aria-selected="true" tabindex="0" data-inspector-tab="doc">文档</button>
+        <button type="button" role="tab" id="inspectorTabGraph" aria-controls="inspectorGraph" aria-selected="false" tabindex="-1" data-inspector-tab="graph">图谱</button>
+      </div>
+      <div class="inspector-scroll">
+        <section class="inspector-panel" id="inspectorDoc" role="tabpanel" aria-labelledby="inspectorTabDoc">
+          <div class="insp-current"><span class="insp-title" id="inspectorNoteTitle"></span><span class="insp-path" id="inspectorNotePath"></span></div>
+          <section class="insp-section" aria-labelledby="propertiesHeading">
+            <div class="insp-head"><h3 id="propertiesHeading">属性</h3><span class="insp-count">可编辑</span></div>
+            <dl class="property-list" id="properties"></dl>
+          </section>
+          <div class="insp-sections-gap"></div>
+          <section class="insp-section" aria-labelledby="backlinksHeading">
+            <div class="insp-head"><h3 id="backlinksHeading">反向链接</h3><span class="insp-count" id="backlinkCount"></span></div>
+            <div id="backlinks"></div>
+          </section>
+        </section>
+
+        <section class="inspector-panel" id="inspectorGraph" role="tabpanel" aria-labelledby="inspectorTabGraph" hidden>
+          <p class="graph-summary" id="graphSummary"></p>
+          <div class="graph-view" id="graphView"></div>
+          <div class="graph-legend" aria-hidden="true"><span class="legend-item"><span class="legend-dot current"></span>当前笔记</span><span class="legend-item"><span class="legend-dot"></span>直接相连的笔记</span></div>
+          <p class="insp-hint" id="graphHint">点击节点可打开相连的笔记。</p>
+        </section>
+      </div>
+
+      <div class="inspector-footer">
+        <button class="calendar-trigger" id="calendarTrigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendarPopover" title="打开我的日历">
+          <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
+          <span>我的日历</span>
+          <span class="calendar-trigger-meta" id="calendarTriggerMeta">1 月 1 日</span>
+        </button>
+        <div class="calendar-popover" id="calendarPopover" role="dialog" aria-label="我的日历" hidden>
+          <div class="calendar-pop-head">
+            <div><strong>日历笔记</strong><span>一天一篇 · 点击日期打开或新建</span></div>
+            <button class="push-button" id="todayButton" type="button" title="打开或创建今天的日历笔记">今日</button>
+          </div>
+          <div class="mini-month-head">
+            <button class="nav-chevron-btn" id="calPrevMonth" type="button" aria-label="上个月" title="上个月">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+            </button>
+            <span class="mini-month-label" id="miniMonthLabel"></span>
+            <button class="nav-chevron-btn" id="calNextMonth" type="button" aria-label="下个月" title="下个月">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+            </button>
+          </div>
+          <div class="mini-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div class="mini-grid" id="miniCalGrid" role="group" aria-label="日历笔记月历"></div>
+          <p class="mini-cal-foot">每个日期只对应一篇笔记；有圆点表示已经存在。</p>
+        </div>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebarScrim" aria-hidden="true"></div>
+  </div>
+
+  <div class="vault-popover" id="vaultPopover" role="dialog" aria-label="仓库" hidden>
+    <div class="popover-label">当前仓库</div>
+    <div class="vault-current-row">
+      <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+      <div class="vault-current-copy"><span class="vault-current-name">我的知识库</span><span class="vault-current-path">~/Documents/Noto Vault</span></div>
+      <span class="compat-badge">Obsidian 仓库</span>
+    </div>
+    <p class="popover-note">直接打开现有的 Obsidian Vault，读取其中的 Markdown、Wiki Link 与 Frontmatter，不转换原文。</p>
+    <div class="menu-sep" role="separator"></div>
+    <button class="popover-action" type="button" data-toast="打开其他仓库：直接选择现有的 Obsidian 文件夹"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span>打开其他 Obsidian 仓库…</span></button>
+    <button class="popover-action" type="button" data-toast="新建仓库：创建一个本地 Markdown 文件夹"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>新建仓库…</span></button>
+    <button class="popover-action" type="button" data-toast="在 Finder 中显示：~/Documents/Noto Vault"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span>在 Finder 中显示</span></button>
+    <div class="popover-foot">兼容 Obsidian 仓库结构，保持 Markdown 与 .obsidian 配置原样。</div>
+  </div>
+
+  <dialog class="quick-switcher" id="quickSwitcher" aria-labelledby="quickSwitcherLabel">
+    <h2 class="sr-only" id="quickSwitcherLabel">快速打开笔记</h2>
+    <div class="quick-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input id="quickSearchInput" type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="quickResults" aria-label="搜索笔记" placeholder="搜索或跳转到笔记…" autocomplete="off" spellcheck="false">
+      <kbd class="quick-esc">esc</kbd>
+    </div>
+    <div class="quick-results" id="quickResults" role="listbox" aria-label="笔记"></div>
+    <div class="quick-foot">
+      <div class="quick-hints"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 打开</span><span><kbd>esc</kbd> 关闭</span></div>
+      <span class="quick-ready"><span class="status-dot" aria-hidden="true"></span>Obsidian 仓库</span>
+    </div>
+  </dialog>
+
+  <dialog class="settings-window" id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="settings-titlebar">
+      <div class="traffic-lights" aria-hidden="true"><span class="tl-red"></span><span class="tl-yellow"></span><span class="tl-green"></span></div>
+      <h2 id="settingsTitle">设置</h2>
+      <button class="settings-done" id="settingsDone" type="button">完成</button>
+    </div>
+    <div class="settings-body">
+      <nav class="settings-nav" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+        <button type="button" role="tab" id="settingsTabDaily" aria-controls="settingsPanelDaily" aria-selected="true" tabindex="0" data-settings-tab="daily">
+          <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>日历笔记
+        </button>
+        <button type="button" role="tab" id="settingsTabAttachments" aria-controls="settingsPanelAttachments" aria-selected="false" tabindex="-1" data-settings-tab="attachments">
+          <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>附件
+        </button>
+        <button type="button" role="tab" id="settingsTabAgent" aria-controls="settingsPanelAgent" aria-selected="false" tabindex="-1" data-settings-tab="agent">
+          <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>Agent 访问
+        </button>
+        <button type="button" role="tab" id="settingsTabAppearance" aria-controls="settingsPanelAppearance" aria-selected="false" tabindex="-1" data-settings-tab="appearance">
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>外观
+        </button>
+      </nav>
+      <div class="settings-content">
+        <section class="settings-panel" id="settingsPanelDaily" role="tabpanel" aria-labelledby="settingsTabDaily" data-settings-panel="daily">
+          <h3>日历笔记</h3>
+          <p class="settings-description">每天严格对应一篇笔记。文件名按日期格式生成；打开某一天时，如果文件不存在就新建，存在则直接打开。</p>
+          <div class="settings-group">
+            <div class="settings-row">
+              <label class="settings-row-label" for="settingsDailyLocation"><span>存放位置</span><small id="dailyLocationHelp">相对于当前仓库根目录</small></label>
+              <div class="settings-control">
+                <span class="settings-field">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                  <input id="settingsDailyLocation" type="text" value="Daily" autocomplete="off" spellcheck="false" aria-describedby="dailyLocationHelp">
+                </span>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label class="settings-row-label" for="settingsDailyFormat"><span>文件名格式</span><small>决定每篇日历笔记的文件名</small></label>
+              <div class="settings-control">
+                <select class="settings-select" id="settingsDailyFormat">
+                  <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                  <option value="YYYYMMDD">YYYYMMDD</option>
+                  <option value="YYYY.MM.DD">YYYY.MM.DD</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-label"><span>示例文件</span><small>以今天为例</small></div>
+              <div class="settings-control"><code class="settings-path" id="dailyPathPreview"></code></div>
+            </div>
+          </div>
+          <p class="settings-callout">每个日期只对应一篇笔记；不会为某一天创建文件夹并在其中保存多篇笔记。</p>
+        </section>
+
+        <section class="settings-panel" id="settingsPanelAttachments" role="tabpanel" aria-labelledby="settingsTabAttachments" data-settings-panel="attachments" hidden>
+          <h3>附件</h3>
+          <p class="settings-description">粘贴图片或拖入文件时，统一保存到仓库内的附件目录，并使用相对路径插入笔记。</p>
+          <div class="settings-group">
+            <div class="settings-row">
+              <label class="settings-row-label" for="settingsImagesPath"><span>图片目录</span><small>粘贴或拖入的图片保存到这里</small></label>
+              <div class="settings-control">
+                <span class="settings-field">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                  <input id="settingsImagesPath" type="text" value="assets/images" autocomplete="off" spellcheck="false">
+                </span>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label class="settings-row-label" for="settingsFilesPath"><span>其他附件目录</span><small>PDF、文档等附件保存到这里</small></label>
+              <div class="settings-control">
+                <span class="settings-field">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                  <input id="settingsFilesPath" type="text" value="assets/files" autocomplete="off" spellcheck="false">
+                </span>
+              </div>
+            </div>
+          </div>
+          <p class="settings-footnote">附件目录默认在文件树中隐藏，但仍可通过 Finder 访问。删除笔记不会自动删除附件。</p>
+          <button class="push-button" id="settingsManageAttachments" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>打开附件管理…
+          </button>
+        </section>
+
+        <section class="settings-panel" id="settingsPanelAgent" role="tabpanel" aria-labelledby="settingsTabAgent" data-settings-panel="agent" hidden>
+          <h3>Agent 访问</h3>
+          <p class="settings-description">Noto 不内置终端、模型或聊天面板。外部 Agent 仍在你自己的终端中运行，通过命令行访问本地 Markdown；这里只控制是否允许访问。</p>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-label" id="settingsAgentAccessLabel"><span>允许外部 Agent 访问此仓库</span><small>关闭后，CLI 将不能读取或修改此仓库中的笔记</small></div>
+              <button class="switch" id="settingsAgentAccess" type="button" role="switch" aria-checked="true" aria-labelledby="settingsAgentAccessLabel"><span class="switch-thumb"></span></button>
+            </div>
+          </div>
+          <p class="settings-callout">终端与 Agent 留在 Noto 之外；应用内不再保留 Agent 终端入口。</p>
+        </section>
+
+        <section class="settings-panel" id="settingsPanelAppearance" role="tabpanel" aria-labelledby="settingsTabAppearance" data-settings-panel="appearance" hidden>
+          <h3>外观</h3>
+          <p class="settings-description">默认跟随 macOS 的系统外观；也可以在这里固定使用浅色或深色。</p>
+          <div class="settings-group">
+            <div class="settings-row">
+              <label class="settings-row-label" for="settingsTheme"><span>主题</span><small>选择 Noto 的界面明暗</small></label>
+              <div class="settings-control">
+                <select class="settings-select" id="settingsTheme">
+                  <option value="system">跟随系统</option>
+                  <option value="light">浅色</option>
+                  <option value="dark">深色</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <p class="settings-footnote">提示：演示地址后加 ?theme=dark 可直接查看深色版本。</p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <input type="file" id="attachmentInput" multiple hidden>
+
+  <div class="tab-context-menu" id="tabContextMenu" role="menu" aria-label="标签页操作" tabindex="-1" hidden>
+    <button type="button" role="menuitem" data-tab-action="copy-relative">复制相对路径</button>
+    <button type="button" role="menuitem" data-tab-action="copy-full">复制完整路径</button>
+    <button type="button" role="menuitem" data-tab-action="reveal">在 Finder 中显示</button>
+    <div class="tab-context-sep" role="separator"></div>
+    <button type="button" role="menuitem" data-tab-action="close">关闭当前标签</button>
+    <button type="button" role="menuitem" data-tab-action="close-others">关闭其他标签</button>
+    <button type="button" role="menuitem" data-tab-action="close-right">关闭右侧标签</button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="sr-only" id="quickCount" aria-live="polite"></div>
+
+  <script>
+
+
+    (function () {
+      "use strict";
+
+      const root = document.documentElement;
+      const params = new URLSearchParams(window.location.search);
+      const TODAY = "2027-01-01";
+      const VIEW_IDS = ["notes", "tags", "collections", "attachments"];
+      const GENERAL_NOTE_ORDER = ["moonbit", "moui", "architecture", "markdown"];
+      const COLLECTION_ORDER = ["moonbit", "moui", "architecture", "markdown"];
+      const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+      const DAILY_SEED_DATES = ["2027-01-01", "2026-12-31", "2026-12-29"];
+      const DAILY_FORMATS = ["YYYY-MM-DD", "YYYYMMDD", "YYYY.MM.DD"];
+      const VAULT_FULL_PATH = "/Users/lixu/Documents/Noto Vault";
+      const VIEW_LABELS = { tags: "标签", collections: "集合", attachments: "附件" };
+
+      const NOTES = {
+        moonbit: {
+          title: "MoonBit 桌面开发",
+          path: "开发/MoonBit.md",
+          excerpt: "用 MoonBit 写一个真正原生、启动迅速的桌面应用。",
+          tags: ["#技术研究", "#MoonBit"],
+          status: "进行中",
+          created: "2026-12-24",
+          updated: "2 分钟前",
+          backlinks: [
+            { id: "architecture", excerpt: "Markdown 是正文唯一数据源；SQLite 只存可重建的索引缓存。" },
+            { id: "moui", excerpt: "MoUI 0.11.4 与 Skia 的 macOS 窗口已验证。" },
+            { id: "daily-2027-01-01", excerpt: "今天继续验证编辑器内核。" }
+          ]
+        },
+        moui: {
+          title: "MoUI",
+          path: "开发/MoUI.md",
+          excerpt: "声明式、以 TEA 为中心的 MoonBit GUI 框架。",
+          tags: ["#框架", "#MoonBit"],
+          status: "验证中",
+          created: "2026-12-22",
+          updated: "昨天 18:20",
+          backlinks: [
+            { id: "moonbit", excerpt: "编辑器会优先复用 MoUI 的能力。" },
+            { id: "architecture", excerpt: "App 层依赖 MoUI，Core 保持独立。" }
+          ]
+        },
+        architecture: {
+          title: "架构设计",
+          path: "开发/架构设计.md",
+          excerpt: "Markdown 是正文唯一数据源；SQLite 只存可重建的索引缓存。",
+          tags: ["#架构", "#Noto"],
+          status: "持续更新",
+          created: "2026-12-18",
+          updated: "12 月 30 日",
+          backlinks: [
+            { id: "moonbit", excerpt: "Agent 通过 CLI 读写 Markdown。" },
+            { id: "markdown", excerpt: "编辑器要尊重用户原文。" }
+          ]
+        },
+        markdown: {
+          title: "Markdown 编辑器",
+          path: "阅读/Markdown 编辑器.md",
+          excerpt: "编辑器是 Noto 最重要的技术选择。",
+          tags: ["#选型", "#编辑器"],
+          status: "调研中",
+          created: "2026-12-20",
+          updated: "12 月 28 日",
+          backlinks: [
+            { id: "architecture", excerpt: "编辑器是核心模块的入口。" },
+            { id: "moonbit", excerpt: "Phase 0 先做往返测试。" }
+          ]
+        }
+      };
+
+      const SHORT_LABELS = {
+        moonbit: "MoonBit",
+        moui: "MoUI",
+        architecture: "架构设计",
+        markdown: "Markdown"
+      };
+
+      const ATTACHMENTS = [
+        { id: "mac-window", name: "mac-window.png", kind: "image", ext: "PNG", size: "428 KB", refs: 1, added: "12 月 30 日" },
+        { id: "graph-sketch", name: "graph-sketch.png", kind: "image", ext: "PNG", size: "1.2 MB", refs: 1, added: "12 月 28 日" },
+        { id: "editor-comparison", name: "editor-comparison.pdf", kind: "file", ext: "PDF", size: "2.8 MB", refs: 0, added: "12 月 26 日" },
+        { id: "meeting-notes", name: "meeting-notes.docx", kind: "file", ext: "DOCX", size: "54 KB", refs: 0, added: "12 月 22 日" }
+      ];
+
+      const appShell = document.getElementById("appShell");
+      const sidebarToggle = document.getElementById("sidebarToggle");
+      const sidebarScrim = document.getElementById("sidebarScrim");
+      const sidebarContext = document.getElementById("sidebarContext");
+      const dailyTreeGroup = document.getElementById("dailyTreeGroup");
+      const vaultButton = document.getElementById("vaultButton");
+      const vaultPopover = document.getElementById("vaultPopover");
+      const settingsButton = document.getElementById("settingsButton");
+      const searchButton = document.getElementById("searchButton");
+      const newNoteButton = document.getElementById("newNoteButton");
+      const roamButton = document.getElementById("roamButton");
+      const inspectorToggle = document.getElementById("inspectorToggle");
+      const navRows = Array.from(document.querySelectorAll(".nav-row"));
+      const tabstrip = document.getElementById("tabstrip");
+      const tabContextMenu = document.getElementById("tabContextMenu");
+      const newTabButton = document.getElementById("newTabButton");
+      const wysiwygButton = document.getElementById("wysiwygButton");
+      const sourceButton = document.getElementById("sourceButton");
+      const editorScroller = document.getElementById("editorScroller");
+      const sourcePane = document.getElementById("sourcePane");
+      const sourceCode = document.getElementById("sourceCode");
+      const todayButton = document.getElementById("todayButton");
+      const calendarTrigger = document.getElementById("calendarTrigger");
+      const calendarPopover = document.getElementById("calendarPopover");
+      const calendarTriggerMeta = document.getElementById("calendarTriggerMeta");
+      const quickSwitcher = document.getElementById("quickSwitcher");
+      const quickSearchInput = document.getElementById("quickSearchInput");
+      const quickResults = document.getElementById("quickResults");
+      const quickCount = document.getElementById("quickCount");
+      const documentOutline = document.getElementById("documentOutline");
+      const outlineHandle = document.getElementById("outlineHandle");
+      const outlinePanel = document.getElementById("outlinePanel");
+      const outlineList = document.getElementById("outlineList");
+      const backlinksEl = document.getElementById("backlinks");
+      const backlinkCount = document.getElementById("backlinkCount");
+      const propertiesEl = document.getElementById("properties");
+      const inspectorNoteTitle = document.getElementById("inspectorNoteTitle");
+      const inspectorNotePath = document.getElementById("inspectorNotePath");
+      const inspectorTabButtons = Array.from(document.querySelectorAll("[data-inspector-tab]"));
+      const inspectorDoc = document.getElementById("inspectorDoc");
+      const inspectorGraph = document.getElementById("inspectorGraph");
+      const graphSummary = document.getElementById("graphSummary");
+      const graphView = document.getElementById("graphView");
+      const graphHint = document.getElementById("graphHint");
+      const graphLegend = document.querySelector(".graph-legend");
+      const miniMonthLabel = document.getElementById("miniMonthLabel");
+      const miniCalGrid = document.getElementById("miniCalGrid");
+      const calPrevMonth = document.getElementById("calPrevMonth");
+      const calNextMonth = document.getElementById("calNextMonth");
+      const tagIndex = document.getElementById("tagIndex");
+      const tagResults = document.getElementById("tagResults");
+      const tagSummary = document.getElementById("tagSummary");
+      const navTagCount = document.getElementById("navTagCount");
+      const collectionRows = document.getElementById("collectionRows");
+      const attachmentList = document.getElementById("attachmentList");
+      const attachmentCount = document.getElementById("attachmentCount");
+      const attachmentBase = document.getElementById("attachmentBase");
+      const importAttachmentButton = document.getElementById("importAttachmentButton");
+      const attachmentInput = document.getElementById("attachmentInput");
+      const attachmentFilterButtons = Array.from(document.querySelectorAll("[data-attachment-filter]"));
+      const navAttachmentCount = document.getElementById("navAttachmentCount");
+      const settingsDialog = document.getElementById("settingsDialog");
+      const settingsDone = document.getElementById("settingsDone");
+      const settingsTabs = Array.from(document.querySelectorAll("[data-settings-tab]"));
+      const settingsPanels = Array.from(document.querySelectorAll("[data-settings-panel]"));
+      const settingsDailyLocation = document.getElementById("settingsDailyLocation");
+      const settingsDailyFormat = document.getElementById("settingsDailyFormat");
+      const dailyPathPreview = document.getElementById("dailyPathPreview");
+      const settingsImagesPath = document.getElementById("settingsImagesPath");
+      const settingsFilesPath = document.getElementById("settingsFilesPath");
+      const settingsAgentAccess = document.getElementById("settingsAgentAccess");
+      const settingsTheme = document.getElementById("settingsTheme");
+      const settingsManageAttachments = document.getElementById("settingsManageAttachments");
+      const toastEl = document.getElementById("toast");
+
+      let notePages = Array.from(document.querySelectorAll(".note-page"));
+
+      const requestedTheme = params.get("theme");
+      const state = {
+        view: "notes",
+        activeNote: "moonbit",
+        openTabs: ["moonbit", "moui", "architecture"],
+        infoNote: "moonbit",
+        inspectorTab: "doc",
+        mode: "eye",
+        tag: params.get("tag") || null,
+        calMonth: new Date(2027, 0, 1),
+        selectedDate: TODAY,
+        attachmentFilter: "all",
+        settingsTab: "daily",
+        quickSelected: 0,
+        quickMatches: [],
+        contextTabId: null,
+        lastFocus: null,
+        toastTimer: 0,
+        small: null,
+        compact: null,
+        outlineLockTarget: null,
+        outlineLockUntil: 0,
+        dailyDates: new Set(DAILY_SEED_DATES),
+        settings: {
+          dailyLocation: "Daily",
+          dailyDateFormat: "YYYY-MM-DD",
+          imagesPath: "assets/images",
+          filesPath: "assets/files",
+          agentAccess: true,
+          theme: requestedTheme === "dark" || requestedTheme === "light" ? requestedTheme : "system"
+        }
+      };
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (character) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        }[character]));
+      }
+
+      function icon(name, className) {
+        return `<svg class="icon${className ? " " + className : ""}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+      }
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add("show");
+        window.clearTimeout(state.toastTimer);
+        state.toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), 2700);
+      }
+
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+      function applyThemePreference() {
+        const preference = state.settings.theme;
+        const resolved = preference === "system"
+          ? (colorSchemeQuery.matches ? "dark" : "light")
+          : preference;
+        root.dataset.theme = resolved;
+        if (settingsTheme) settingsTheme.value = preference;
+      }
+
+      if (colorSchemeQuery.addEventListener) {
+        colorSchemeQuery.addEventListener("change", (event) => {
+          if (state.settings.theme !== "system") return;
+          root.dataset.theme = event.matches ? "dark" : "light";
+        });
+      }
+
+      /* ---------------- Date and settings helpers ---------------- */
+      const pad2 = (number) => String(number).padStart(2, "0");
+      const isoOf = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+      const parseIso = (iso) => {
+        const parts = iso.split("-").map(Number);
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+      };
+      const monthStartOf = (date) => new Date(date.getFullYear(), date.getMonth(), 1);
+      const monthTitle = (date) => `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`;
+      const calendarDaysOf = (monthDate) => {
+        const first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+        const mondayOffset = (first.getDay() + 6) % 7;
+        const start = new Date(first.getFullYear(), first.getMonth(), 1 - mondayOffset);
+        return Array.from({ length: 42 }, (_, index) =>
+          new Date(start.getFullYear(), start.getMonth(), start.getDate() + index)
+        );
+      };
+
+      function formatDatePattern(iso, pattern) {
+        const date = parseIso(iso);
+        return pattern
+          .replace(/YYYY/g, String(date.getFullYear()))
+          .replace(/MM/g, pad2(date.getMonth() + 1))
+          .replace(/DD/g, pad2(date.getDate()));
+      }
+
+      function humanDate(iso) {
+        const date = parseIso(iso);
+        return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+      }
+
+      function shortDate(iso) {
+        const date = parseIso(iso);
+        return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+      }
+
+      function normalizeFolder(value) {
+        let normalized = String(value || "").trim().replace(/\\/g, "/").replace(/\/+/g, "/");
+        normalized = normalized.replace(/^\.\/+/, "").replace(/^\/+|\/+$/g, "");
+        return normalized === "." ? "" : normalized;
+      }
+
+      function dailyTitle(iso) {
+        return formatDatePattern(iso, state.settings.dailyDateFormat);
+      }
+
+      function dailyFilePath(iso) {
+        const folder = normalizeFolder(state.settings.dailyLocation);
+        return `${folder ? folder + "/" : ""}${dailyTitle(iso)}.md`;
+      }
+
+      function dailyNoteId(iso) {
+        return `daily-${iso}`;
+      }
+
+      function ensureDailyMeta(iso) {
+        const id = dailyNoteId(iso);
+        let note = NOTES[id];
+        if (!note) {
+          note = NOTES[id] = {
+            id,
+            isDaily: true,
+            date: iso,
+            title: dailyTitle(iso),
+            path: dailyFilePath(iso),
+            excerpt: "日历笔记 · 每天一篇",
+            tags: ["#日记"],
+            status: "日历笔记",
+            created: iso,
+            updated: iso === TODAY ? "刚刚" : "已保存",
+            aliases: [],
+            backlinks: iso === TODAY ? [{ id: "moonbit", excerpt: "今天继续验证编辑器内核。" }] : []
+          };
+        } else {
+          note.date = iso;
+          note.title = dailyTitle(iso);
+          note.path = dailyFilePath(iso);
+        }
+        return note;
+      }
+
+      function dailyNoteIds() {
+        return Array.from(state.dailyDates).sort().reverse().map(dailyNoteId);
+      }
+
+      function allNoteIds() {
+        return GENERAL_NOTE_ORDER.concat(dailyNoteIds());
+      }
+
+      function noteIcon(id) {
+        return icon(NOTES[id] && NOTES[id].isDaily ? "calendar" : "file");
+      }
+
+      /* ---------------- Window chrome and panels ---------------- */
+      function syncChrome() {
+        const sidebarVisible = !appShell.classList.contains("sidebar-collapsed");
+        const inspectorVisible = !appShell.classList.contains("inspector-collapsed");
+        sidebarToggle.setAttribute("aria-expanded", String(sidebarVisible));
+        sidebarToggle.setAttribute("aria-label", sidebarVisible ? "隐藏侧栏" : "显示侧栏");
+        sidebarToggle.title = sidebarVisible ? "隐藏侧栏" : "显示侧栏";
+        inspectorToggle.setAttribute("aria-expanded", String(inspectorVisible));
+        inspectorToggle.setAttribute("aria-label", inspectorVisible ? "隐藏笔记信息" : "显示笔记信息");
+        inspectorToggle.title = inspectorVisible ? "隐藏笔记信息" : "显示笔记信息";
+      }
+
+      function applyViewportLayout(force) {
+        const small = window.innerWidth <= 860;
+        const compact = window.innerWidth <= 1120;
+        if (force || state.small !== small) {
+          appShell.classList.toggle("sidebar-collapsed", small);
+        }
+        if (force || state.compact !== compact) {
+          appShell.classList.toggle("inspector-collapsed", compact);
+        }
+        state.small = small;
+        state.compact = compact;
+        syncChrome();
+      }
+
+      sidebarToggle.addEventListener("click", () => {
+        appShell.classList.toggle("sidebar-collapsed");
+        syncChrome();
+      });
+      inspectorToggle.addEventListener("click", () => {
+        appShell.classList.toggle("inspector-collapsed");
+        if (appShell.classList.contains("inspector-collapsed")) closeCalendarPopover(false);
+        syncChrome();
+      });
+      sidebarScrim.addEventListener("click", () => {
+        appShell.classList.add("sidebar-collapsed");
+        syncChrome();
+      });
+      window.addEventListener("resize", () => {
+        applyViewportLayout(false);
+        if (!vaultPopover.hidden) positionVaultPopover();
+        setOutlinePanel(false);
+        closeTabMenu(false);
+      });
+      window.addEventListener("blur", () => closeTabMenu(false));
+      applyViewportLayout(true);
+
+      /* ---------------- Vault popover ---------------- */
+      function positionVaultPopover() {
+        const rect = vaultButton.getBoundingClientRect();
+        const width = vaultPopover.offsetWidth;
+        const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8));
+        const height = vaultPopover.offsetHeight;
+        let top = rect.bottom + 6;
+        if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+        vaultPopover.style.left = `${left}px`;
+        vaultPopover.style.top = `${top}px`;
+      }
+
+      function openVaultPopover() {
+        vaultPopover.hidden = false;
+        vaultButton.setAttribute("aria-expanded", "true");
+        positionVaultPopover();
+        const firstAction = vaultPopover.querySelector(".popover-action");
+        if (firstAction) firstAction.focus();
+      }
+
+      function closeVaultPopover(restoreFocus) {
+        if (vaultPopover.hidden) return;
+        vaultPopover.hidden = true;
+        vaultButton.setAttribute("aria-expanded", "false");
+        if (restoreFocus === true) vaultButton.focus();
+      }
+
+      vaultButton.addEventListener("click", () => {
+        if (vaultPopover.hidden) openVaultPopover();
+        else closeVaultPopover(true);
+      });
+
+      /* ---------------- Views ---------------- */
+      function updateDocumentTitle() {
+        const label = state.view === "notes"
+          ? (NOTES[state.activeNote] ? NOTES[state.activeNote].title : "笔记")
+          : VIEW_LABELS[state.view];
+        document.title = `${label} — Noto`;
+      }
+
+      function setView(view, options) {
+        const { initial = false } = options || {};
+        if (!VIEW_IDS.includes(view)) return;
+        if (!initial) {
+          state.outlineLockTarget = null;
+          state.outlineLockUntil = 0;
+        }
+        state.view = view;
+        VIEW_IDS.forEach((id) => {
+          document.getElementById(`view-${id}`).hidden = id !== view;
+        });
+        navRows.forEach((row) => {
+          const active = row.dataset.view === view;
+          row.classList.toggle("active", active);
+          if (active) row.setAttribute("aria-current", "page");
+          else row.removeAttribute("aria-current");
+        });
+        if (view === "notes") {
+          if (!NOTES[state.activeNote]) state.activeNote = "moonbit";
+          if (!state.openTabs.includes(state.activeNote)) state.openTabs.push(state.activeNote);
+          activateNote(state.activeNote, { addTab: false, preserveScroll: true });
+        } else {
+          if (view === "tags") renderTagsView();
+          else if (view === "collections") renderCollections();
+          else if (view === "attachments") renderAttachmentsView();
+          renderInspector();
+          updateDocumentTitle();
+        }
+
+        if (!initial && state.small) {
+          appShell.classList.add("sidebar-collapsed");
+          syncChrome();
+        }
+      }
+
+      navRows.forEach((row) => {
+        row.addEventListener("click", () => {
+          if (state.view === row.dataset.view) return;
+          setView(row.dataset.view);
+        });
+      });
+
+      function openNoteInNotes(id, options) {
+        const { focusTab = false } = options || {};
+        if (!NOTES[id]) return;
+        closeCalendarPopover(false);
+        setOutlinePanel(false);
+        if (state.view !== "notes") setView("notes");
+        activateNote(id, { addTab: true, focusTab });
+        if (state.small) {
+          appShell.classList.add("sidebar-collapsed");
+          syncChrome();
+        }
+      }
+
+      function randomNote() {
+        const choices = allNoteIds().filter((id) => id !== state.activeNote);
+        if (!choices.length) {
+          showToast("仓库里还没有其他笔记可以漫游");
+          return;
+        }
+        const id = choices[Math.floor(Math.random() * choices.length)];
+        openNoteInNotes(id);
+        showToast(`漫游到：${NOTES[id].title}`);
+      }
+
+      /* ---------------- Daily notes ---------------- */
+      function dailyTreeMarkup() {
+        const folder = normalizeFolder(state.settings.dailyLocation);
+        const label = folder || "仓库根目录";
+        const ids = dailyNoteIds();
+        if (!ids.length) return "";
+        return `<button class="tree-row tree-folder" type="button" data-folder-toggle aria-expanded="true" aria-controls="folder-daily" title="${escapeHtml(folder || "仓库根目录")}">
+            <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+            <svg class="icon folder-icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+            <span>${escapeHtml(label)}</span>
+          </button>
+          <div class="tree-children" id="folder-daily" role="group">
+            ${ids.map((id) => {
+              const note = NOTES[id];
+              return `<button class="tree-row tree-note" type="button" data-open-note="${id}" title="${escapeHtml(note.path)}">
+                ${noteIcon(id)}<span class="tree-note-title">${escapeHtml(note.title)}</span>
+              </button>`;
+            }).join("")}
+          </div>`;
+      }
+
+      function syncTreeActive() {
+        document.querySelectorAll(".tree-note").forEach((button) => {
+          const active = button.dataset.openNote === state.activeNote;
+          button.classList.toggle("active", active);
+          if (active) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        });
+      }
+
+      function renderDailyTree() {
+        dailyTreeGroup.innerHTML = dailyTreeMarkup();
+        syncTreeActive();
+      }
+
+      function revealTreeFolderFor(id) {
+        const target = document.querySelector(`.tree-note[data-open-note="${id}"]`);
+        if (!target) return;
+        const group = target.closest(".tree-group");
+        if (!group) return;
+        const toggle = group.querySelector("[data-folder-toggle]");
+        const children = group.querySelector(".tree-children");
+        if (toggle && children && toggle.getAttribute("aria-expanded") === "false") {
+          toggle.setAttribute("aria-expanded", "true");
+          children.hidden = false;
+        }
+      }
+
+      function dailyBodyHtml(note) {
+        const id = note.id;
+        if (note.date === TODAY) {
+          return `<p class="lede">给今天留一点空间。</p>
+            <h2 id="${id}-today">今天</h2>
+            <p>新年的第一天适合把桌面收干净，也把思绪收干净。先写一点，再开始工作。</p>
+            <h2 id="${id}-three">记下三件事</h2>
+            <ul class="task-list">
+              <li><label><input type="checkbox"><span>整理 Noto 的界面方向</span></label></li>
+              <li><label><input type="checkbox"><span>读二十页《设计中的设计》</span></label></li>
+              <li><label><input type="checkbox"><span>晚上散步，不看手机</span></label></li>
+            </ul>
+            <h2 id="${id}-thought">灵感</h2>
+            <blockquote>工具应该安静到让人忘记它的存在。</blockquote>`;
+        }
+        if (note.date === "2026-12-31") {
+          return `<p class="lede">年底的最后一页，用来收尾。</p>
+            <h2 id="${id}-review">回顾</h2>
+            <p>今年最值得记住的一件事是什么？</p>
+            <h2 id="${id}-tomorrow">留给明年</h2>
+            <blockquote>先把想做的事写下来，再慢慢开始。</blockquote>`;
+        }
+        return `<p class="lede">属于 ${humanDate(note.date)} 的一页。</p>
+          <h2 id="${id}-today">今天</h2>
+          <p>在这里记录今天发生的事，或留给之后翻看的自己。</p>`;
+      }
+
+      function dailyPageMarkup(note) {
+        const date = parseIso(note.date);
+        return `<div class="note-column">
+          <header class="note-header">
+            <div class="note-kicker">日历笔记 / 每天一篇</div>
+            <h1>${escapeHtml(humanDate(note.date))}</h1>
+            <div class="note-meta">
+              <span class="note-tag">#日记</span><span class="meta-sep" aria-hidden="true">·</span>
+              <span class="status-label"><span class="status-dot" aria-hidden="true"></span>日历笔记</span>
+              <span class="meta-sep" aria-hidden="true">·</span><span>${WEEKDAYS[date.getDay()]}</span>
+            </div>
+          </header>
+          <div class="note-content">${dailyBodyHtml(note)}</div>
+        </div>`;
+      }
+
+      function ensureDailyPage(note) {
+        if (!note || !note.isDaily) return null;
+        let page = document.getElementById(`note-${note.id}`);
+        if (page) return page;
+        page = document.createElement("article");
+        page.className = "note-page";
+        page.id = `note-${note.id}`;
+        page.dataset.note = note.id;
+        page.dataset.daily = "true";
+        page.setAttribute("role", "tabpanel");
+        page.hidden = true;
+        page.innerHTML = dailyPageMarkup(note);
+        editorScroller.insertBefore(page, sourcePane);
+        notePages.push(page);
+        return page;
+      }
+
+      function refreshDailyMetadata() {
+        state.dailyDates.forEach((iso) => ensureDailyMeta(iso));
+        renderDailyTree();
+        renderMiniCalendar();
+        renderTabs(false);
+        renderTagsView();
+        renderInspector();
+        if (state.view === "notes" && state.mode === "source" && NOTES[state.activeNote]) {
+          sourceCode.textContent = buildSource(state.activeNote);
+        }
+      }
+
+      function openDailyNote(iso) {
+        const note = ensureDailyMeta(iso);
+        const existed = state.dailyDates.has(iso);
+        if (!existed) state.dailyDates.add(iso);
+        state.selectedDate = iso;
+        state.calMonth = monthStartOf(parseIso(iso));
+        renderDailyTree();
+        if (!existed) renderTagsView();
+        if (state.view !== "notes") setView("notes");
+        activateNote(note.id, { addTab: true });
+        if (!existed) {
+          showToast(`已创建日历笔记：${note.path}`);
+        }
+      }
+
+      /* ---------------- Tabs ---------------- */
+      function renderTabs(focusTab) {
+        closeTabMenu(false);
+        tabstrip.innerHTML = state.openTabs.map((id) => {
+          const note = NOTES[id];
+          const active = id === state.activeNote;
+          return `<div class="tab${active ? " active" : ""}" role="presentation">
+            <button class="tab-main" type="button" role="tab" id="tab-${id}" aria-selected="${active}" aria-controls="note-${id}" tabindex="${active ? "0" : "-1"}" aria-haspopup="menu" data-tab="${id}">
+              ${noteIcon(id)}<span class="tab-title">${escapeHtml(note.title)}</span>
+            </button>
+            <button class="tab-close" type="button" aria-label="关闭 ${escapeHtml(note.title)}" title="关闭标签" data-close-tab="${id}">
+              ${icon("x")}
+            </button>
+          </div>`;
+        }).join("");
+
+        const activeTab = tabstrip.querySelector(".tab.active");
+        if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+        if (focusTab) {
+          const target = document.getElementById(`tab-${state.activeNote}`);
+          if (target) target.focus();
+        }
+      }
+
+      function closeTab(id, restoreFocus) {
+        if (state.openTabs.length <= 1) {
+          showToast("至少保留一个标签页");
+          return;
+        }
+        const index = state.openTabs.indexOf(id);
+        if (index === -1) return;
+        state.openTabs.splice(index, 1);
+        if (state.activeNote === id) {
+          state.activeNote = state.openTabs[Math.min(index, state.openTabs.length - 1)];
+        }
+        activateNote(state.activeNote, { addTab: false, focusTab: restoreFocus });
+      }
+
+      function noteFullPath(id) {
+        return NOTES[id] ? `${VAULT_FULL_PATH}/${NOTES[id].path}` : "";
+      }
+
+      function focusTabButton(id) {
+        window.requestAnimationFrame(() => {
+          const button = document.getElementById(`tab-${id}`);
+          if (button) button.focus();
+        });
+      }
+
+      function closeTabMenu(restoreFocus) {
+        if (!tabContextMenu || tabContextMenu.hidden) return;
+        const targetId = state.contextTabId;
+        tabContextMenu.hidden = true;
+        state.contextTabId = null;
+        if (restoreFocus === true && targetId) {
+          const target = document.getElementById(`tab-${targetId}`);
+          if (target) target.focus();
+        }
+      }
+
+      function openTabMenu(tabId, x, y, viaKeyboard) {
+        if (!NOTES[tabId] || !tabContextMenu) return;
+        closeVaultPopover(false);
+        closeCalendarPopover(false);
+        setOutlinePanel(false);
+        state.contextTabId = tabId;
+        const index = state.openTabs.indexOf(tabId);
+        const hasOthers = state.openTabs.length > 1;
+        const hasRight = index >= 0 && index < state.openTabs.length - 1;
+        const setDisabled = (action, disabled) => {
+          const item = tabContextMenu.querySelector(`[data-tab-action="${action}"]`);
+          if (item) item.disabled = disabled;
+        };
+        setDisabled("close", !hasOthers);
+        setDisabled("close-others", !hasOthers);
+        setDisabled("close-right", !hasRight);
+        tabContextMenu.setAttribute("aria-label", `标签页操作：${NOTES[tabId].title}`);
+        tabContextMenu.hidden = false;
+        tabContextMenu.style.left = "0px";
+        tabContextMenu.style.top = "0px";
+        const rect = tabContextMenu.getBoundingClientRect();
+        const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+        const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+        tabContextMenu.style.left = `${left}px`;
+        tabContextMenu.style.top = `${top}px`;
+        if (viaKeyboard) {
+          const first = tabContextMenu.querySelector("[data-tab-action]:not(:disabled)");
+          if (first) first.focus();
+        } else {
+          tabContextMenu.focus({ preventScroll: true });
+        }
+      }
+
+      function moveTabMenuFocus(direction) {
+        const items = Array.from(tabContextMenu.querySelectorAll("[data-tab-action]:not(:disabled)"));
+        if (!items.length) return;
+        let index = items.indexOf(document.activeElement);
+        if (index === -1) index = direction > 0 ? -1 : items.length;
+        items[(index + direction + items.length) % items.length].focus();
+      }
+
+      function focusTabMenuItem(position) {
+        const items = Array.from(tabContextMenu.querySelectorAll("[data-tab-action]:not(:disabled)"));
+        if (!items.length) return;
+        items[position === "last" ? items.length - 1 : 0].focus();
+      }
+
+      tabContextMenu.addEventListener("click", (event) => {
+        const actionButton = event.target.closest("[data-tab-action]");
+        if (!actionButton || actionButton.disabled) return;
+        const tabId = state.contextTabId;
+        if (!tabId || !NOTES[tabId]) {
+          closeTabMenu(false);
+          return;
+        }
+        const action = actionButton.dataset.tabAction;
+        if (action === "copy-relative") {
+          closeTabMenu(false);
+          focusTabButton(tabId);
+          copyText(NOTES[tabId].path).then((copied) => showToast(copied ? "已复制相对路径" : "复制失败，可手动复制路径"));
+          return;
+        }
+        if (action === "copy-full") {
+          closeTabMenu(false);
+          focusTabButton(tabId);
+          copyText(noteFullPath(tabId)).then((copied) => showToast(copied ? "已复制完整路径" : "复制失败，可手动复制路径"));
+          return;
+        }
+        if (action === "reveal") {
+          closeTabMenu(false);
+          focusTabButton(tabId);
+          showToast(`在 Finder 中显示：${noteFullPath(tabId)}`);
+          return;
+        }
+        if (action === "close") {
+          closeTabMenu(false);
+          closeTab(tabId, true);
+          return;
+        }
+        if (action === "close-others") {
+          closeTabMenu(false);
+          state.openTabs = [tabId];
+          activateNote(tabId, { addTab: false, focusTab: true });
+          return;
+        }
+        if (action === "close-right") {
+          const currentIndex = state.openTabs.indexOf(tabId);
+          if (currentIndex === -1 || currentIndex === state.openTabs.length - 1) return;
+          closeTabMenu(false);
+          const removed = state.openTabs.splice(currentIndex + 1);
+          if (removed.includes(state.activeNote)) state.activeNote = tabId;
+          activateNote(state.activeNote, { addTab: false, focusTab: true });
+        }
+      });
+
+      tabContextMenu.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeTabMenu(true);
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          moveTabMenuFocus(event.key === "ArrowDown" ? 1 : -1);
+          return;
+        }
+        if (event.key === "Home" || event.key === "End") {
+          event.preventDefault();
+          focusTabMenuItem(event.key === "End" ? "last" : "first");
+        }
+      });
+      tabContextMenu.addEventListener("focusout", (event) => {
+        if (!tabContextMenu.contains(event.relatedTarget)) closeTabMenu(false);
+      });
+      tabContextMenu.addEventListener("contextmenu", (event) => event.preventDefault());
+
+      tabstrip.addEventListener("contextmenu", (event) => {
+        const tabElement = event.target.closest(".tab");
+        const tabButton = tabElement ? tabElement.querySelector(".tab-main") : null;
+        if (!tabButton) return;
+        event.preventDefault();
+        const viaMouse = event.button === 2;
+        if (viaMouse) {
+          openTabMenu(tabButton.dataset.tab, event.clientX, event.clientY, false);
+        } else {
+          const rect = tabButton.getBoundingClientRect();
+          openTabMenu(tabButton.dataset.tab, rect.left, rect.bottom + 4, true);
+        }
+      });
+
+      tabstrip.addEventListener("keydown", (event) => {
+        if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+        const tabButton = event.target.closest(".tab-main");
+        if (!tabButton) return;
+        event.preventDefault();
+        const rect = tabButton.getBoundingClientRect();
+        openTabMenu(tabButton.dataset.tab, rect.left, rect.bottom + 4, true);
+      });
+
+      tabstrip.addEventListener("click", (event) => {
+        const closeButton = event.target.closest("[data-close-tab]");
+        if (closeButton) {
+          closeTab(closeButton.dataset.closeTab, event.detail === 0);
+          return;
+        }
+        const tabButton = event.target.closest("[data-tab]");
+        if (tabButton) {
+          activateNote(tabButton.dataset.tab, { addTab: false, focusTab: event.detail === 0 });
+        }
+      });
+
+      tabstrip.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        if (!event.target.closest(".tab-main")) return;
+        if (state.openTabs.length < 2) return;
+        event.preventDefault();
+        const currentIndex = state.openTabs.indexOf(state.activeNote);
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const next = (currentIndex + delta + state.openTabs.length) % state.openTabs.length;
+        activateNote(state.openTabs[next], { addTab: false, focusTab: true });
+      });
+
+      /* ---------------- Note activation and editing modes ---------------- */
+      function activeNotePage() {
+        return document.querySelector(`.note-page[data-note="${state.activeNote}"]`);
+      }
+
+      function syncEditorVisibility() {
+        if (state.mode === "source") {
+          notePages.forEach((page) => { page.hidden = true; });
+          sourcePane.hidden = false;
+          sourceCode.textContent = buildSource(state.activeNote);
+        } else {
+          notePages.forEach((page) => { page.hidden = page.dataset.note !== state.activeNote; });
+          sourcePane.hidden = true;
+        }
+        wysiwygButton.setAttribute("aria-pressed", String(state.mode === "eye"));
+        sourceButton.setAttribute("aria-pressed", String(state.mode === "source"));
+      }
+
+      function activateNote(id, options) {
+        const { addTab = true, focusTab = false, preserveScroll = false } = options || {};
+        if (!NOTES[id]) return;
+        if (NOTES[id].isDaily) ensureDailyPage(NOTES[id]);
+        state.outlineLockTarget = null;
+        state.outlineLockUntil = 0;
+        if (addTab && !state.openTabs.includes(id)) state.openTabs.push(id);
+        state.activeNote = id;
+        state.infoNote = id;
+        if (NOTES[id].isDaily) {
+          state.selectedDate = NOTES[id].date;
+          state.calMonth = monthStartOf(parseIso(NOTES[id].date));
+        }
+
+        syncTreeActive();
+        revealTreeFolderFor(id);
+        syncEditorVisibility();
+        notePages.forEach((page) => {
+          if (page.dataset.note === id) page.setAttribute("aria-labelledby", `tab-${id}`);
+        });
+
+        renderTabs(focusTab);
+        if (!preserveScroll) editorScroller.scrollTop = 0;
+        renderOutline();
+        renderInspector();
+        updateDocumentTitle();
+        window.requestAnimationFrame(updateActiveOutline);
+      }
+
+      function setMode(mode, options) {
+        const { preserveScroll = false } = options || {};
+        if (mode !== "eye" && mode !== "source") return;
+        if (state.mode === mode) return;
+        state.mode = mode;
+        syncEditorVisibility();
+        if (!preserveScroll) editorScroller.scrollTop = 0;
+        window.requestAnimationFrame(updateActiveOutline);
+      }
+
+      wysiwygButton.addEventListener("click", () => setMode("eye"));
+      sourceButton.addEventListener("click", () => setMode("source"));
+
+      function inlineMarkdown(node) {
+        if (node.nodeType === 3) return node.textContent;
+        if (node.nodeType !== 1) return "";
+        const element = node;
+        if (element.tagName === "BR") return "\n";
+        if (element.tagName === "INPUT" || element.classList.contains("code-copy")) return "";
+        if (element.matches("button.wikilink, button.text-inline-link")) {
+          return `[[${element.textContent.trim()}]]`;
+        }
+        if (element.tagName === "CODE") return `\`${element.textContent}\``;
+        const children = Array.from(element.childNodes).map(inlineMarkdown).join("");
+        if (element.tagName === "STRONG") return `**${children}**`;
+        if (element.tagName === "MARK") return `==${children}==`;
+        return children;
+      }
+
+      function blockMarkdown(element) {
+        if (element.matches("h2, h3")) {
+          return `${"#".repeat(Number(element.tagName.slice(1)))} ${inlineMarkdown(element).trim()}`;
+        }
+        if (element.matches("p")) return inlineMarkdown(element).trim();
+        if (element.matches("blockquote")) {
+          return inlineMarkdown(element).trim().split("\n").map((line) => `> ${line}`).join("\n");
+        }
+        if (element.matches("aside.callout")) {
+          const title = element.querySelector(".callout-head span");
+          const body = element.querySelector("p");
+          const text = body ? inlineMarkdown(body).trim() : "";
+          return `> [!note] ${title ? title.textContent.trim() : "Note"}\n${text.split("\n").map((line) => `> ${line}`).join("\n")}`;
+        }
+        if (element.matches(".code-block")) {
+          const language = element.querySelector(".code-head > span");
+          const code = element.querySelector("pre");
+          return ["```" + (language ? language.textContent.trim() : ""), code ? code.textContent.replace(/\n$/, "") : "", "```"].join("\n");
+        }
+        if (element.matches("ul, ol")) {
+          const ordered = element.tagName === "OL";
+          let number = 0;
+          return Array.from(element.children).map((item) => {
+            number += 1;
+            const checkbox = item.querySelector('input[type="checkbox"]');
+            const text = inlineMarkdown(item).trim();
+            if (checkbox) return `- [${checkbox.checked ? "x" : " "}] ${text}`;
+            return ordered ? `${number}. ${text}` : `- ${text}`;
+          }).join("\n");
+        }
+        if (element.matches("table")) {
+          const rows = Array.from(element.querySelectorAll("tr")).map((row) =>
+            Array.from(row.children).map((cell) => inlineMarkdown(cell).trim().replace(/\|/g, "\\|"))
+          );
+          if (!rows.length) return "";
+          const header = rows[0];
+          return [
+            `| ${header.join(" | ")} |`,
+            `| ${header.map(() => "---").join(" | ")} |`,
+            ...rows.slice(1).map((row) => `| ${row.join(" | ")} |`)
+          ].join("\n");
+        }
+        if (element.matches(".related-row")) {
+          const links = Array.from(element.querySelectorAll("[data-open-note]")).map((button) => `[[${button.textContent.trim()}]]`);
+          return links.length ? `相关笔记：${links.join(" · ")}` : "";
+        }
+        return inlineMarkdown(element).trim();
+      }
+
+      function buildSource(id) {
+        const note = NOTES[id];
+        const page = document.getElementById(`note-${id}`);
+        const content = page ? page.querySelector(".note-content") : null;
+        const body = content ? Array.from(content.children).map(blockMarkdown).filter(Boolean).join("\n\n") : "";
+        const tagNames = note.tags.map((tag) => tag.replace(/^#/, ""));
+        const aliases = (note.aliases || []).filter(Boolean);
+        return [
+          "---",
+          `tags: [${tagNames.join(", ")}]`,
+          ...(aliases.length ? [`aliases: [${aliases.join(", ")}]`] : []),
+          `status: ${note.status}`,
+          `created: ${note.created}`,
+          "---",
+          "",
+          `# ${note.title}`,
+          "",
+          body,
+          ""
+        ].join("\n");
+      }
+
+      /* ---------------- Tags and collections ---------------- */
+      function allTags() {
+        const map = new Map();
+        allNoteIds().forEach((id) => {
+          NOTES[id].tags.forEach((rawTag) => {
+            const name = rawTag.replace(/^#/, "");
+            if (!map.has(name)) map.set(name, []);
+            map.get(name).push(id);
+          });
+        });
+        return Array.from(map, ([name, ids]) => ({ name, ids })).sort((left, right) => {
+          if (right.ids.length !== left.ids.length) return right.ids.length - left.ids.length;
+          return left.name.localeCompare(right.name, "zh-Hans-CN");
+        });
+      }
+
+      function noteRowMarkup(id) {
+        const note = NOTES[id];
+        return `<button class="note-row" type="button" data-open-note="${id}">
+          ${noteIcon(id)}
+          <span class="note-row-body">
+            <span class="note-row-title">${escapeHtml(note.title)}</span>
+            <span class="note-row-excerpt">${escapeHtml(note.excerpt)}</span>
+            <span class="note-row-meta"><span>${escapeHtml(note.path)}</span><span>${escapeHtml(note.updated)}</span></span>
+          </span>
+        </button>`;
+      }
+
+      function renderTagsView() {
+        const tags = allTags();
+        if (!tags.length) return;
+        if (!state.tag || !tags.some((tag) => tag.name === state.tag)) state.tag = tags[0].name;
+        const current = tags.find((tag) => tag.name === state.tag);
+        tagSummary.textContent = `${tags.length} 个标签`;
+        navTagCount.textContent = String(tags.length);
+        tagIndex.innerHTML = tags.map((tag) => {
+          const active = tag.name === state.tag;
+          return `<button class="tag-row${active ? " active" : ""}" type="button" data-tag="${escapeHtml(tag.name)}" aria-pressed="${active}">
+            <span class="tag-hash">#</span><span>${escapeHtml(tag.name)}</span><span class="tag-count">${tag.ids.length}</span>
+          </button>`;
+        }).join("");
+        tagResults.innerHTML = `<div class="tag-results-head"><h2>#${escapeHtml(current.name)}</h2><p>${current.ids.length} 篇笔记 · 来自当前仓库</p></div>
+          <div class="note-list">${current.ids.map(noteRowMarkup).join("")}</div>`;
+      }
+
+      tagIndex.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-tag]");
+        if (!button) return;
+        state.tag = button.dataset.tag;
+        renderTagsView();
+        if (event.detail === 0) {
+          const active = tagIndex.querySelector(".tag-row.active");
+          if (active) active.focus();
+        }
+      });
+
+      function renderCollections() {
+        collectionRows.innerHTML = COLLECTION_ORDER.map((id) => {
+          const note = NOTES[id];
+          return `<tr>
+            <td>
+              <button class="note-cell" type="button" data-open-note="${id}">
+                ${icon("file")}
+                <span class="note-cell-copy"><span class="note-cell-title">${escapeHtml(note.title)}</span><span class="note-cell-path">${escapeHtml(note.path)}</span></span>
+              </button>
+            </td>
+            <td><span class="table-status"><span class="status-dot" aria-hidden="true"></span>${escapeHtml(note.status)}</span></td>
+            <td><span class="table-tags">${note.tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}</span></td>
+            <td class="table-updated">${escapeHtml(note.updated)}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      /* ---------------- Attachments ---------------- */
+      function attachmentDirectory(kind) {
+        return normalizeFolder(kind === "image" ? state.settings.imagesPath : state.settings.filesPath);
+      }
+
+      function attachmentPath(item) {
+        const directory = attachmentDirectory(item.kind);
+        return `${directory ? directory + "/" : ""}${item.name}`;
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function renderAttachmentsView() {
+        const total = ATTACHMENTS.length;
+        const visible = ATTACHMENTS.filter((item) => state.attachmentFilter === "all" || item.kind === state.attachmentFilter);
+        navAttachmentCount.textContent = String(total);
+        attachmentCount.textContent = visible.length === total ? `${total} 个附件` : `${visible.length} / ${total} 个附件`;
+        const imagesPath = normalizeFolder(state.settings.imagesPath);
+        const filesPath = normalizeFolder(state.settings.filesPath);
+        attachmentBase.innerHTML = `图片 <code>${escapeHtml(imagesPath || "仓库根目录")}</code> · 文件 <code>${escapeHtml(filesPath || "仓库根目录")}</code>`;
+        attachmentFilterButtons.forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.attachmentFilter === state.attachmentFilter));
+        });
+
+        if (!visible.length) {
+          attachmentList.innerHTML = `<div class="attachment-empty">这个分类下还没有附件。</div>`;
+          return;
+        }
+
+        attachmentList.innerHTML = visible.map((item) => {
+          const image = item.kind === "image";
+          const path = attachmentPath(item);
+          return `<div class="attachment-row">
+            <span class="attachment-kind${image ? " image" : ""}" aria-hidden="true">${icon(image ? "image" : "file")}<span>${escapeHtml(item.ext)}</span></span>
+            <div class="attachment-copy"><span class="attachment-name">${escapeHtml(item.name)}</span><span class="attachment-path" title="${escapeHtml(path)}">${escapeHtml(path)}</span></div>
+            <span class="attachment-size">${escapeHtml(item.size)}</span>
+            <span class="attachment-refs${item.refs ? "" : " unused"}">${item.refs ? `${item.refs} 篇引用` : "无引用"}</span>
+            <span class="attachment-added">${escapeHtml(item.added)}</span>
+            <span class="attachment-actions">
+              <button class="small-icon-btn" type="button" data-copy="${escapeHtml(path)}" data-copy-toast="已复制相对路径" aria-label="复制相对路径" title="复制相对路径">${icon("copy")}</button>
+              <button class="small-icon-btn" type="button" data-toast="在 Finder 中显示：${escapeHtml(path)}" aria-label="在 Finder 中显示" title="在 Finder 中显示">${icon("folder")}</button>
+            </span>
+          </div>`;
+        }).join("");
+      }
+
+      attachmentFilterButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          state.attachmentFilter = button.dataset.attachmentFilter;
+          renderAttachmentsView();
+        });
+      });
+
+      importAttachmentButton.addEventListener("click", () => attachmentInput.click());
+      attachmentInput.addEventListener("change", () => {
+        const files = Array.from(attachmentInput.files || []);
+        if (!files.length) return;
+        files.forEach((file, index) => {
+          const image = file.type.startsWith("image/");
+          const extension = file.name.includes(".") ? file.name.split(".").pop().toUpperCase() : (image ? "IMG" : "FILE");
+          ATTACHMENTS.unshift({
+            id: `imported-${Date.now()}-${index}`,
+            name: file.name,
+            kind: image ? "image" : "file",
+            ext: extension.slice(0, 5),
+            size: formatBytes(file.size),
+            refs: 0,
+            added: "刚刚"
+          });
+        });
+        state.attachmentFilter = "all";
+        attachmentInput.value = "";
+        renderAttachmentsView();
+        if (state.view !== "attachments") setView("attachments");
+        showToast(`已导入 ${files.length} 个附件`);
+      });
+
+      /* ---------------- Inspector: document and graph ---------------- */
+      function getDocContext() {
+        let noteId = state.infoNote;
+        if (state.view === "notes") noteId = state.activeNote;
+        if (!NOTES[noteId]) noteId = state.view === "notes" ? state.activeNote : "moonbit";
+        if (NOTES[noteId] && NOTES[noteId].isDaily) ensureDailyPage(NOTES[noteId]);
+        return {
+          noteId,
+          root: document.getElementById(`note-${noteId}`),
+          scroller: editorScroller,
+          targetView: "notes",
+          inactive: state.view !== "notes"
+        };
+      }
+
+      const PROPERTY_STATUS_OPTIONS = ["进行中", "验证中", "持续更新", "调研中", "日历笔记", "已完成", "已归档"];
+
+      function noteMetaMarkup(note) {
+        const tagMarkup = note.tags.map((tag) => `<span class="note-tag">${escapeHtml(tag)}</span>`).join("");
+        const separator = tagMarkup ? '<span class="meta-sep" aria-hidden="true">·</span>' : "";
+        const dailySuffix = note.isDaily
+          ? `<span class="meta-sep" aria-hidden="true">·</span><span>${WEEKDAYS[parseIso(note.date).getDay()]}</span>`
+          : "";
+        return `${tagMarkup}${separator}<span class="status-label"><span class="status-dot" aria-hidden="true"></span>${escapeHtml(note.status)}</span>${dailySuffix}`;
+      }
+
+      function syncNoteHeader(noteId) {
+        const note = NOTES[noteId];
+        if (!note) return;
+        const page = document.getElementById(`note-${noteId}`);
+        const meta = page ? page.querySelector(".note-meta") : null;
+        if (meta) meta.innerHTML = noteMetaMarkup(note);
+      }
+
+      function syncSourceFor(noteId) {
+        if (state.view === "notes" && state.mode === "source" && state.activeNote === noteId) {
+          sourceCode.textContent = buildSource(noteId);
+        }
+      }
+
+      function renderProperties(note, noteId) {
+        propertiesEl.dataset.noteId = noteId;
+        const tagMarkup = note.tags.map((tag) => {
+          const name = tag.replace(/^#/, "");
+          return `<button class="property-tag-edit" type="button" data-remove-tag="${escapeHtml(tag)}" aria-label="移除标签 ${escapeHtml(name)}">${escapeHtml(tag)}<span class="property-tag-x" aria-hidden="true">×</span></button>`;
+        }).join("");
+        const statusOptions = Array.from(new Set(PROPERTY_STATUS_OPTIONS.concat(note.status))).map((status) =>
+          `<option value="${escapeHtml(status)}"${status === note.status ? " selected" : ""}>${escapeHtml(status)}</option>`
+        ).join("");
+        propertiesEl.innerHTML = `
+          <div class="property-row"><dt>标签</dt><dd>
+            <div class="property-tags-editor">${tagMarkup}<input class="property-tag-input" id="propertyTagInput" type="text" placeholder="添加标签…" aria-label="添加标签" autocomplete="off" spellcheck="false"></div>
+          </dd></div>
+          <div class="property-row"><dt>状态</dt><dd><select class="property-select" id="propertyStatus" aria-label="状态">${statusOptions}</select></dd></div>
+          <div class="property-row"><dt>创建</dt><dd><input class="property-input" id="propertyCreated" type="date" value="${escapeHtml(note.created || "")}" aria-label="创建日期"></dd></div>
+          <div class="property-row"><dt>别名</dt><dd><input class="property-input" id="propertyAliases" type="text" value="${escapeHtml((note.aliases || []).join(", "))}" placeholder="添加别名…" aria-label="别名" autocomplete="off" spellcheck="false"></dd></div>
+          <div class="property-row"><dt>更新</dt><dd class="property-static">${escapeHtml(note.updated)}</dd></div>
+          <div class="property-row"><dt>路径</dt><dd class="property-path">${escapeHtml(note.path)}</dd></div>`;
+      }
+
+      function renderDocPanel(context) {
+        const note = NOTES[context.noteId];
+        inspectorNoteTitle.textContent = note.title;
+        inspectorNotePath.textContent = note.path;
+        renderProperties(note, context.noteId);
+
+        backlinkCount.textContent = String(note.backlinks.length);
+        backlinksEl.innerHTML = note.backlinks.length
+          ? `<ul class="backlink-list">${note.backlinks.map((item) => {
+            const source = NOTES[item.id];
+            if (!source) return "";
+            return `<li><button class="backlink" type="button" data-open-note="${item.id}" aria-label="打开引用笔记：${escapeHtml(source.title)}">
+              <span class="backlink-title">${noteIcon(item.id)}${escapeHtml(source.title)}</span>
+              <span class="backlink-excerpt">${escapeHtml(item.excerpt)}</span>
+            </button></li>`;
+          }).join("")}</ul>`
+          : `<p class="empty-note">还没有笔记引用这里。</p>`;
+      }
+
+      propertiesEl.addEventListener("keydown", (event) => {
+        if (!event.target.closest("#propertyTagInput")) return;
+        if (event.key !== "Enter" && event.key !== ",") return;
+        event.preventDefault();
+        const noteId = propertiesEl.dataset.noteId;
+        const note = NOTES[noteId];
+        const raw = event.target.value.trim();
+        if (!note || !raw) return;
+        const additions = raw.split(/[,，]+/).map((part) => part.replace(/^#+/, "").trim().replace(/\s+/g, "-")).filter(Boolean);
+        if (additions.length) {
+          note.tags = Array.from(new Set(note.tags.concat(additions.map((tag) => `#${tag}`))));
+          syncNoteHeader(noteId);
+          syncSourceFor(noteId);
+          renderTagsView();
+          renderProperties(note, noteId);
+          window.requestAnimationFrame(() => {
+            const input = document.getElementById("propertyTagInput");
+            if (input) input.focus();
+          });
+        }
+      });
+
+      propertiesEl.addEventListener("click", (event) => {
+        const removeButton = event.target.closest("[data-remove-tag]");
+        if (!removeButton) return;
+        const noteId = propertiesEl.dataset.noteId;
+        const note = NOTES[noteId];
+        if (!note) return;
+        const tag = removeButton.dataset.removeTag;
+        note.tags = note.tags.filter((item) => item !== tag);
+        syncNoteHeader(noteId);
+        syncSourceFor(noteId);
+        renderTagsView();
+        renderProperties(note, noteId);
+        window.requestAnimationFrame(() => {
+          const input = document.getElementById("propertyTagInput");
+          if (input) input.focus();
+        });
+      });
+
+      propertiesEl.addEventListener("change", (event) => {
+        const noteId = propertiesEl.dataset.noteId;
+        const note = NOTES[noteId];
+        if (!note) return;
+        if (event.target.id === "propertyStatus") {
+          note.status = event.target.value;
+          syncNoteHeader(noteId);
+          syncSourceFor(noteId);
+          renderCollections();
+        } else if (event.target.id === "propertyCreated") {
+          note.created = event.target.value || note.created;
+          syncSourceFor(noteId);
+        } else if (event.target.id === "propertyAliases") {
+          note.aliases = event.target.value.split(/[,，]+/).map((item) => item.trim()).filter(Boolean);
+          syncSourceFor(noteId);
+        }
+      });
+
+      function outlineHeadings() {
+        if (state.view !== "notes") return [];
+        const page = activeNotePage();
+        if (!page) return [];
+        const headings = Array.from(page.querySelectorAll("h2, h3"));
+        headings.forEach((heading, index) => {
+          if (!heading.id) heading.id = `${state.activeNote}-heading-${index}`;
+        });
+        return headings;
+      }
+
+      function setOutlinePanel(open) {
+        if (open && documentOutline.hidden) return;
+        outlinePanel.hidden = !open;
+        outlineHandle.setAttribute("aria-expanded", String(open));
+        if (open) window.clearTimeout(outlineHideTimer);
+      }
+
+      let outlineHideTimer = 0;
+      function scheduleOutlineClose() {
+        window.clearTimeout(outlineHideTimer);
+        outlineHideTimer = window.setTimeout(() => setOutlinePanel(false), 140);
+      }
+
+      function renderOutline() {
+        const headings = outlineHeadings();
+        if (!headings.length) {
+          documentOutline.hidden = true;
+          outlineHandle.innerHTML = "";
+          outlineList.innerHTML = "";
+          setOutlinePanel(false);
+          return;
+        }
+        documentOutline.hidden = false;
+        outlineHandle.innerHTML = headings.map((heading, index) => {
+          const depth = heading.tagName === "H3" ? 3 : 2;
+          return `<span class="outline-mini-line depth-${depth}${index === 0 ? " active" : ""}" aria-hidden="true"></span>`;
+        }).join("");
+        outlineHandle.setAttribute("aria-label", `展开文档大纲，共 ${headings.length} 个标题`);
+        outlineList.innerHTML = headings.map((heading) => {
+          const depth = heading.tagName === "H3" ? 3 : 2;
+          return `<button class="outline-item depth-${depth}" type="button" data-target="${heading.id}">${escapeHtml(heading.textContent.trim())}</button>`;
+        }).join("");
+        setOutlinePanel(false);
+        updateActiveOutline();
+      }
+
+      function updateActiveOutline() {
+        if (state.view !== "notes" || documentOutline.hidden) return;
+        const headings = outlineHeadings();
+        const lines = Array.from(outlineHandle.querySelectorAll(".outline-mini-line"));
+        const items = Array.from(outlineList.querySelectorAll(".outline-item"));
+        if (!headings.length || !lines.length) return;
+        let activeId = headings[0].id;
+        const lockedTarget = state.outlineLockTarget && performance.now() < state.outlineLockUntil
+          ? state.outlineLockTarget
+          : null;
+        if (lockedTarget && document.getElementById(lockedTarget)) {
+          activeId = lockedTarget;
+        } else if (state.mode !== "source") {
+          const threshold = editorScroller.getBoundingClientRect().top + 140;
+          headings.forEach((heading) => {
+            if (heading.getBoundingClientRect().top <= threshold) activeId = heading.id;
+          });
+        }
+        lines.forEach((line, index) => {
+          line.classList.toggle("active", headings[index] && headings[index].id === activeId);
+        });
+        items.forEach((item) => {
+          const active = item.dataset.target === activeId;
+          if (active) item.setAttribute("aria-current", "location");
+          else item.removeAttribute("aria-current");
+        });
+      }
+
+      let outlineFrame = 0;
+      function scheduleOutlineUpdate() {
+        if (outlineFrame) return;
+        outlineFrame = window.requestAnimationFrame(() => {
+          outlineFrame = 0;
+          updateActiveOutline();
+        });
+      }
+      editorScroller.addEventListener("scroll", () => {
+        closeTabMenu(false);
+        scheduleOutlineUpdate();
+      }, { passive: true });
+
+      function scrollHeadingIntoView(heading) {
+        if (!heading) return;
+        const scrollerRect = editorScroller.getBoundingClientRect();
+        const headingRect = heading.getBoundingClientRect();
+        const top = editorScroller.scrollTop + (headingRect.top - scrollerRect.top) - 25;
+        editorScroller.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion.matches ? "auto" : "smooth" });
+      }
+
+      function jumpToOutline(targetId) {
+        if (state.view !== "notes") return;
+        const heading = document.getElementById(targetId);
+        if (!heading) return;
+        if (state.mode === "source") setMode("eye", { preserveScroll: true });
+        state.outlineLockTarget = targetId;
+        state.outlineLockUntil = performance.now() + 900;
+        window.requestAnimationFrame(() => {
+          scrollHeadingIntoView(heading);
+        });
+      }
+
+      outlineHandle.addEventListener("click", () => setOutlinePanel(true));
+      outlineList.addEventListener("click", (event) => {
+        const item = event.target.closest("[data-target]");
+        if (item) jumpToOutline(item.dataset.target);
+      });
+      documentOutline.addEventListener("pointerenter", () => setOutlinePanel(true));
+      documentOutline.addEventListener("pointerleave", scheduleOutlineClose);
+      documentOutline.addEventListener("focusin", () => {
+        window.clearTimeout(outlineHideTimer);
+        setOutlinePanel(true);
+      });
+      documentOutline.addEventListener("focusout", (event) => {
+        if (!documentOutline.contains(event.relatedTarget)) scheduleOutlineClose();
+      });
+      documentOutline.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        setOutlinePanel(false);
+        outlineHandle.focus();
+      });
+
+      function allEdges() {
+        const found = new Set();
+        const ids = allNoteIds();
+        const idSet = new Set(ids);
+        ids.forEach((id) => {
+          (NOTES[id].backlinks || []).forEach((link) => {
+            if (!idSet.has(link.id) || link.id === id) return;
+            found.add([id, link.id].sort().join("|"));
+          });
+        });
+        return Array.from(found, (key) => key.split("|"));
+      }
+
+      function edgeExists(edges, left, right) {
+        return edges.some(([a, b]) => (a === left && b === right) || (a === right && b === left));
+      }
+
+      function renderGraphPanel(context) {
+        const edges = allEdges();
+        const ids = allNoteIds();
+        const neighbors = ids.filter((id) => id !== context.noteId && edgeExists(edges, context.noteId, id));
+        const note = NOTES[context.noteId];
+
+        if (!neighbors.length) {
+          graphSummary.textContent = `${note.title} · 暂无直接连接`;
+          graphView.innerHTML = `<p class="empty-note">这篇笔记还没有与其他笔记建立连接。</p>`;
+          graphLegend.hidden = true;
+          graphHint.textContent = "使用 [[Wiki Link]] 连接笔记后，这里会显示局部关系。";
+          return;
+        }
+
+        graphSummary.textContent = `${note.title} · ${neighbors.length} 个相连节点`;
+        graphLegend.hidden = false;
+        graphHint.textContent = "点击节点可打开相连的笔记；图中只显示直接关系。";
+
+        const positions = [
+          { x: 140, y: 30 },
+          { x: 211, y: 94 },
+          { x: 140, y: 158 },
+          { x: 69, y: 94 }
+        ];
+        const nodes = [{ id: context.noteId, x: 140, y: 94, current: true }].concat(
+          neighbors.map((id, index) => ({ id, x: positions[index].x, y: positions[index].y, current: false }))
+        );
+        const neighborSet = new Set(neighbors);
+
+        const lineMarkup = edges.filter(([a, b]) => {
+          const touchesCurrent = a === context.noteId || b === context.noteId;
+          return touchesCurrent || (neighborSet.has(a) && neighborSet.has(b));
+        }).map(([a, b]) => {
+          const from = nodes.find((node) => node.id === a);
+          const to = nodes.find((node) => node.id === b);
+          if (!from || !to) return "";
+          const extra = a !== context.noteId && b !== context.noteId;
+          return `<line class="graph-edge${extra ? " extra" : ""}" x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}"></line>`;
+        }).join("");
+
+        const nodeMarkup = nodes.map((node) => {
+          const item = NOTES[node.id];
+          const label = SHORT_LABELS[node.id] || item.title;
+          const circle = `<circle cx="${node.x}" cy="${node.y}" r="${node.current ? 8 : 6.5}"></circle>`;
+          const text = `<text x="${node.x}" y="${node.y + (node.current ? 22 : 21)}">${escapeHtml(label)}</text>`;
+          const title = `<title>${escapeHtml(item.title)}</title>`;
+          if (node.current) {
+            return `<g class="graph-node current" aria-label="当前笔记：${escapeHtml(item.title)}">${title}${circle}${text}</g>`;
+          }
+          return `<g class="graph-node" data-open-note="${node.id}" tabindex="0" role="button" aria-label="打开笔记：${escapeHtml(item.title)}">${title}${circle}${text}</g>`;
+        }).join("");
+
+        graphView.innerHTML = `<svg viewBox="0 0 280 210" role="img" aria-label="${escapeHtml(note.title)} 的局部关系图谱">
+          <g aria-hidden="true">${lineMarkup}</g>
+          ${nodeMarkup}
+        </svg>`;
+      }
+
+      graphView.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const node = event.target.closest(".graph-node[data-open-note]");
+        if (!node) return;
+        event.preventDefault();
+        openNoteInNotes(node.dataset.openNote, { focusTab: true });
+      });
+
+      /* ---------------- Calendar ---------------- */
+      function calendarAriaLabel(date, exists, isToday) {
+        return `${date.getMonth() + 1} 月 ${date.getDate()} 日${isToday ? "，今天" : ""}，${exists ? "已有日历笔记，点击打开" : "还没有日历笔记，点击新建"}`;
+      }
+
+      function renderMiniCalendar() {
+        const month = state.calMonth;
+        miniMonthLabel.textContent = monthTitle(month);
+        calendarTriggerMeta.textContent = shortDate(TODAY);
+        miniCalGrid.innerHTML = calendarDaysOf(month).map((date) => {
+          const iso = isoOf(date);
+          const exists = state.dailyDates.has(iso);
+          const out = date.getMonth() !== month.getMonth();
+          const isToday = iso === TODAY;
+          const selected = iso === state.selectedDate;
+          return `<button type="button" class="mini-day${out ? " out" : ""}${isToday ? " today" : ""}${selected ? " selected" : ""}" data-date="${iso}" aria-pressed="${selected}" aria-label="${calendarAriaLabel(date, exists, isToday)}">
+            <span class="mini-num">${date.getDate()}</span>${exists ? '<span class="mini-dot" aria-hidden="true"></span>' : ""}
+          </button>`;
+        }).join("");
+      }
+
+      function openCalendarPopover() {
+        renderMiniCalendar();
+        calendarPopover.hidden = false;
+        calendarTrigger.setAttribute("aria-expanded", "true");
+      }
+
+      function closeCalendarPopover(restoreFocus) {
+        if (calendarPopover.hidden) return;
+        calendarPopover.hidden = true;
+        calendarTrigger.setAttribute("aria-expanded", "false");
+        if (restoreFocus === true) calendarTrigger.focus();
+      }
+
+      function shiftMonth(delta) {
+        const next = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + delta, 1);
+        state.calMonth = next;
+        const selected = parseIso(state.selectedDate);
+        if (selected.getFullYear() !== next.getFullYear() || selected.getMonth() !== next.getMonth()) {
+          state.selectedDate = isoOf(next);
+        }
+        renderMiniCalendar();
+      }
+
+      function handleCalendarGridClick(event) {
+        const day = event.target.closest("[data-date]");
+        if (!day) return;
+        openDailyNote(day.dataset.date);
+        closeCalendarPopover(true);
+      }
+
+      calendarTrigger.addEventListener("click", () => {
+        if (calendarPopover.hidden) openCalendarPopover();
+        else closeCalendarPopover(true);
+      });
+      miniCalGrid.addEventListener("click", handleCalendarGridClick);
+      calPrevMonth.addEventListener("click", () => shiftMonth(-1));
+      calNextMonth.addEventListener("click", () => shiftMonth(1));
+      todayButton.addEventListener("click", () => {
+        openDailyNote(TODAY);
+        closeCalendarPopover(true);
+      });
+
+      /* ---------------- Inspector tabs ---------------- */
+      function syncInspectorTabs(focus) {
+        inspectorTabButtons.forEach((button) => {
+          const active = button.dataset.inspectorTab === state.inspectorTab;
+          button.setAttribute("aria-selected", String(active));
+          button.tabIndex = active ? 0 : -1;
+          if (active && focus) button.focus();
+        });
+        inspectorDoc.hidden = state.inspectorTab !== "doc";
+        inspectorGraph.hidden = state.inspectorTab !== "graph";
+      }
+
+      function setInspectorTab(tab, options) {
+        const { focus = false } = options || {};
+        if (!["doc", "graph"].includes(tab)) return;
+        state.inspectorTab = tab;
+        syncInspectorTabs(focus);
+      }
+
+      function renderInspector() {
+        const context = getDocContext();
+        if (context.root) renderDocPanel(context);
+        if (context.root) renderGraphPanel(context);
+        syncInspectorTabs(false);
+      }
+
+      inspectorTabButtons.forEach((button) => {
+        button.addEventListener("click", () => setInspectorTab(button.dataset.inspectorTab));
+      });
+      document.querySelector(".inspector-tabs").addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const order = ["doc", "graph"];
+        const current = order.indexOf(state.inspectorTab);
+        const next = (current + (event.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+        setInspectorTab(order[next], { focus: true });
+      });
+
+      /* ---------------- Quick switcher ---------------- */
+      function quickMatchesFor(query) {
+        const needle = query.trim().toLowerCase();
+        const ids = allNoteIds();
+        if (!needle) return ids;
+        return ids.map((id) => {
+          const note = NOTES[id];
+          const title = note.title.toLowerCase();
+          const path = note.path.toLowerCase();
+          const tags = note.tags.join(" ").toLowerCase();
+          const excerpt = note.excerpt.toLowerCase();
+          let score = 0;
+          if (title.includes(needle)) score += 100;
+          if (path.includes(needle)) score += 40;
+          if (tags.includes(needle)) score += 20;
+          if (excerpt.includes(needle)) score += 5;
+          return { id, score };
+        }).filter((result) => result.score > 0)
+          .sort((left, right) => right.score - left.score)
+          .map((result) => result.id);
+      }
+
+      function renderQuickResults() {
+        const query = quickSearchInput.value;
+        state.quickMatches = quickMatchesFor(query);
+        if (state.quickSelected >= state.quickMatches.length) state.quickSelected = 0;
+        quickCount.textContent = `${state.quickMatches.length} 个结果`;
+
+        if (!state.quickMatches.length) {
+          quickResults.innerHTML = `<div class="quick-empty">没有匹配「${escapeHtml(query.trim())}」的笔记。</div>`;
+          quickSearchInput.removeAttribute("aria-activedescendant");
+          return;
+        }
+
+        quickResults.innerHTML = state.quickMatches.map((id, index) => {
+          const note = NOTES[id];
+          const selected = index === state.quickSelected;
+          return `<button class="quick-row${selected ? " selected" : ""}" type="button" role="option" id="quick-${id}" aria-selected="${selected}" tabindex="-1" data-quick-id="${id}">
+            ${noteIcon(id)}
+            <span class="quick-row-copy"><span class="quick-row-title">${escapeHtml(note.title)}</span><span class="quick-row-meta">${escapeHtml(note.path)} · ${escapeHtml(note.updated)}</span></span>
+          </button>`;
+        }).join("");
+        const selected = state.quickMatches[state.quickSelected];
+        if (selected) quickSearchInput.setAttribute("aria-activedescendant", `quick-${selected}`);
+      }
+
+      function openQuickSwitcher() {
+        if (quickSwitcher.open) {
+          quickSearchInput.focus();
+          return;
+        }
+        closeTabMenu(false);
+        closeCalendarPopover(false);
+        setOutlinePanel(false);
+        state.lastFocus = document.activeElement;
+        state.quickSelected = 0;
+        quickSearchInput.value = "";
+        renderQuickResults();
+        quickSwitcher.showModal();
+        quickSearchInput.setAttribute("aria-expanded", "true");
+        quickSearchInput.focus();
+      }
+
+      function closeQuickSwitcher(restoreFocus) {
+        if (!quickSwitcher.open) return;
+        quickSearchInput.setAttribute("aria-expanded", "false");
+        quickSwitcher.close();
+        if (restoreFocus && state.lastFocus && state.lastFocus.isConnected) {
+          state.lastFocus.focus();
+        }
+      }
+
+      function chooseQuickResult(id, focusTab) {
+        closeQuickSwitcher(false);
+        openNoteInNotes(id, { focusTab });
+      }
+
+      searchButton.addEventListener("click", openQuickSwitcher);
+      quickSearchInput.addEventListener("input", () => {
+        state.quickSelected = 0;
+        renderQuickResults();
+      });
+      quickSearchInput.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!state.quickMatches.length) return;
+          const delta = event.key === "ArrowDown" ? 1 : -1;
+          state.quickSelected = (state.quickSelected + delta + state.quickMatches.length) % state.quickMatches.length;
+          renderQuickResults();
+          return;
+        }
+        if (event.key === "Enter") {
+          event.preventDefault();
+          const selected = state.quickMatches[state.quickSelected];
+          if (selected) chooseQuickResult(selected, true);
+          return;
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeQuickSwitcher(true);
+        }
+      });
+      quickResults.addEventListener("click", (event) => {
+        const row = event.target.closest("[data-quick-id]");
+        if (row) chooseQuickResult(row.dataset.quickId, event.detail === 0);
+      });
+      quickSwitcher.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeQuickSwitcher(true);
+      });
+      quickSwitcher.addEventListener("close", () => {
+        quickSearchInput.setAttribute("aria-expanded", "false");
+        quickSearchInput.removeAttribute("aria-activedescendant");
+      });
+      quickSwitcher.addEventListener("click", (event) => {
+        if (event.target === quickSwitcher) closeQuickSwitcher(true);
+      });
+
+      /* ---------------- Settings ---------------- */
+      function updateDailyPreview() {
+        dailyPathPreview.textContent = dailyFilePath(TODAY);
+      }
+
+      function syncSettingsFields() {
+        settingsDailyLocation.value = state.settings.dailyLocation;
+        settingsDailyFormat.value = DAILY_FORMATS.includes(state.settings.dailyDateFormat) ? state.settings.dailyDateFormat : DAILY_FORMATS[0];
+        settingsImagesPath.value = state.settings.imagesPath;
+        settingsFilesPath.value = state.settings.filesPath;
+        settingsAgentAccess.setAttribute("aria-checked", String(state.settings.agentAccess));
+        settingsTheme.value = state.settings.theme;
+        updateDailyPreview();
+      }
+
+      function syncSettingsTabs(focus) {
+        settingsTabs.forEach((button) => {
+          const active = button.dataset.settingsTab === state.settingsTab;
+          button.setAttribute("aria-selected", String(active));
+          button.tabIndex = active ? 0 : -1;
+          if (active && focus) button.focus();
+        });
+        settingsPanels.forEach((panel) => {
+          panel.hidden = panel.dataset.settingsPanel !== state.settingsTab;
+        });
+      }
+
+      function openSettings(tab) {
+        closeTabMenu(false);
+        if (tab && settingsPanels.some((panel) => panel.dataset.settingsPanel === tab)) state.settingsTab = tab;
+        syncSettingsFields();
+        settingsDialog.showModal();
+        syncSettingsTabs(true);
+      }
+
+      function closeSettings(restoreFocus) {
+        if (!settingsDialog.open) return;
+        settingsDialog.close();
+        if (restoreFocus !== false && settingsButton.isConnected) settingsButton.focus();
+      }
+
+      settingsButton.addEventListener("click", () => openSettings(state.settingsTab || "daily"));
+      settingsDone.addEventListener("click", () => closeSettings(true));
+      settingsDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeSettings(true);
+      });
+      settingsTabs.forEach((button) => {
+        button.addEventListener("click", () => {
+          state.settingsTab = button.dataset.settingsTab;
+          syncSettingsTabs(false);
+        });
+      });
+      document.querySelector(".settings-nav").addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const order = settingsTabs.map((button) => button.dataset.settingsTab);
+        const current = order.indexOf(state.settingsTab);
+        const delta = (event.key === "ArrowRight" || event.key === "ArrowDown") ? 1 : -1;
+        state.settingsTab = order[(current + delta + order.length) % order.length];
+        syncSettingsTabs(true);
+      });
+
+      settingsDailyLocation.addEventListener("input", () => {
+        state.settings.dailyLocation = normalizeFolder(settingsDailyLocation.value);
+        updateDailyPreview();
+        refreshDailyMetadata();
+      });
+      settingsDailyLocation.addEventListener("blur", () => {
+        state.settings.dailyLocation = normalizeFolder(settingsDailyLocation.value);
+        settingsDailyLocation.value = state.settings.dailyLocation;
+        updateDailyPreview();
+      });
+      settingsDailyFormat.addEventListener("change", () => {
+        state.settings.dailyDateFormat = DAILY_FORMATS.includes(settingsDailyFormat.value) ? settingsDailyFormat.value : DAILY_FORMATS[0];
+        updateDailyPreview();
+        refreshDailyMetadata();
+      });
+      settingsImagesPath.addEventListener("input", () => {
+        state.settings.imagesPath = normalizeFolder(settingsImagesPath.value);
+        renderAttachmentsView();
+      });
+      settingsImagesPath.addEventListener("blur", () => {
+        state.settings.imagesPath = normalizeFolder(settingsImagesPath.value);
+        settingsImagesPath.value = state.settings.imagesPath;
+        renderAttachmentsView();
+      });
+      settingsFilesPath.addEventListener("input", () => {
+        state.settings.filesPath = normalizeFolder(settingsFilesPath.value);
+        renderAttachmentsView();
+      });
+      settingsFilesPath.addEventListener("blur", () => {
+        state.settings.filesPath = normalizeFolder(settingsFilesPath.value);
+        settingsFilesPath.value = state.settings.filesPath;
+        renderAttachmentsView();
+      });
+      settingsAgentAccess.addEventListener("click", () => {
+        state.settings.agentAccess = !state.settings.agentAccess;
+        settingsAgentAccess.setAttribute("aria-checked", String(state.settings.agentAccess));
+      });
+      settingsTheme.addEventListener("change", () => {
+        state.settings.theme = ["system", "light", "dark"].includes(settingsTheme.value) ? settingsTheme.value : "system";
+        applyThemePreference();
+      });
+      settingsManageAttachments.addEventListener("click", () => {
+        closeSettings(false);
+        setView("attachments");
+      });
+
+      /* ---------------- Global actions ---------------- */
+      async function copyText(text) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (error) {
+          /* Fall back to the legacy copy path below. */
+        }
+        try {
+          const helper = document.createElement("textarea");
+          helper.value = text;
+          helper.setAttribute("readonly", "");
+          helper.style.position = "fixed";
+          helper.style.opacity = "0";
+          document.body.appendChild(helper);
+          helper.select();
+          const copied = document.execCommand("copy");
+          helper.remove();
+          return copied;
+        } catch (error) {
+          return false;
+        }
+      }
+
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest("#vaultButton") && !event.target.closest("#vaultPopover")) {
+          closeVaultPopover(false);
+        }
+        if (!event.target.closest("#calendarTrigger") && !event.target.closest("#calendarPopover")) {
+          closeCalendarPopover(false);
+        }
+        if (!event.target.closest("#documentOutline")) {
+          setOutlinePanel(false);
+        }
+        if (!event.target.closest("#tabContextMenu")) {
+          closeTabMenu(false);
+        }
+
+        const copyButton = event.target.closest("[data-copy]");
+        if (copyButton) {
+          copyText(copyButton.dataset.copy).then((copied) => {
+            showToast(copied ? (copyButton.dataset.copyToast || "已复制") : "复制失败，可选中内容后手动复制");
+          });
+          return;
+        }
+
+        const opener = event.target.closest("[data-open-note]");
+        if (opener) {
+          openNoteInNotes(opener.dataset.openNote, { focusTab: event.detail === 0 });
+          return;
+        }
+
+        const toastButton = event.target.closest("[data-toast]");
+        if (toastButton) {
+          if (toastButton.closest("#vaultPopover")) closeVaultPopover(true);
+          showToast(toastButton.dataset.toast);
+          return;
+        }
+
+        const folderToggle = event.target.closest("[data-folder-toggle]");
+        if (folderToggle) {
+          const expanded = folderToggle.getAttribute("aria-expanded") === "true";
+          folderToggle.setAttribute("aria-expanded", String(!expanded));
+          const children = document.getElementById(folderToggle.getAttribute("aria-controls"));
+          if (children) children.hidden = expanded;
+          return;
+        }
+      });
+
+      document.addEventListener("contextmenu", (event) => {
+        if (!event.target.closest(".tab") && !event.target.closest("#tabContextMenu")) {
+          closeTabMenu(false);
+        }
+      });
+
+      document.addEventListener("keydown", (event) => {
+        const modifier = event.metaKey || event.ctrlKey;
+        if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          if (quickSwitcher.open) quickSearchInput.focus();
+          else openQuickSwitcher();
+          return;
+        }
+        if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+          event.preventDefault();
+          showToast("新建笔记：原型中展示的是界面与交互框架");
+          return;
+        }
+        if (modifier && !event.altKey && !event.shiftKey && event.key === ",") {
+          event.preventDefault();
+          if (!settingsDialog.open) openSettings(state.settingsTab || "daily");
+          return;
+        }
+        if (event.key === "Escape") {
+          if (event.defaultPrevented) return;
+          if (!tabContextMenu.hidden) {
+            event.preventDefault();
+            closeTabMenu(true);
+            return;
+          }
+          if (settingsDialog.open) {
+            event.preventDefault();
+            closeSettings(true);
+            return;
+          }
+          if (!calendarPopover.hidden) {
+            event.preventDefault();
+            closeCalendarPopover(true);
+            return;
+          }
+          if (!outlinePanel.hidden) {
+            event.preventDefault();
+            setOutlinePanel(false);
+            outlineHandle.focus();
+            return;
+          }
+          if (!vaultPopover.hidden) {
+            event.preventDefault();
+            closeVaultPopover(true);
+          }
+        }
+      });
+
+      roamButton.addEventListener("click", randomNote);
+
+      /* ---------------- Initialization ---------------- */
+      state.dailyDates.forEach((iso) => ensureDailyMeta(iso));
+      const requestedNote = params.get("note");
+      const initialNote = requestedNote && NOTES[requestedNote] ? requestedNote : "moonbit";
+      state.activeNote = initialNote;
+      state.infoNote = initialNote;
+      state.openTabs = [initialNote].concat(
+        GENERAL_NOTE_ORDER.filter((id) => id !== initialNote).slice(0, 2)
+      );
+
+      const initialView = VIEW_IDS.includes(params.get("view")) ? params.get("view") : "notes";
+      if (initialView === "tags") state.tag = params.get("tag") || state.tag;
+      if (params.get("inspector") && ["doc", "graph"].includes(params.get("inspector"))) {
+        state.inspectorTab = params.get("inspector");
+      }
+      if (params.get("settings") && ["daily", "attachments", "agent", "appearance"].includes(params.get("settings"))) {
+        state.settingsTab = params.get("settings");
+      }
+
+      applyThemePreference();
+      renderDailyTree();
+      renderMiniCalendar();
+      renderTagsView();
+      renderCollections();
+      renderAttachmentsView();
+      setView(initialView, { initial: true });
+
+      if (params.get("mode") === "source") {
+        setMode("source", { preserveScroll: true });
+      }
+
+      if (params.get("palette") === "1") {
+        window.setTimeout(openQuickSwitcher, 120);
+      }
+      if (params.get("settings")) {
+        window.setTimeout(() => openSettings(state.settingsTab), 150);
+      }
+
+      window.requestAnimationFrame(() => {
+        updateActiveOutline();
+      });
+    })();
+  
+  </script>
+</body>
+</html>
