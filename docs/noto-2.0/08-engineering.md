@@ -51,7 +51,7 @@ Noto/
 ├── .github/workflows/ci.yml     # CI
 ├── .moonbit-version             # MoonBit 工具链（moonc）固定版本
 ├── moon.mod / moon.work / moui.project.json
-└── AGENTS.md / CLAUDE.md / README.md
+└── AGENTS.md / README.md
 ```
 
 各层职责与目标子包（子包在首次有真实代码时创建，不预建空包）：

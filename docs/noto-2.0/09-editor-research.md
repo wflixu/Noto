@@ -381,5 +381,5 @@ Winc 的“所见即所得”是在通用编辑器之上叠加的实时预览层
   `crates/winc-app/src/app/preview/markdown/live.rs`、`live_caret.rs`、
   `crates/winc-app/src/view/preview/markdown.rs`、`layout.rs`；
   `crates/winc-editor/src/lib.rs`、`README.zh-CN.md`、`crates/winc-typeset/Cargo.toml`。
-- 本仓库 `cpui` 分支：以 Winc 为底座的旧 Noto（Rust），其 `README.md`、`CLAUDE.md` 和
+- 本仓库 `cpui` 分支：以 Winc 为底座的旧 Noto（Rust），其 `README.md`、旧代理规则文件和
   `crates/noto-preview`、`crates/noto-typeset`、`crates/noto-app` 可作对照。
