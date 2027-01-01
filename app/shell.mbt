@@ -6,6 +6,17 @@ let shell_paper : @core.Color = @core.Color::from_argb(0xFFFFFDF8)
 let shell_canvas : @core.Color = @core.Color::from_argb(0xFFFBF9F4)
 
 ///|
+/// Tab strip chrome (slightly darker than the paper editor so the active tab
+/// reads as a raised sheet, matching the HTML prototype's --chrome).
+let shell_tabbar_bg : @core.Color = @core.Color::from_argb(0xFFF0EBE1)
+
+///|
+let shell_transparent : @core.Color = @core.Color::from_argb(0x00000000)
+
+///|
+let shell_danger : @core.Color = @core.Color::from_argb(0xFFB3261E)
+
+///|
 let shell_sidebar_bg : @core.Color = @core.Color::from_argb(0xFFEBE5DB)
 
 ///|
@@ -43,35 +54,34 @@ let shell_segment_active : @core.Color = @core.Color::from_argb(0xFFFBF8F1)
 
 ///|
 fn shell_document_title(model : Model) -> String {
-  for line in model.source().split("\n") {
-    let text = line.trim().to_owned()
-    if text.has_prefix("# ") {
-      let chars = text.to_array()
-      let title = String::from_array(chars[2:]).trim().to_owned()
-      if title != "" {
-        return title
-      }
-    }
-  }
-  model.document_label()
+  model.active_tab().title()
 }
 
 ///|
-fn shell_icon_button(icon : @views.IconName, message : Msg) -> @moui.View[Msg] {
-  @views.button(
-    "",
-    on_click=message,
-    variant=@views.ButtonVariant::Ghost,
-    size=@views.ButtonSize::Small,
-    icon=Some(icon),
+fn shell_icon(
+  name : String,
+  size : Double,
+  color : @core.Color,
+) -> @moui.View[Msg] {
+  @views.lucide_icon(name, size~, color~, stroke_width=1.8, label=name)
+}
+
+///|
+fn shell_icon_button(icon : String, message : Msg) -> @moui.View[Msg] {
+  @views.container(
+    shell_icon(icon, 16.0, shell_ink2),
     width=30.0,
     height=26.0,
-  )
+    background=@core.Color::from_argb(0x00000000),
+    corner_radius=5.0,
+    padding=0.0,
+    fill=false,
+  ).on_tap(message)
 }
 
 ///|
 fn shell_mode_button(
-  icon : @views.IconName,
+  icon : String,
   message : Msg,
   active : Bool,
 ) -> @moui.View[Msg] {
@@ -102,11 +112,16 @@ fn shell_row_fill(
 fn shell_app_icon_path() -> String? {
   match sample_base_dir() {
     Some(directory) => {
-      let path = directory + "/assets/app-icon.png"
-      if @fs.path_exists(path) {
-        Some(path)
+      let crisp = directory + "/assets/app-icon-40.png"
+      if @fs.path_exists(crisp) {
+        Some(crisp)
       } else {
-        None
+        let legacy = directory + "/assets/app-icon.png"
+        if @fs.path_exists(legacy) {
+          Some(legacy)
+        } else {
+          None
+        }
       }
     }
     None => None
@@ -119,7 +134,7 @@ fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
     @views.row(
       [
         @views.spacer(min_length=64.0, weight=0.0),
-        shell_icon_button(@views.IconName::Sidebar, ToggleSidebar),
+        shell_icon_button("panel-left", ToggleSidebar),
       ],
       spacing=0.0,
       justify=@views.MainAlign::Start,
@@ -137,8 +152,7 @@ fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
         corner_radius=4.0,
         accessibility_label="Noto",
       )
-    None =>
-      @views.icon(@views.IconName::FileMarkdown, size=17.0, color=shell_accent)
+    None => shell_icon("file-text", 17.0, shell_accent)
   }
   let brand = @views.row(
     [brand_icon, @views.text("Noto").foreground(shell_ink2)],
@@ -150,9 +164,9 @@ fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
     @views.row(
       [
         @views.spacer(weight=1.0),
-        @views.icon(@views.IconName::Search, size=15.0, color=shell_muted),
-        @views.icon(@views.IconName::Refresh, size=15.0, color=shell_muted),
-        shell_icon_button(@views.IconName::Columns, ToggleInspector),
+        shell_icon("search", 15.0, shell_muted),
+        shell_icon("refresh-cw", 15.0, shell_muted),
+        shell_icon_button("panel-right", ToggleInspector),
       ],
       spacing=8.0,
       justify=@views.MainAlign::Start,
@@ -200,13 +214,22 @@ fn shell_append_vault_rows(
   model : Model,
   inner : Double,
   indent : Double,
+  depth : Int32,
 ) -> Unit {
+  if depth > 8 {
+    return
+  }
   for entry in entries {
     if entry.name.has_prefix(".") {
       continue
     }
     if entry.is_directory {
-      let expanded = match model.expanded_folder {
+      let folder = model.vault_folder(entry.path)
+      let expanded = match folder {
+        Some(value) => value.expanded
+        None => false
+      }
+      let selected = match model.selected_folder {
         Some(path) => path == entry.path
         None => false
       }
@@ -214,23 +237,30 @@ fn shell_append_vault_rows(
         shell_tree_row(
           entry.name,
           if expanded {
-            @views.IconName::FolderOpened
+            "folder-open"
           } else {
-            @views.IconName::Folder
+            "folder"
           },
           indent,
-          false,
+          selected,
           false,
           inner,
           on_click=Some(ToggleVaultFolder(entry.path)),
+          on_secondary=Some(point => {
+            OpenTreeMenu(entry.path, entry.name, true, point)
+          }),
         ),
       )
       if expanded {
-        if model.expanded_entries.length() == 0 {
+        let children = match folder {
+          Some(value) => value.entries
+          None => []
+        }
+        if children.length() == 0 {
           items.push(
             shell_tree_row(
               "正在读取…",
-              @views.IconName::File,
+              "file",
               indent + 16.0,
               false,
               true,
@@ -238,55 +268,33 @@ fn shell_append_vault_rows(
             ),
           )
         } else {
-          for child in model.expanded_entries {
-            if child.name.has_prefix(".") {
-              continue
-            }
-            if child.is_directory {
-              items.push(
-                shell_tree_row(
-                  child.name,
-                  @views.IconName::Folder,
-                  indent + 16.0,
-                  false,
-                  false,
-                  inner,
-                ),
-              )
-            } else if shell_is_markdown(child.name) {
-              let active = match model.document_path {
-                Some(path) => path == child.path
-                None => false
-              }
-              items.push(
-                shell_tree_row(
-                  shell_display_name(child.name),
-                  @views.IconName::FileMarkdown,
-                  indent + 16.0,
-                  active,
-                  false,
-                  inner,
-                  on_click=Some(OpenVaultFile(child.path)),
-                ),
-              )
-            }
-          }
+          shell_append_vault_rows(
+            items,
+            children,
+            model,
+            inner,
+            indent + 16.0,
+            depth + 1,
+          )
         }
       }
     } else if shell_is_markdown(entry.name) {
-      let active = match model.document_path {
+      let active = match model.document_path() {
         Some(path) => path == entry.path
         None => false
       }
       items.push(
         shell_tree_row(
           shell_display_name(entry.name),
-          @views.IconName::FileMarkdown,
+          "file-text",
           indent,
           active,
           false,
           inner,
           on_click=Some(OpenVaultFile(entry.path)),
+          on_secondary=Some(point => {
+            OpenTreeMenu(entry.path, entry.name, false, point)
+          }),
         ),
       )
     }
@@ -296,13 +304,14 @@ fn shell_append_vault_rows(
 ///|
 fn shell_tree_row(
   label : String,
-  icon : @views.IconName,
+  icon : String,
   indent : Double,
   active : Bool,
   muted : Bool,
   width : Double,
   count~ : String? = None,
   on_click~ : Msg? = None,
+  on_secondary~ : ((@core.Point) -> Msg)? = None,
 ) -> @moui.View[Msg] {
   let background = if active { shell_sidebar_active } else { shell_sidebar_bg }
   let color = if active {
@@ -317,7 +326,7 @@ fn shell_tree_row(
   if indent > 0.0 {
     row_children.push(@views.spacer(min_length=indent, weight=0.0))
   }
-  row_children.push(@views.icon(icon, size=14.0, color=icon_color))
+  row_children.push(shell_icon(icon, 14.0, icon_color))
   row_children.push(@views.text(label).foreground(color))
   match count {
     Some(value) => {
@@ -340,10 +349,125 @@ fn shell_tree_row(
     padding=5.0,
     fill=true,
   )
-  match on_click {
+  let row = match on_click {
     Some(message) => row.on_tap(message)
     None => row
   }
+  match on_secondary {
+    Some(handler) =>
+      row.on_secondary_tap_with_frame((point, _frame) => handler(point))
+    None => row
+  }
+}
+
+///|
+fn shell_menu_item(
+  icon : String,
+  label : String,
+  message : Msg,
+  dangerous : Bool,
+) -> @moui.View[Msg] {
+  let color = if dangerous { shell_danger } else { shell_ink2 }
+  @views.container(
+    @views.row(
+      [shell_icon(icon, 14.0, color), @views.text(label).foreground(color)],
+      spacing=8.0,
+      justify=@views.MainAlign::Start,
+      align=@views.CrossAlign::Center,
+    ),
+    width=204.0,
+    height=29.0,
+    background=shell_transparent,
+    corner_radius=5.0,
+    padding=8.0,
+    fill=true,
+  ).on_tap(message)
+}
+
+///|
+fn shell_tree_context_menu(model : Model) -> @moui.View[Msg] {
+  let items : Array[@moui.View[Msg]] = []
+  match model.tree_menu() {
+    Some(target) => {
+      items.push(
+        shell_menu_item(
+          "copy",
+          "复制相对路径",
+          CopyTreeRelativePath,
+          false,
+        ),
+      )
+      items.push(
+        shell_menu_item(
+          "copy",
+          "复制完整路径",
+          CopyTreeAbsolutePath,
+          false,
+        ),
+      )
+      items.push(
+        @views.divider(
+          axis=@core.Axis::Horizontal,
+          color=shell_line,
+          thickness=1.0,
+        ),
+      )
+      items.push(
+        shell_menu_item(
+          "trash-2",
+          if target.is_directory {
+            "删除文件夹…"
+          } else {
+            "删除…"
+          },
+          RequestDeleteTreeItem,
+          true,
+        ),
+      )
+    }
+    None => ()
+  }
+  @views.container(
+    @views.column(
+      items,
+      spacing=2.0,
+      justify=@views.MainAlign::Start,
+      align=@views.CrossAlign::Start,
+    ),
+    width=220.0,
+    background=shell_paper,
+    corner_radius=8.0,
+    padding=4.0,
+    fill=false,
+  )
+}
+
+///|
+fn shell_delete_alert(target : PendingDelete) -> @moui.View[Msg] {
+  let message = if target.is_directory {
+    "将永久删除文件夹“" +
+    target.name +
+    "”及其全部内容，且不会移到废纸篓。此操作无法撤销。"
+  } else {
+    "将永久删除“" +
+    target.name +
+    "”，且不会移到废纸篓。此操作无法撤销。"
+  }
+  @views.dialog(
+    "删除" +
+    (if target.is_directory { "文件夹" } else { "文件" }) +
+    "？",
+    subtitle=target.name,
+    content=@views.text(message, width=340.0, wrap=true).foreground(shell_ink2),
+    primary_action=Some(
+      @views.StateViewAction::new(label="删除", message=ConfirmDeleteTreeItem),
+    ),
+    secondary_action=Some(
+      @views.StateViewAction::new(label="取消", message=CancelDeleteTreeItem),
+    ),
+    width=400.0,
+    height=220.0,
+  )
 }
 
 ///|
@@ -360,8 +484,7 @@ fn shell_sidebar(
         [
           @views.text("文件").caption(),
           @views.spacer(weight=1.0),
-          shell_icon_button(@views.IconName::Plus, NewFile),
-          shell_icon_button(@views.IconName::FolderOpen, PickVaultFolder),
+          shell_icon_button("plus", NewFile),
         ],
         spacing=4.0,
         justify=@views.MainAlign::Start,
@@ -375,45 +498,22 @@ fn shell_sidebar(
   match model.vault_root {
     None => {
       items.push(
-        @views.text("示例文件树 · 点文件夹图标打开知识库").caption(),
+        @views.text("示例文件树 · 点左下角选择本地知识库").caption(),
       )
       items.push(@views.spacer(min_length=4.0, weight=0.0))
       items.push(
-        shell_tree_row(
-          "Daily",
-          @views.IconName::FolderOpened,
-          0.0,
-          false,
-          false,
-          inner,
-        ),
+        shell_tree_row("Daily", "folder-open", 0.0, false, false, inner),
       )
       for name in ["2027-01-01", "2026-12-31", "2026-12-29"] {
-        items.push(
-          shell_tree_row(
-            name,
-            @views.IconName::FileMarkdown,
-            16.0,
-            false,
-            true,
-            inner,
-          ),
-        )
+        items.push(shell_tree_row(name, "file-text", 16.0, false, true, inner))
       }
       items.push(
-        shell_tree_row(
-          "开发",
-          @views.IconName::FolderOpened,
-          0.0,
-          false,
-          false,
-          inner,
-        ),
+        shell_tree_row("开发", "folder-open", 0.0, false, false, inner),
       )
       items.push(
         shell_tree_row(
           shell_document_title(model),
-          @views.IconName::FileMarkdown,
+          "file-text",
           16.0,
           true,
           false,
@@ -421,33 +521,22 @@ fn shell_sidebar(
         ),
       )
       for name in ["MoUI", "架构设计"] {
-        items.push(
-          shell_tree_row(
-            name,
-            @views.IconName::FileMarkdown,
-            16.0,
-            false,
-            true,
-            inner,
-          ),
-        )
+        items.push(shell_tree_row(name, "file-text", 16.0, false, true, inner))
       }
-      items.push(
-        shell_tree_row(
-          "阅读",
-          @views.IconName::Folder,
-          0.0,
-          false,
-          false,
-          inner,
-        ),
-      )
+      items.push(shell_tree_row("阅读", "folder", 0.0, false, false, inner))
     }
     Some(_) =>
       if model.vault_entries.length() == 0 {
         items.push(@views.text("文件夹中没有 Markdown 笔记").caption())
       } else {
-        shell_append_vault_rows(items, model.vault_entries, model, inner, 0.0)
+        shell_append_vault_rows(
+          items,
+          model.vault_entries,
+          model,
+          inner,
+          0.0,
+          0,
+        )
       }
   }
   items.push(@views.spacer(min_length=10.0, weight=0.0))
@@ -457,31 +546,15 @@ fn shell_sidebar(
   items.push(@views.spacer(min_length=8.0, weight=0.0))
   items.push(@views.text("资料库").caption())
   items.push(
-    shell_tree_row(
-      "标签",
-      @views.IconName::Pin,
-      0.0,
-      false,
-      false,
-      inner,
-      count=Some("8"),
-    ),
+    shell_tree_row("标签", "tag", 0.0, false, false, inner, count=Some("8")),
   )
   items.push(
-    shell_tree_row(
-      "集合",
-      @views.IconName::Table,
-      0.0,
-      false,
-      false,
-      inner,
-      count=Some("1"),
-    ),
+    shell_tree_row("集合", "table", 0.0, false, false, inner, count=Some("1")),
   )
   items.push(
     shell_tree_row(
       "附件",
-      @views.IconName::FileImage,
+      "paperclip",
       0.0,
       false,
       false,
@@ -494,26 +567,35 @@ fn shell_sidebar(
     @views.divider(axis=@core.Axis::Horizontal, color=shell_line, thickness=1.0),
   )
   items.push(@views.spacer(min_length=8.0, weight=0.0))
+  let vault_label = match model.vault_root {
+    Some(root) =>
+      match path_basename(root) {
+        "" => root
+        name => name
+      }
+    None => "我的知识库"
+  }
+  let vault_action = match model.vault_root {
+    Some(_) => "切换知识库…"
+    None => "选择本地知识库…"
+  }
   items.push(
     shell_row_fill(
       @views.row(
         [
-          @views.icon(
-            @views.IconName::FolderOpened,
-            size=16.0,
-            color=shell_muted,
-          ),
+          shell_icon("folder-open", 16.0, shell_muted),
           @views.column(
             [
-              @views.text("我的知识库").foreground(shell_ink),
-              @views.text("本地 Markdown").caption(),
+              @views.text(vault_label).foreground(shell_ink),
+              @views.text(vault_action).caption(),
             ],
             spacing=0.0,
             justify=@views.MainAlign::Start,
             align=@views.CrossAlign::Start,
           ),
           @views.spacer(weight=1.0),
-          @views.icon(@views.IconName::Gear, size=15.0, color=shell_muted),
+          shell_icon("chevron-down", 13.0, shell_muted),
+          shell_icon("settings", 15.0, shell_muted),
         ],
         spacing=8.0,
         justify=@views.MainAlign::Start,
@@ -521,7 +603,7 @@ fn shell_sidebar(
       ),
       inner,
       shell_sidebar_bg,
-    ),
+    ).on_tap(PickVaultFolder),
   )
   @views.container(
     @views.column(
@@ -589,11 +671,11 @@ fn shell_segment_tab(
 fn shell_inspector_document(model : Model, width : Double) -> @moui.View[Msg] {
   let inner = (width - 28.0).max(160.0)
   let title = shell_document_title(model)
-  let demo = match model.document_path {
+  let demo = match model.document_path() {
     None => title == "Noto 编辑器 MVP"
     Some(_) => false
   }
-  let path_line = match model.document_path {
+  let path_line = match model.document_path() {
     Some(path) => path
     None =>
       if demo {
@@ -688,11 +770,7 @@ fn shell_inspector_graph(model : Model, width : Double) -> @moui.View[Msg] {
       @views.container(
         @views.column(
           [
-            @views.icon(
-              @views.IconName::FileMarkdown,
-              size=22.0,
-              color=shell_accent,
-            ),
+            shell_icon("file-text", 22.0, shell_accent),
             @views.text(shell_document_title(model)).foreground(shell_ink),
             @views.text("关联笔记会显示在这里").caption(),
           ],
@@ -774,11 +852,7 @@ fn shell_inspector(
         shell_row_fill(
           @views.row(
             [
-              @views.icon(
-                @views.IconName::FolderOpened,
-                size=15.0,
-                color=shell_accent,
-              ),
+              shell_icon("folder-open", 15.0, shell_accent),
               @views.text("我的日历").foreground(shell_ink2),
               @views.spacer(weight=1.0),
               @views.text("1 月 1 日").caption(),

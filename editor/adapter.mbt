@@ -15,10 +15,30 @@ pub using @richtext {
 pub const WIKI_SCHEME : String = "noto-wiki:"
 
 ///|
+fn noto_palette() -> @richtext.MarkdownRichTextPalette {
+  let base = @richtext.MarkdownRichTextPalette::light()
+  {
+    ..base,
+    link: @core.Color::from_argb(0xFF864515),
+    inline_code_background: @core.Color::from_argb(0xFFF1EBDF),
+    code_background: @core.Color::from_argb(0xFFF1EBDF),
+    code_language_text: @core.Color::from_argb(0xFF6C6254),
+    quote_text: @core.Color::from_argb(0xFF494136),
+    quote_background: @core.Color::from_argb(0xFFF3EDE3),
+    quote_border: @core.Color::from_argb(0xFFC9BBA5),
+    table_background: @core.Color::from_argb(0xFFFFFDF8),
+    table_border: @core.Color::from_argb(0xFFE0D8CA),
+    table_header_background: @core.Color::from_argb(0xFFF2ECDF),
+    front_matter_background: @core.Color::from_argb(0xFFF1EBDF),
+    front_matter_text: @core.Color::from_argb(0xFF6C6254),
+  }
+}
+
+///|
 pub fn new_session(source : String) -> @richtext.MarkdownDocumentSession {
-  @richtext.MarkdownDocumentSession::new(source).with_wiki_links(
-    Some(@richtext.MarkdownWikiLinkOptions::new(WIKI_SCHEME)),
-  )
+  @richtext.MarkdownDocumentSession::new(source)
+  .with_wiki_links(Some(@richtext.MarkdownWikiLinkOptions::new(WIKI_SCHEME)))
+  .with_rich_text_palette(Some(noto_palette()))
 }
 
 ///|

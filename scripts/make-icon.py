@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 SOURCE = ASSETS / "icon.svg"
 PREVIEW = ASSETS / "app-icon.png"
+CRISP = ASSETS / "app-icon-40.png"
 ICNS = ASSETS / "AppIcon.icns"
 
 
@@ -36,6 +37,7 @@ def main() -> int:
         icon = source.convert("RGBA")
     if icon.size != (1024, 1024):
         icon = icon.resize((1024, 1024), Image.LANCZOS)
+    icon.resize((40, 40), Image.LANCZOS).save(CRISP, "PNG")
 
     workdir = Path(tempfile.mkdtemp(prefix="noto-iconset-"))
     iconset = workdir / "AppIcon.iconset"
@@ -61,6 +63,7 @@ def main() -> int:
 
     print(f"source {SOURCE}")
     print(f"wrote {PREVIEW} ({PREVIEW.stat().st_size} bytes)")
+    print(f"wrote {CRISP} ({CRISP.stat().st_size} bytes)")
     print(f"wrote {ICNS} ({ICNS.stat().st_size} bytes)")
     return 0
 

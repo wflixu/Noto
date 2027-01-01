@@ -10,7 +10,8 @@
 > 当前 `app/` 是最小 Markdown 编辑器 MVP（可新建 / 打开 / 保存 / 另存为本地 Markdown，
 > 支持源码模式、维基链接、撤销重做与磁盘冲突检测，也内置示例文档），并已搭起三栏主界面框架
 > （左侧文件 / 资料库栏、中间标签栏与编辑区、右侧文档 / 图谱笔记信息；左右栏可折叠，
-> 文件树已接入真实目录列表与一级展开/打开 Markdown，属性与资料库数据暂为占位）。`editor/` 是其 `moui_richtext` 适配层；CLI 仍只有
+> 文件树已接入真实目录列表与递归展开/打开 Markdown，知识库路径通过 `SettingsServices` 持久化；
+> 多标签页保留每页独立的正文、光标、模式与撤销历史；文件树右键菜单支持复制路径与确认后删除笔记）；属性与资料库数据暂为占位。`editor/` 是其 `moui_richtext` 适配层；CLI 仍只有
 > `--version` / `--help`。`core/`、`infrastructure/`、`tests/` 目录已预留，具体包在首次有实际逻辑时创建。
 
 ## 1. 基线版本
@@ -202,8 +203,10 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
   `moui package macos . --name Noto --bundle-id cn.wflixu.noto --icon assets/AppIcon.icns`，
   产物为 `dist/macos/Noto.app`（未签名、未公证，仅本机验证用）。应用图标的唯一源是
   `assets/icon.svg`；`scripts/make-icon.py` 用 macOS `sips` 把 SVG 转成 `assets/app-icon.png`，
-  再用 `iconutil` 生成 `assets/AppIcon.icns`。打包脚本同时把 `icon.svg` 与 `app-icon.png` 放进
-  `Contents/Resources/assets/`；顶栏品牌图标使用由 SVG 转出的 PNG（MoUI `@views.image` 实际可渲染 PNG）。`moui package` 已验证可用
+  再用 `iconutil` 生成 `assets/AppIcon.icns`，并生成 40px 的 `assets/app-icon-40.png` 供顶栏按 2x 清晰显示。
+  打包脚本同时把 `icon.svg`、`app-icon.png` 与 `app-icon-40.png` 放进 `Contents/Resources/assets/`；
+  顶栏品牌图标使用 40px PNG（MoUI `@views.image` 实际可渲染 PNG）。界面小图标统一使用 MoUI 的
+  `@views.lucide_icon` 矢量图标（1.8 描边），不再使用内置细线图标集。`moui package` 已验证可用
   （`moui-package.json` 校验通过）。
 - 版本号默认 `0.1.0`，可用环境变量 `NOTO_VERSION` 覆盖；产物目录用 `NOTO_OUTPUT` 覆盖。
 - 签名、公证、安装包与升级由 Phase 5 负责；在此之前不建立 release workflow，
@@ -214,10 +217,12 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
 | 层次 | 位置 | 说明 |
 | --- | --- | --- |
 | 单元测试 | 与实现同包（`*_test.mbt`） | 每个 `core` 纯逻辑模块独立测试；不依赖 GUI |
-| App 测试 | `app/*_test.mbt` | 当前 43 项：状态迁移、文件新建 / 打开 / 保存 / 另存为、磁盘冲突、撤销重做、快捷键、交互、外壳状态与知识库文件树回归 |
+| App 测试 | `app/*_test.mbt` | 当前 60 项：状态迁移、多标签页（独立状态、切换、关闭保护、重复打开与异步保存归属）、文件树右键菜单（复制路径、删除确认/取消/失败、未保存标签保护、删除后清理标签与目录项）、文件新建 / 打开 / 保存 / 另存为、磁盘冲突、撤销重做、快捷键、交互、外壳状态、知识库文件树、文件夹选中与路径持久化回归 |
 | Editor 往返测试 | `editor/roundtrip_test.mbt` | 当前 3 项：CRLF、Frontmatter、公式、Mermaid、HTML、任务列表未编辑区域逐字节保持 |
 | CLI 契约测试 | `tests/cli/`（后续） | 参数、JSON、退出码、路径边界、`--if-match`、无头运行 |
 | Markdown 往返语料 | `editor/roundtrip_test.mbt`（最小语料）；`tests/fixtures/markdown/`（后续扩展） | 长期回归资产，覆盖 04-architecture 第 5.3 节列出的语法 |
+| 测试 Vault | `tests/fixtures/vaults/obsidian-mini/` | Obsidian 风格本地知识库夹具：Frontmatter、Wiki 链接、Callout、任务、嵌套目录与本地图片 |
+| 表格样式 | `editor/adapter.mbt` | 编辑器使用 Noto 调色板（暖色表头、细分隔线、纸色背景），通过 `MarkdownRichTextPalette` 覆盖 |
 | 测试 Vault | `tests/fixtures/vaults/`（后续） | 临时目录复制后使用，覆盖外部修改、冲突、重命名 |
 
 当前 CI 的自动化入口是 `./scripts/verify.sh`；新增测试资产时优先扩充它而不是另起一套命令。

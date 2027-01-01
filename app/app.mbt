@@ -42,7 +42,7 @@ pub fn program_with_environment(
       .set_region(
         Some(@core.Rect::new(x=160.0, y=0.0, width=900.0, height=44.0)),
       )
-      (Model::new(), @moui.Effect::none())
+      (Model::new(), read_vault_root_effect(services))
     },
     update=fn(model, msg) { update_with_clock(model, msg, services, clock) },
     view=fn(model, runtime_environment) { view(model, runtime_environment) },

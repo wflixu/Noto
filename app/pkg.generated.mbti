@@ -2,6 +2,7 @@
 package "wflixu/noto/app"
 
 import {
+  "moonbitlang/core/debug",
   "wzzc-dev/moui/core",
   "wzzc-dev/moui/services",
   "wzzc-dev/moui_richtext",
@@ -25,12 +26,8 @@ pub fn window_drag_source() -> @services.WindowDragRegionSource
 // Errors
 
 // Types and methods
-pub(all) enum InspectorTab {
-  DocumentTab
-  GraphTab
-}
-
-pub struct Model {
+pub(all) struct DocumentTab {
+  id : Int32
   session : @moui_richtext.MarkdownDocumentSession
   selection : @moui_richtext.MarkdownEditorSelection
   document_path : String?
@@ -40,30 +37,53 @@ pub struct Model {
   disk_conflict : Bool
   source_mode : Bool
   history : @moui_richtext.MarkdownEditHistory
+}
+pub fn DocumentTab::dirty(Self) -> Bool
+pub fn DocumentTab::title(Self) -> String
+
+pub(all) enum InspectorTab {
+  DocumentTab
+  GraphTab
+}
+
+pub struct Model {
+  tabs : Array[DocumentTab]
+  active_tab : Int32
+  next_tab_id : Int32
   sidebar_visible : Bool
   inspector_visible : Bool
   inspector_tab : InspectorTab
   vault_root : String?
   vault_entries : Array[@services.DirectoryEntry]
-  expanded_folder : String?
-  expanded_entries : Array[@services.DirectoryEntry]
+  vault_folders : Array[VaultFolder]
+  selected_folder : String?
+  tree_menu : TreeMenuTarget?
+  pending_delete : PendingDelete?
 }
+pub fn Model::active_tab(Self) -> DocumentTab
+pub fn Model::active_tab_index(Self) -> Int32
 pub fn Model::caret(Self) -> Int32
 pub fn Model::dirty(Self) -> Bool
 pub fn Model::document_label(Self) -> String
-pub fn Model::expanded_entries(Self) -> Array[@services.DirectoryEntry]
-pub fn Model::expanded_folder(Self) -> String?
+pub fn Model::document_path(Self) -> String?
 pub fn Model::from_markdown(String) -> Self
 pub fn Model::has_conflict(Self) -> Bool
 pub fn Model::in_source_mode(Self) -> Bool
 pub fn Model::inspector_tab(Self) -> InspectorTab
 pub fn Model::inspector_visible(Self) -> Bool
 pub fn Model::new() -> Self
+pub fn Model::pending_delete(Self) -> PendingDelete?
+pub fn Model::selected_folder(Self) -> String?
 pub fn Model::showing_graph(Self) -> Bool
 pub fn Model::sidebar_visible(Self) -> Bool
 pub fn Model::source(Self) -> String
 pub fn Model::status_line(Self) -> String
+pub fn Model::tab_at(Self, Int32) -> DocumentTab?
+pub fn Model::tab_count(Self) -> Int32
+pub fn Model::tree_menu(Self) -> TreeMenuTarget?
 pub fn Model::vault_entries(Self) -> Array[@services.DirectoryEntry]
+pub fn Model::vault_folder(Self, String) -> VaultFolder?
+pub fn Model::vault_folders(Self) -> Array[VaultFolder]
 pub fn Model::vault_root(Self) -> String?
 
 pub(all) enum Msg {
@@ -81,6 +101,8 @@ pub(all) enum Msg {
   CommandClick(Int32)
   Undo
   Redo
+  SelectTab(Int32)
+  CloseTab(Int32)
   NewFile
   OpenFile
   SaveFile
@@ -88,17 +110,51 @@ pub(all) enum Msg {
   PickVaultFolder
   OpenVaultFile(String)
   ToggleVaultFolder(String)
+  OpenTreeMenu(String, String, Bool, @core.Point)
+  CloseTreeMenu
+  CopyTreeRelativePath
+  CopyTreeAbsolutePath
+  RequestDeleteTreeItem
+  CancelDeleteTreeItem
+  ConfirmDeleteTreeItem
+  TreePathCopied(String, @services.ServiceTaskResult[Unit])
+  TreeItemDeleted(String, Bool, @services.ServiceTaskResult[Unit])
+  VaultRestored(@services.ServiceTaskResult[String?])
+  VaultRootSaved(@services.ServiceTaskResult[Unit])
+  VaultNoteCreated(String, @services.ServiceTaskResult[Unit])
   DirectoryPicked(@services.ServiceTaskResult[String])
   VaultListed(String, @services.ServiceTaskResult[Array[@services.DirectoryEntry]])
   VaultFolderListed(String, @services.ServiceTaskResult[Array[@services.DirectoryEntry]])
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
-  SaveDialogResult(@services.ServiceTaskResult[String])
-  SaveAsDialogResult(@services.ServiceTaskResult[String])
-  SaveChecked(String, @services.ServiceTaskResult[String])
+  SaveDialogResult(Int32, @services.ServiceTaskResult[String])
+  SaveAsDialogResult(Int32, @services.ServiceTaskResult[String])
+  SaveChecked(Int32, String, @services.ServiceTaskResult[String])
   OverwriteFile
   ReloadFile
-  FileWritten(String, String, @services.ServiceTaskResult[Unit])
+  FileReloaded(Int32, String, @services.ServiceTaskResult[String])
+  FileWritten(Int32, String, String, @services.ServiceTaskResult[Unit])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingDelete {
+  path : String
+  name : String
+  is_directory : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TreeMenuTarget {
+  path : String
+  name : String
+  is_directory : Bool
+  anchor : @core.Point
+}
+
+pub(all) struct VaultFolder {
+  path : String
+  entries : Array[@services.DirectoryEntry]
+  expanded : Bool
 }
 
 // Type aliases

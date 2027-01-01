@@ -14,6 +14,8 @@ pub(all) enum Msg {
   CommandClick(Int32)
   Undo
   Redo
+  SelectTab(Int32)
+  CloseTab(Int32)
   NewFile
   OpenFile
   SaveFile
@@ -21,6 +23,18 @@ pub(all) enum Msg {
   PickVaultFolder
   OpenVaultFile(String)
   ToggleVaultFolder(String)
+  OpenTreeMenu(String, String, Bool, @core.Point)
+  CloseTreeMenu
+  CopyTreeRelativePath
+  CopyTreeAbsolutePath
+  RequestDeleteTreeItem
+  CancelDeleteTreeItem
+  ConfirmDeleteTreeItem
+  TreePathCopied(String, @services.ServiceTaskResult[Unit])
+  TreeItemDeleted(String, Bool, @services.ServiceTaskResult[Unit])
+  VaultRestored(@services.ServiceTaskResult[String?])
+  VaultRootSaved(@services.ServiceTaskResult[Unit])
+  VaultNoteCreated(String, @services.ServiceTaskResult[Unit])
   DirectoryPicked(@services.ServiceTaskResult[String])
   VaultListed(
     String,
@@ -32,10 +46,11 @@ pub(all) enum Msg {
   )
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
-  SaveDialogResult(@services.ServiceTaskResult[String])
-  SaveAsDialogResult(@services.ServiceTaskResult[String])
-  SaveChecked(String, @services.ServiceTaskResult[String])
+  SaveDialogResult(Int32, @services.ServiceTaskResult[String])
+  SaveAsDialogResult(Int32, @services.ServiceTaskResult[String])
+  SaveChecked(Int32, String, @services.ServiceTaskResult[String])
   OverwriteFile
   ReloadFile
-  FileWritten(String, String, @services.ServiceTaskResult[Unit])
+  FileReloaded(Int32, String, @services.ServiceTaskResult[String])
+  FileWritten(Int32, String, String, @services.ServiceTaskResult[Unit])
 }

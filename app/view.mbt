@@ -1,50 +1,159 @@
 ///|
+fn editor_tab(
+  tab : DocumentTab,
+  index : Int32,
+  active : Bool,
+  width : Double,
+  closable : Bool,
+) -> @moui.View[Msg] {
+  let icon_color = if active { shell_accent } else { shell_muted }
+  let title_color = if active { shell_ink } else { shell_muted }
+  let close_space = if closable { 22.0 } else { 0.0 }
+  let dirty_space = if tab.dirty() { 11.0 } else { 0.0 }
+  // Leave a small safety margin so a dirty dot never pushes the close button
+  // past the tab's fixed width (MoUI rows do not shrink their children).
+  let title_width = (width - 8.0 - 13.0 - 5.0 - close_space - dirty_space - 3.0).max(
+    18.0,
+  )
+  // MoUI 0.11.5 treats a text width as a minimum. A width-filling container
+  // re-measures its child into the tight slot, which makes the ellipsis frame
+  // (and its hit area) respect the tab width instead of growing into the next
+  // tab and covering the close button.
+  let title_view = @views.container(
+    @views.text(
+      tab.title(),
+      align=@core.TextAlign::TextStart,
+      wrap=false,
+      ellipsis=true,
+    ).foreground(title_color),
+    width=title_width,
+    height=22.0,
+    background=shell_transparent,
+    padding=0.0,
+    fill=true,
+  )
+  let main_children : Array[@moui.View[Msg]] = [
+    shell_icon("file-text", 13.0, icon_color),
+    title_view,
+  ]
+  if tab.dirty() {
+    main_children.push(
+      @views.container(
+        @views.spacer(min_length=0.0, weight=0.0),
+        width=6.0,
+        height=6.0,
+        background=shell_accent,
+        corner_radius=3.0,
+        padding=0.0,
+        fill=false,
+      ),
+    )
+  }
+  let main = @views.container(
+    @views.row(
+      main_children,
+      spacing=5.0,
+      justify=@views.MainAlign::Start,
+      align=@views.CrossAlign::Center,
+    ),
+    height=26.0,
+    background=shell_transparent,
+    corner_radius=0.0,
+    padding=0.0,
+    fill=false,
+  ).on_tap(SelectTab(index))
+  let children : Array[@moui.View[Msg]] = [main]
+  if closable {
+    children.push(
+      @views.container(
+        shell_icon("x", 11.0, if active { shell_ink2 } else { shell_muted }),
+        width=20.0,
+        height=24.0,
+        background=shell_transparent,
+        corner_radius=4.0,
+        padding=0.0,
+        fill=false,
+      ).on_tap(CloseTab(index)),
+    )
+  }
+  @views.container(
+    @views.row(
+      children,
+      spacing=2.0,
+      justify=@views.MainAlign::Start,
+      align=@views.CrossAlign::Center,
+    ),
+    width~,
+    height=32.0,
+    background=if active { shell_canvas } else { shell_transparent },
+    corner_radius=6.0,
+    padding=4.0,
+    fill=true,
+  )
+}
+
+///|
 fn editor_tabbar(
   model : Model,
   width : Double,
   height : Double,
 ) -> @moui.View[Msg] {
-  let tab_children : Array[@moui.View[Msg]] = [
-    @views.icon(@views.IconName::FileMarkdown, size=14.0, color=shell_accent),
-    @views.text(shell_document_title(model)).foreground(shell_ink),
-  ]
-  if model.dirty() {
-    tab_children.push(@views.text("●").caption())
-  }
-  let bar_children : Array[@moui.View[Msg]] = [
-    @views.container(
-      @views.row(
-        tab_children,
-        spacing=6.0,
-        justify=@views.MainAlign::Start,
-        align=@views.CrossAlign::Center,
+  let count = model.tab_count()
+  let show_status = width > 620.0 && count <= 2
+  let status_width = 170.0
+  let fixed = 8.0 +
+    30.0 +
+    8.0 +
+    78.0 +
+    8.0 +
+    (if show_status { status_width + 8.0 } else { 0.0 })
+  let tab_space = (width - fixed).max(80.0)
+  let tab_width = (tab_space / count.to_double() - 2.0).min(190.0).max(76.0)
+  let tab_views : Array[@moui.View[Msg]] = []
+  let mut index = 0
+  while index < model.tabs.length() {
+    tab_views.push(
+      editor_tab(
+        model.tabs[index],
+        index,
+        index == model.active_tab,
+        tab_width,
+        count > 1,
       ),
-      height=28.0,
-      background=shell_paper,
-      corner_radius=6.0,
-      padding=6.0,
-      fill=false,
-    ),
-    shell_icon_button(@views.IconName::Plus, NewFile),
-    @views.spacer(weight=1.0),
-  ]
-  if width > 560.0 {
-    bar_children.push(@views.text(model.status_line()).caption())
+    )
+    index = index + 1
+  }
+  let bar_children : Array[@moui.View[Msg]] = []
+  bar_children.append(tab_views)
+  bar_children.push(shell_icon_button("plus", NewFile))
+  bar_children.push(@views.spacer(weight=1.0))
+  if show_status {
+    bar_children.push(
+      @views.container(
+        @views.text(
+          model.status_line(),
+          align=@core.TextAlign::TextStart,
+          wrap=false,
+          ellipsis=true,
+        ).caption(),
+        width=status_width,
+        height=22.0,
+        background=shell_transparent,
+        padding=0.0,
+        fill=true,
+      ),
+    )
   }
   bar_children.push(
     @views.container(
       @views.row(
         [
           shell_mode_button(
-            @views.IconName::Eye,
+            "eye",
             SetSourceMode(false),
             !model.in_source_mode(),
           ),
-          shell_mode_button(
-            @views.IconName::FileCode,
-            SetSourceMode(true),
-            model.in_source_mode(),
-          ),
+          shell_mode_button("code", SetSourceMode(true), model.in_source_mode()),
         ],
         spacing=2.0,
         justify=@views.MainAlign::Start,
@@ -57,22 +166,17 @@ fn editor_tabbar(
       fill=false,
     ),
   )
-  let row_children : Array[@moui.View[Msg]] = [
-    @views.spacer(min_length=8.0, weight=0.0),
-  ]
-  row_children.append(bar_children)
-  row_children.push(@views.spacer(min_length=8.0, weight=0.0))
   @views.container(
     @views.row(
-      row_children,
-      spacing=5.0,
+      bar_children,
+      spacing=3.0,
       justify=@views.MainAlign::Start,
       align=@views.CrossAlign::Center,
     ),
     width~,
     height~,
-    background=shell_canvas,
-    padding=0.0,
+    background=shell_tabbar_bg,
+    padding=4.0,
     fill=true,
   )
 }
@@ -128,9 +232,10 @@ fn editor_panel(
     760.0
   }
   let font = @core.FontSpec::new(size=15.0)
+  let tab = model.active_tab()
   let editor = @editor.editor_view(
-    session=model.session,
-    selection=model.selection,
+    session=tab.session,
+    selection=tab.selection,
     on_transaction=transaction => Edit(transaction),
     on_selection_change=(caret, selection) => Select(caret, selection),
     placeholder="开始写 Markdown…",
@@ -146,7 +251,7 @@ fn editor_panel(
     on_prefix_click=offset => ToggleTaskAt(offset),
     on_command_click=offset => CommandClick(offset),
     source_mode=model.in_source_mode(),
-    base_dir=model.base_dir,
+    base_dir=tab.base_dir,
   )
   let children : Array[@moui.View[Msg]] = [
     editor_tabbar(model, width, tabbar_height),
@@ -228,7 +333,7 @@ pub fn view(
     )
     body_children.push(shell_inspector(model, inspector_width, body_height))
   }
-  @views.column(
+  let root = @views.column(
     [
       shell_topbar(model, width),
       @views.divider(
@@ -247,4 +352,36 @@ pub fn view(
     justify=@views.MainAlign::Start,
     align=@views.CrossAlign::Start,
   )
+  let base = match model.tree_menu() {
+    Some(target) =>
+      @views.context_menu_region(
+        child=root,
+        menu=shell_tree_context_menu(model),
+        visible=true,
+        anchor=Some(target.anchor),
+        dismiss=Some(CloseTreeMenu),
+      )
+    None =>
+      @views.context_menu_region(
+        child=root,
+        menu=shell_tree_context_menu(model),
+        visible=false,
+        anchor=Some(@core.Point::new(x=0.0, y=0.0)),
+        dismiss=Some(CloseTreeMenu),
+      )
+  }
+  let dialogs : Array[@views.PresentationSpec[Msg]] = []
+  match model.pending_delete() {
+    Some(target) =>
+      dialogs.push(
+        @views.PresentationSpec::new(
+          id="delete-tree-item",
+          kind=@views.PresentationKind::Dialog,
+          content=shell_delete_alert(target),
+          modality=@views.PresentationModality::Modal,
+        ),
+      )
+    None => ()
+  }
+  @views.overlay_host(base, dialogs)
 }
