@@ -6,6 +6,11 @@ pub(all) enum Msg {
   ToggleCurrentTask
   ToggleTaskAt(Int32)
   ToggleSourceMode
+  SetSourceMode(Bool)
+  ToggleSidebar
+  ToggleInspector
+  ShowDocumentInspector
+  ShowGraphInspector
   CommandClick(Int32)
   Undo
   Redo

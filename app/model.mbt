@@ -1,4 +1,10 @@
 ///|
+pub(all) enum InspectorTab {
+  DocumentTab
+  GraphTab
+}
+
+///|
 pub struct Model {
   session : @editor.MarkdownDocumentSession
   selection : @editor.MarkdownEditorSelection
@@ -9,6 +15,9 @@ pub struct Model {
   disk_conflict : Bool
   source_mode : Bool
   history : @editor.MarkdownEditHistory
+  sidebar_visible : Bool
+  inspector_visible : Bool
+  inspector_tab : InspectorTab
 }
 
 ///|
@@ -113,6 +122,9 @@ pub fn Model::new() -> Model {
     disk_conflict: false,
     source_mode: false,
     history: @editor.new_history(),
+    sidebar_visible: true,
+    inspector_visible: true,
+    inspector_tab: DocumentTab,
   }
 }
 
@@ -128,6 +140,32 @@ pub fn Model::from_markdown(source : String) -> Model {
     disk_conflict: false,
     source_mode: false,
     history: @editor.new_history(),
+    sidebar_visible: true,
+    inspector_visible: true,
+    inspector_tab: DocumentTab,
+  }
+}
+
+///|
+pub fn Model::sidebar_visible(self : Model) -> Bool {
+  self.sidebar_visible
+}
+
+///|
+pub fn Model::inspector_visible(self : Model) -> Bool {
+  self.inspector_visible
+}
+
+///|
+pub fn Model::inspector_tab(self : Model) -> InspectorTab {
+  self.inspector_tab
+}
+
+///|
+pub fn Model::showing_graph(self : Model) -> Bool {
+  match self.inspector_tab {
+    GraphTab => true
+    DocumentTab => false
   }
 }
 

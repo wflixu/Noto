@@ -22,8 +22,9 @@ fn parent_directory(path : String) -> String? {
 }
 
 ///|
-fn load_document(_model : Model, path : String, text : String) -> Model {
+fn load_document(model : Model, path : String, text : String) -> Model {
   {
+    ..model,
     session: @editor.new_session(text),
     selection: @editor.select(0, None),
     document_path: Some(path),
@@ -37,8 +38,9 @@ fn load_document(_model : Model, path : String, text : String) -> Model {
 }
 
 ///|
-fn new_document() -> Model {
+fn new_document(model : Model) -> Model {
   {
+    ..model,
     session: @editor.new_session(""),
     selection: @editor.select(0, None),
     document_path: None,

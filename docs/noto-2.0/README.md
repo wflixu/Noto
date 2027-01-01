@@ -59,7 +59,9 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 统一校验入口 `./scripts/verify.sh` 与 GitHub Actions CI（格式、检查、测试、macOS 构建、
 CLI 冒烟），见 [仓库结构、构建与 CI](./08-engineering.md)。
 当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片、文件打开 / 保存 / 新建 / 另存为与
-字节级往返回归测试已完成，下一步补中文输入法实测、真实窗口完整往返验证与 Mermaid 支持
-（见 [开发阶段](./05-roadmap.md) Phase 0）。业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
+字节级往返回归测试已完成；主界面三栏框架（文件 / 资料库栏、标签栏与编辑区、文档 / 图谱笔记信息、
+底部知识库与日历入口）也已搭起，文件树与属性数据仍为占位。下一步接入真实 Vault 文件树与笔记数据，
+同时补中文输入法实测、真实窗口完整往返验证与 Mermaid 支持（见 [开发阶段](./05-roadmap.md) Phase 0）。
+业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
 依赖版本固定在 `moon.mod` 与 `moui.project.json`；详见 [技术架构](./04-architecture.md)
 与 [开发阶段](./05-roadmap.md)。

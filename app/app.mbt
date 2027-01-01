@@ -1,4 +1,14 @@
 ///|
+/// Shared with the macOS host so the self-drawn top bar can act as the
+/// window's drag band while the native traffic lights stay visible.
+let window_drag_region : @services.WindowDragRegionSource = @services.WindowDragRegionSource::new()
+
+///|
+pub fn window_drag_source() -> @services.WindowDragRegionSource {
+  window_drag_region
+}
+
+///|
 fn register_image_metrics_reader() -> Unit {
   @editor.set_image_metrics_reader(fn(source) {
     if source.has_prefix("http://") ||
@@ -23,6 +33,15 @@ pub fn program_with_environment(
   @moui.Program::new_with_environment(
     init=fn() {
       register_image_metrics_reader()
+      // The center of the 44px top bar (brand and surrounding empty space) is
+      // a native window-drag band. Sidebar toggle, traffic lights, and right
+      // icons remain normal clickable controls.
+      services
+      .platform()
+      .window_drag()
+      .set_region(
+        Some(@core.Rect::new(x=160.0, y=0.0, width=900.0, height=44.0)),
+      )
       (Model::new(), @moui.Effect::none())
     },
     update=fn(model, msg) { update_with_clock(model, msg, services, clock) },

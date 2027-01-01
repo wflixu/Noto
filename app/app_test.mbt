@@ -517,3 +517,64 @@ test "loading a document resets the undo history" {
   let undone = @app.update(reloaded, @app.Undo)
   inspect(undone.source(), content="磁盘内容")
 }
+
+///|
+test "sidebar and inspector visibility toggle independently" {
+  let model = @app.Model::from_markdown("正文")
+  assert_true(model.sidebar_visible())
+  assert_true(model.inspector_visible())
+  let no_sidebar = @app.update(model, @app.ToggleSidebar)
+  assert_true(!no_sidebar.sidebar_visible())
+  assert_true(no_sidebar.inspector_visible())
+  let no_panels = @app.update(no_sidebar, @app.ToggleInspector)
+  assert_true(!no_panels.sidebar_visible())
+  assert_true(!no_panels.inspector_visible())
+  let restored = @app.update(no_panels, @app.ToggleSidebar)
+  assert_true(restored.sidebar_visible())
+}
+
+///|
+test "inspector switches between document and graph tabs" {
+  let model = @app.Model::from_markdown("正文")
+  assert_true(!model.showing_graph())
+  let graph = @app.update(model, @app.ShowGraphInspector)
+  assert_true(graph.showing_graph())
+  assert_true(graph.inspector_visible())
+  let hidden = @app.update(graph, @app.ToggleInspector)
+  assert_true(!hidden.inspector_visible())
+  assert_true(hidden.showing_graph())
+  let shown = @app.update(hidden, @app.ShowGraphInspector)
+  assert_true(shown.inspector_visible())
+  let doc = @app.update(shown, @app.ShowDocumentInspector)
+  assert_true(!doc.showing_graph())
+  assert_true(doc.inspector_visible())
+}
+
+///|
+test "setting an explicit source mode is idempotent" {
+  let model = @app.Model::from_markdown("正文")
+  let source = @app.update(model, @app.SetSourceMode(true))
+  assert_true(source.in_source_mode())
+  let still_source = @app.update(source, @app.SetSourceMode(true))
+  assert_true(still_source.in_source_mode())
+  let rendered = @app.update(still_source, @app.SetSourceMode(false))
+  assert_true(!rendered.in_source_mode())
+}
+
+///|
+test "a new document keeps the shell layout preferences" {
+  let model = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ToggleSidebar,
+  )
+  let hidden_inspector = @app.update(model, @app.ToggleInspector)
+  let graph = @app.update(hidden_inspector, @app.ShowGraphInspector)
+  assert_true(!graph.sidebar_visible())
+  assert_true(graph.inspector_visible())
+  assert_true(graph.showing_graph())
+  let fresh = @app.update(graph, @app.NewFile)
+  assert_true(fresh.source() == "")
+  assert_true(!fresh.sidebar_visible())
+  assert_true(fresh.inspector_visible())
+  assert_true(fresh.showing_graph())
+}

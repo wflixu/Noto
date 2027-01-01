@@ -20,9 +20,16 @@ pub fn update_with_services(Model, Msg, @services.AppServices) -> (Model, @core.
 
 pub fn view(Model, @core.ViewEnvironment) -> @core.View[Msg]
 
+pub fn window_drag_source() -> @services.WindowDragRegionSource
+
 // Errors
 
 // Types and methods
+pub(all) enum InspectorTab {
+  DocumentTab
+  GraphTab
+}
+
 pub struct Model {
   session : @moui_richtext.MarkdownDocumentSession
   selection : @moui_richtext.MarkdownEditorSelection
@@ -33,6 +40,9 @@ pub struct Model {
   disk_conflict : Bool
   source_mode : Bool
   history : @moui_richtext.MarkdownEditHistory
+  sidebar_visible : Bool
+  inspector_visible : Bool
+  inspector_tab : InspectorTab
 }
 pub fn Model::caret(Self) -> Int32
 pub fn Model::dirty(Self) -> Bool
@@ -40,7 +50,11 @@ pub fn Model::document_label(Self) -> String
 pub fn Model::from_markdown(String) -> Self
 pub fn Model::has_conflict(Self) -> Bool
 pub fn Model::in_source_mode(Self) -> Bool
+pub fn Model::inspector_tab(Self) -> InspectorTab
+pub fn Model::inspector_visible(Self) -> Bool
 pub fn Model::new() -> Self
+pub fn Model::showing_graph(Self) -> Bool
+pub fn Model::sidebar_visible(Self) -> Bool
 pub fn Model::source(Self) -> String
 pub fn Model::status_line(Self) -> String
 
@@ -51,6 +65,11 @@ pub(all) enum Msg {
   ToggleCurrentTask
   ToggleTaskAt(Int32)
   ToggleSourceMode
+  SetSourceMode(Bool)
+  ToggleSidebar
+  ToggleInspector
+  ShowDocumentInspector
+  ShowGraphInspector
   CommandClick(Int32)
   Undo
   Redo

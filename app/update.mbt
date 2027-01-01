@@ -49,6 +49,13 @@ fn apply_msg(model : Model, msg : Msg, at_ms : Int64) -> Model {
         None => model
       }
     ToggleSourceMode => { ..model, source_mode: !model.source_mode, }
+    SetSourceMode(enabled) => { ..model, source_mode: enabled, }
+    ToggleSidebar => { ..model, sidebar_visible: !model.sidebar_visible, }
+    ToggleInspector => { ..model, inspector_visible: !model.inspector_visible, }
+    ShowDocumentInspector =>
+      { ..model, inspector_visible: true, inspector_tab: DocumentTab, }
+    ShowGraphInspector =>
+      { ..model, inspector_visible: true, inspector_tab: GraphTab, }
     Undo =>
       match @editor.undo(model.session, model.history) {
         Some((session, selection)) => { ..model, session, selection, }
@@ -63,7 +70,7 @@ fn apply_msg(model : Model, msg : Msg, at_ms : Int64) -> Model {
       if model.dirty() {
         with_status(model, "有未保存的修改，请先保存")
       } else {
-        new_document()
+        new_document(model)
       }
     OpenFile
     | SaveFile
