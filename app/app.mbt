@@ -1,17 +1,119 @@
 ///|
+fn register_image_metrics_reader() -> Unit {
+  @editor.set_image_metrics_reader(fn(source) {
+    if source.has_prefix("http://") ||
+      source.has_prefix("https://") ||
+      source.has_prefix("data:") ||
+      source.has_prefix("file://") {
+      None
+    } else {
+      Some(@fs.read_file_to_bytes(source)) catch {
+        _ => None
+      }
+    }
+  })
+}
+
+///|
 pub fn program_with_environment(
-  environment : @services.AppEnvironment,
+  _environment : @services.AppEnvironment,
 ) -> @moui.Program[Model, Msg] {
   @moui.Program::new_with_environment(
-    init=fn() { (Model::new(), @moui.Effect::none()) },
-    update=fn(model, msg) {
-      (update(model, msg, environment), @moui.Effect::none())
+    init=fn() {
+      register_image_metrics_reader()
+      (Model::new(), @moui.Effect::none())
     },
+    update=fn(model, msg) { (update(model, msg), @moui.Effect::none()) },
     view=fn(model, runtime_environment) { view(model, runtime_environment) },
-  )
+  ).with_commands(commands=_ => shortcut_commands())
 }
 
 ///|
 pub fn program() -> @moui.Program[Model, Msg] {
   program_with_environment(@services.AppEnvironment::new())
+}
+
+///|
+fn meta() -> @views.KeyModifiers {
+  @views.KeyModifiers::new(meta=true)
+}
+
+///|
+fn meta_shift() -> @views.KeyModifiers {
+  @views.KeyModifiers::new(meta=true, shift=true)
+}
+
+///|
+fn host_command(
+  label : String,
+  key : String,
+  modifiers : @views.KeyModifiers,
+  message : Msg,
+) -> @moui.ProgramCommand[Msg] {
+  @moui.ProgramCommand::new(
+    command=@views.ActionCommand::new(
+      intent=@views.CommandIntent::Activate,
+      label~,
+      shortcut=Some(@views.KeyboardShortcut::new(key~, modifiers~)),
+      context_menu=false,
+    ),
+    message~,
+  )
+}
+
+///|
+fn meta_alt() -> @views.KeyModifiers {
+  @views.KeyModifiers::new(meta=true, alt=true)
+}
+
+///|
+fn shortcut_commands() -> Array[@moui.ProgramCommand[Msg]] {
+  [
+    host_command("标题 1", "1", meta_alt(), ApplyCommand(@editor.heading(1))),
+    host_command("标题 2", "2", meta_alt(), ApplyCommand(@editor.heading(2))),
+    host_command("标题 3", "3", meta_alt(), ApplyCommand(@editor.heading(3))),
+    host_command(
+      "待办清单",
+      "4",
+      meta_alt(),
+      ApplyCommand(@editor.task_list()),
+    ),
+    host_command(
+      "无序列表",
+      "5",
+      meta_alt(),
+      ApplyCommand(@editor.bullet_list()),
+    ),
+    host_command(
+      "有序列表",
+      "6",
+      meta_alt(),
+      ApplyCommand(@editor.ordered_list()),
+    ),
+    host_command("引用", "7", meta_alt(), ApplyCommand(@editor.quote())),
+    host_command(
+      "代码块",
+      "8",
+      meta_alt(),
+      ApplyCommand(@editor.code_block()),
+    ),
+    host_command("表格", "9", meta_alt(), ApplyCommand(@editor.table())),
+    host_command("粗体", "b", meta(), ApplyCommand(@editor.bold())),
+    host_command("斜体", "i", meta(), ApplyCommand(@editor.italic())),
+    host_command(
+      "行内代码",
+      "e",
+      meta(),
+      ApplyCommand(@editor.inline_code()),
+    ),
+    host_command(
+      "删除线",
+      "x",
+      meta_shift(),
+      ApplyCommand(@editor.strikethrough()),
+    ),
+    host_command("链接", "l", meta(), ApplyCommand(@editor.link())),
+    host_command("图片", "i", meta_shift(), ApplyCommand(@editor.image())),
+    host_command("勾选当前任务", "Enter", meta(), ToggleCurrentTask),
+  ]
 }

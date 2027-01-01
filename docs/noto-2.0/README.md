@@ -1,7 +1,7 @@
 # Noto 2.0 设计文档
 
 > 状态：框架骨架已搭建（2026-12-30），功能开发尚未开始。
-> 当前 `dev` 分支是 MoonBit + MoUI 0.11.4 的项目骨架；旧的 Winc / Rust 实现
+> 当前 `dev` 分支是 MoonBit + MoUI 0.11.5 的项目骨架；旧的 Winc / Rust 实现
 > 保留在 git 历史与 `cpui` 分支。
 > 本目录描述下一版 Noto 的产品、AI / Agent 与架构方案。
 > 早期 PRD 的功能需求已并入 [功能地图与产品需求](./02-feature-map.md)；
@@ -40,6 +40,8 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 5. [开发阶段与验收](./05-roadmap.md)
 6. [已确认决策与待确认问题](./06-open-questions.md)
 7. [界面设计（交互原型）](./07-ui-design.md)
+8. [仓库结构、构建与 CI](./08-engineering.md)
+9. [编辑器技术分析：MoMark 与 Winc](./09-editor-research.md)
 
 ## 当前最需要确认
 
@@ -49,7 +51,14 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 
 ## 技术方案现状
 
-已搭建 **MoonBit + MoUI 0.11.4（Skia）** 的项目骨架：macOS 入口、三栏占位外壳、
-共享 TEA app 与 CLI 骨架。编辑器（MoMark / moui_richtext）、业务 Core、SQLite 索引等
-尚未接入，Phase 0 技术验证仍需完成。依赖版本固定在 `moon.mod` 与 `moui.project.json`；
-详见 [技术架构](./04-architecture.md) 与 [开发阶段](./05-roadmap.md)。
+已搭建 **MoonBit + MoUI 0.11.5（Skia）** 的项目骨架与最小 Markdown 编辑器 MVP：
+`app/` 经 `editor/` 适配层使用 `moui_richtext@0.11.5`，覆盖常用 Markdown 语法、本地图片
+与常用格式 / 段落快捷键（当前仅内置示例文档，无文件打开 / 保存）。
+仓库工程前置已完成：目标目录分层、依赖边界校验脚本、
+统一校验入口 `./scripts/verify.sh` 与 GitHub Actions CI（格式、检查、测试、macOS 构建、
+CLI 冒烟），见 [仓库结构、构建与 CI](./08-engineering.md)。
+当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片已完成，下一步补真实文件的
+打开 / 编辑 / 保存往返验证与中文输入法实测（见 [开发阶段](./05-roadmap.md) Phase 0）。
+业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
+依赖版本固定在 `moon.mod` 与 `moui.project.json`；详见 [技术架构](./04-architecture.md)
+与 [开发阶段](./05-roadmap.md)。

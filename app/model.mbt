@@ -1,61 +1,82 @@
 ///|
-pub(all) enum Page {
-  Notes
-  Daily
-  Search
-  Graph
-  Tags
-  Settings
-}
-
-///|
-pub fn Page::id(self : Page) -> String {
-  match self {
-    Notes => "notes"
-    Daily => "daily"
-    Search => "search"
-    Graph => "graph"
-    Tags => "tags"
-    Settings => "settings"
-  }
-}
-
-///|
-pub fn Page::title(self : Page) -> String {
-  match self {
-    Notes => "笔记"
-    Daily => "日记"
-    Search => "搜索"
-    Graph => "图谱"
-    Tags => "标签"
-    Settings => "设置"
-  }
-}
-
-///|
-pub fn Page::summary(self : Page) -> String {
-  match self {
-    Notes =>
-      "打开一个文件夹作为工作空间后，这里会显示笔记和文件树。"
-    Daily => "每日笔记与日历会在这里显示。"
-    Search => "全文搜索结果会在这里显示。"
-    Graph => "笔记之间的关系图谱会在这里显示。"
-    Tags => "标签列表会在这里显示。"
-    Settings => "应用设置会在这里显示。"
-  }
-}
-
-///|
 pub struct Model {
-  page : Page
+  session : @editor.MarkdownDocumentSession
+  selection : @editor.MarkdownEditorSelection
+}
+
+///|
+fn sample_markdown() -> String {
+  "# Noto 编辑器 MVP\n" +
+  "\n" +
+  "这是 Noto 2.0 的最小 Markdown 所见即所得编辑器。\n" +
+  "\n" +
+  "## 常用格式\n" +
+  "\n" +
+  "**粗体**、*斜体*、`行内代码`、~~删除线~~、==高亮==，以及 [链接](https://moonbitlang.com)。\n" +
+  "\n" +
+  "> 引用块：把光标移进文字时，对应的 Markdown 标记才会显示。\n" +
+  "\n" +
+  "- 无序列表项\n" +
+  "- 另一项\n" +
+  "\n" +
+  "1. 有序列表第一项\n" +
+  "2. 有序列表第二项\n" +
+  "\n" +
+  "## 图片\n" +
+  "\n" +
+  "![Noto 工作流示意](assets/demo-banner.png)\n" +
+  "\n" +
+  "## 表格\n" +
+  "\n" +
+  "| 功能 | 状态 |\n" +
+  "| --- | --- |\n" +
+  "| 标题、代码块 | 已支持 |\n" +
+  "| 待办清单 | 已支持 |\n" +
+  "| 图片 | 本地图片 |\n" +
+  "\n" +
+  "## 快捷键\n" +
+  "\n" +
+  "- `⌘⌥1` / `⌘⌥2` / `⌘⌥3`：一级、二级、三级标题\n" +
+  "- `⌘⌥4` / `⌘⌥5` / `⌘⌥6`：待办清单、无序列表、有序列表\n" +
+  "- `⌘⌥7` / `⌘⌥8` / `⌘⌥9`：引用、代码块、表格\n" +
+  "- `⌘↵`：勾选或取消当前待办\n" +
+  "- `⌘B`、`⌘I`、`⌘E`、`⌘⇧X`：粗体、斜体、行内代码、删除线\n" +
+  "- `⌘L`、`⌘⇧I`：链接、图片\n" +
+  "\n" +
+  "## 代码块\n" +
+  "\n" +
+  "```moonbit\n" +
+  "fn greet(name : String) -> String {\n" +
+  "  \"hello \" + name\n" +
+  "}\n" +
+  "```\n" +
+  "\n" +
+  "## 待办清单\n" +
+  "\n" +
+  "- [x] 显示标题\n" +
+  "- [ ] 显示代码块\n" +
+  "- [ ] 显示 checklist\n"
 }
 
 ///|
 pub fn Model::new() -> Model {
-  { page: Notes, }
+  {
+    session: @editor.new_session(sample_markdown()),
+    selection: @editor.select(0, None),
+  }
 }
 
 ///|
-pub fn Model::current_page(self : Model) -> Page {
-  self.page
+pub fn Model::from_markdown(source : String) -> Model {
+  { session: @editor.new_session(source), selection: @editor.select(0, None), }
+}
+
+///|
+pub fn Model::source(self : Model) -> String {
+  @editor.source(self.session)
+}
+
+///|
+pub fn Model::caret(self : Model) -> Int32 {
+  @editor.selection_caret(self.selection)
 }

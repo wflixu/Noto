@@ -1,101 +1,132 @@
 ///|
-using @views {column, container, row, sidebar, sidebar_item, text}
-
-///|
 pub fn view(
   model : Model,
   environment : @moui.ViewEnvironment,
 ) -> @moui.View[Msg] {
   let viewport = environment.viewport_size()
-  let viewport_width = viewport.width
-  let viewport_height = viewport.height
-  let show_inspector = viewport_width >= 1024.0
-  let left_width = if viewport_width < 900.0 { 200.0 } else { 232.0 }
-  let right_width = if show_inspector { 264.0 } else { 0.0 }
-  let center_width = (viewport_width - left_width - right_width).max(360.0)
-  let nav_items = [
-    sidebar_item(id="notes", label="笔记", message=SelectPage(Notes)),
-    sidebar_item(id="daily", label="日记", message=SelectPage(Daily)),
-    sidebar_item(id="search", label="搜索", message=SelectPage(Search)),
-    sidebar_item(id="graph", label="图谱", message=SelectPage(Graph)),
-    sidebar_item(id="tags", label="标签", message=SelectPage(Tags)),
-    sidebar_item(id="settings", label="设置", message=SelectPage(Settings)),
-  ]
-  let left = container(
-    column(
-      [
-        container(
-          column(
-            [text("Noto").title(), text("本地 Markdown 知识库").caption()],
-            spacing=2.0,
-            align=@views.CrossAlign::Start,
-          ),
-          padding=16.0,
-        ),
-        sidebar(
-          "导航",
-          nav_items,
-          selected=model.page.id(),
-          width=left_width,
-          height=260.0,
-        ),
-        container(
-          column(
-            [
-              text("工作空间").caption(),
-              text("尚未打开文件夹").caption(),
-            ],
-            spacing=6.0,
-            align=@views.CrossAlign::Start,
-          ),
-          padding=16.0,
-        ),
-      ],
-      spacing=0.0,
-      justify=@views.MainAlign::Start,
-      align=@views.CrossAlign::Stretch,
-    ),
-    width=left_width,
-    height=viewport_height,
-    padding=0.0,
-    fill=true,
+  let width = viewport.width.max(520.0)
+  let height = viewport.height.max(360.0)
+  let header_height = 160.0
+  let editor_height = (height - header_height).max(200.0)
+  let paper = @core.Color::from_argb(0xFFFBF9F4)
+  let ink = @core.Color::from_argb(0xFF2C2A26)
+  let muted = @core.Color::from_argb(0xFF8A8175)
+  let accent = @core.Color::from_argb(0xFFB87333)
+  let font = @core.FontSpec::new(size=16.0)
+
+  let inline_toolbar = @views.row(
+    [
+      @views.button(
+        "标题 1  ⌘⌥1",
+        on_click=ApplyCommand(@editor.heading(1)),
+      ),
+      @views.button(
+        "标题 2  ⌘⌥2",
+        on_click=ApplyCommand(@editor.heading(2)),
+      ),
+      @views.button(
+        "标题 3  ⌘⌥3",
+        on_click=ApplyCommand(@editor.heading(3)),
+      ),
+      @views.button("粗体  ⌘B", on_click=ApplyCommand(@editor.bold())),
+      @views.button("斜体  ⌘I", on_click=ApplyCommand(@editor.italic())),
+      @views.button(
+        "行内代码  ⌘E",
+        on_click=ApplyCommand(@editor.inline_code()),
+      ),
+      @views.button(
+        "删除线  ⌘⇧X",
+        on_click=ApplyCommand(@editor.strikethrough()),
+      ),
+    ],
+    spacing=6.0,
+    align=@views.CrossAlign::Center,
   )
-  let center = container(
-    column(
+  let block_toolbar = @views.row(
+    [
+      @views.button(
+        "待办清单  ⌘⌥4",
+        on_click=ApplyCommand(@editor.task_list()),
+      ),
+      @views.button(
+        "无序列表  ⌘⌥5",
+        on_click=ApplyCommand(@editor.bullet_list()),
+      ),
+      @views.button(
+        "有序列表  ⌘⌥6",
+        on_click=ApplyCommand(@editor.ordered_list()),
+      ),
+      @views.button("引用  ⌘⌥7", on_click=ApplyCommand(@editor.quote())),
+      @views.button(
+        "代码块  ⌘⌥8",
+        on_click=ApplyCommand(@editor.code_block()),
+      ),
+      @views.button("表格  ⌘⌥9", on_click=ApplyCommand(@editor.table())),
+      @views.button("链接  ⌘L", on_click=ApplyCommand(@editor.link())),
+      @views.button("图片  ⌘⇧I", on_click=ApplyCommand(@editor.image())),
+      @views.button("勾选任务  ⌘↵", on_click=ToggleCurrentTask),
+    ],
+    spacing=6.0,
+    align=@views.CrossAlign::Center,
+  )
+
+  let header = @views.container(
+    @views.column(
       [
-        text(model.page.title()).title(),
-        text(model.page.summary(), wrap=true).caption(),
+        @views.row(
+          [
+            @views.text("Noto · Markdown 编辑器 MVP").title(),
+            @views.text("常用 Markdown 语法 · 所见即所得").caption(),
+          ],
+          spacing=10.0,
+          align=@views.CrossAlign::End,
+        ),
+        @views.column(
+          [inline_toolbar, block_toolbar],
+          spacing=6.0,
+          justify=@views.MainAlign::Start,
+          align=@views.CrossAlign::Start,
+        ),
       ],
-      spacing=12.0,
+      spacing=10.0,
       justify=@views.MainAlign::Start,
       align=@views.CrossAlign::Start,
     ),
-    width=center_width,
-    height=viewport_height,
-    padding=32.0,
+    width~,
+    height=header_height,
+    background=paper,
+    padding=16.0,
     fill=true,
   )
-  let panes : Array[@moui.View[Msg]] = if show_inspector {
-    let inspector = container(
-      column(
-        [
-          text("大纲").caption(),
-          text("尚未打开笔记").caption(),
-          text("反向链接").caption(),
-          text("尚未打开笔记").caption(),
-        ],
-        spacing=8.0,
-        justify=@views.MainAlign::Start,
-        align=@views.CrossAlign::Start,
+
+  let editor = @editor.editor_view(
+    session=model.session,
+    selection=model.selection,
+    on_transaction=transaction => Edit(transaction),
+    on_selection_change=(caret, selection) => Select(caret, selection),
+    placeholder="开始写 Markdown…",
+    size=@core.Size::new(width~, height=editor_height),
+    font~,
+    foreground=ink,
+    placeholder_color=muted,
+    background=@core.Brush::solid(paper),
+    cursor_color=accent,
+  )
+
+  @views.column(
+    [
+      header,
+      @views.container(
+        editor,
+        width~,
+        height=editor_height,
+        background=paper,
+        padding=14.0,
+        fill=true,
       ),
-      width=right_width,
-      height=viewport_height,
-      padding=16.0,
-      fill=true,
-    )
-    [left, center, inspector]
-  } else {
-    [left, center]
-  }
-  row(panes, spacing=0.0, align=@views.CrossAlign::Stretch)
+    ],
+    spacing=0.0,
+    justify=@views.MainAlign::Start,
+    align=@views.CrossAlign::Stretch,
+  )
 }

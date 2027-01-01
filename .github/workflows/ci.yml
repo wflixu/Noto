@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Verify (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install MoonBit toolchain
+        run: |
+          version="$(tr -d '[:space:]' < .moonbit-version)"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$version"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          installed="$("$HOME/.moon/bin/moonc" -v | awk '{print $1}')"
+          if [ "${installed#v}" != "$version" ]; then
+            echo "installed moonc is '$installed' but .moonbit-version pins '$version'" >&2
+            exit 1
+          fi
+
+      - name: Prepare MoonBit dependencies
+        run: |
+          moon version --all
+          moon update
+
+      - name: Cache Skia provider
+        uses: actions/cache@v5
+        with:
+          path: .mooncakes/wzzc-dev/moui_skia/.skia-cache/release
+          key: skia-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('moon.mod') }}
+          restore-keys: |
+            skia-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Verify
+        run: ./scripts/verify.sh

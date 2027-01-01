@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wflixu/noto/editor"
+
+import {
+  "wzzc-dev/moui/core",
+  "wzzc-dev/moui_richtext",
+}
+
+// Values
+pub fn apply_command(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection, @moui_richtext.MarkdownEditorCommand) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)
+
+pub fn apply_transaction(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditTransaction) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)
+
+pub fn bold() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn bullet_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn code_block() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn[Msg] editor_view(session~ : @moui_richtext.MarkdownDocumentSession, selection~ : @moui_richtext.MarkdownEditorSelection, on_transaction~ : (@moui_richtext.MarkdownEditTransaction) -> Msg, on_selection_change~ : (Int32, @core.TextRange?) -> Msg, placeholder~ : String, size~ : @core.Size, font~ : @core.FontSpec, foreground~ : @core.Color, placeholder_color~ : @core.Color, background~ : @core.Brush, cursor_color~ : @core.Color) -> @core.View[Msg]
+
+pub fn heading(Int32) -> @moui_richtext.MarkdownEditorCommand
+
+pub fn image() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn inline_code() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn italic() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn link() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn new_session(String) -> @moui_richtext.MarkdownDocumentSession
+
+pub fn ordered_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn quote() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn select(Int32, @core.TextRange?) -> @moui_richtext.MarkdownEditorSelection
+
+pub fn selection_caret(@moui_richtext.MarkdownEditorSelection) -> Int32
+
+pub fn set_image_metrics_reader((String) -> Bytes?) -> Unit
+
+pub fn source(@moui_richtext.MarkdownDocumentSession) -> String
+
+pub fn strikethrough() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn table() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn task_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn toggle_current_task(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @moui_richtext {type MarkdownDocumentSession}
+
+pub using @moui_richtext {type MarkdownEditTransaction}
+
+pub using @moui_richtext {type MarkdownEditorCommand}
+
+pub using @moui_richtext {type MarkdownEditorSelection}
+
+// Traits

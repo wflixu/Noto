@@ -1,4 +1,7 @@
 ///|
 pub(all) enum Msg {
-  SelectPage(Page)
+  Edit(@editor.MarkdownEditTransaction)
+  Select(Int32, @core.TextRange?)
+  ApplyCommand(@editor.MarkdownEditorCommand)
+  ToggleCurrentTask
 }

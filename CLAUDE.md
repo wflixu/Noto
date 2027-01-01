@@ -11,12 +11,21 @@
 
 ## 技术底座
 
-- 语言：MoonBit。当前验证工具链为 `0.1.20261126`。
-- UI：MoUI 0.11.4，Skia 原生渲染；macOS 是当前唯一平台目标。
+- 语言：MoonBit。当前验证工具链为 `0.1.20261126`（`moonc` `1.0.0-rc1+3c0520448`，固定于 `.moonbit-version`）。
+- UI：MoUI 0.11.5，Skia 原生渲染；macOS 是当前唯一平台目标。
 - 共享应用逻辑在 `app/`，遵循 MoUI 的 TEA（Model / Msg / update / view）。
+- 纯领域逻辑在 `core/`（不依赖 MoUI）；平台与 IO 适配器在 `infrastructure/`；
+  编辑器适配在 `editor/`（当前已接入 MVP）；CLI 只依赖 `core` 与 `infrastructure`（`core`/`infrastructure` 当前为预留）。
+  目录分层与依赖规则见 [仓库结构、构建与 CI](./docs/noto-2.0/08-engineering.md)，
+  并由 `scripts/check-architecture.py` 校验。
 - `macos_skia/` 只是薄的 macOS 入口。
 - Agent CLI 入口在 `cmd/noto/`，与应用共用将来的 Core；当前只实现了版本和帮助。
-- 编辑器计划使用 `moui_richtext` / MoMark，但**尚未接入**，不要假设已有编辑器 API。
+- 编辑器底层 `moui_richtext` 0.11.5 经 `editor/` 适配层接入，`app/` 已是最小 Markdown 编辑器
+  MVP（常用 Markdown 语法、本地图片、标题/粗体/斜体/行内代码/删除线/链接/列表/引用/代码块/
+  待办/表格等快捷键）；**尚无文件打开 / 保存**。MoMark 仅作参考实现，
+  不要假设未封装的编辑器 API 已可用。
+- 当前实现焦点：Markdown 所见即所得编辑器。下一步补真实文件打开 → 编辑 → 保存的往返验证与
+  中文输入法实测；不先铺开外壳与其他功能模块。
 
 ## 开发规则
 
@@ -34,8 +43,12 @@
 ## 命令
 
 ```sh
+# 提交前统一校验（与 CI 相同）；依赖边界可单独运行
+./scripts/verify.sh
+python3 scripts/check-architecture.py
+
 moon update
-moon check
+moon check --deny-warn
 moon build macos_skia --target native
 moon run macos_skia --target native
 moon test app --target native
@@ -46,10 +59,11 @@ moui --version --json
 moui doctor
 ```
 
-格式化用 `moon fmt`。改完代码后至少运行相关包的测试。
+格式化用 `moon fmt`。改完代码后至少运行相关包的测试；提交前运行 `./scripts/verify.sh`。
 
 ## 进度与提交
 
 按阶段推进：实现 → 用户实机验证 → 提交 → 下一阶段。不要跳过验证环节合并多个阶段。
-当前处于框架阶段，功能从 Phase 0 技术验证开始；路线图见
+当前处于框架阶段，仓库工程前置（目录分层、校验脚本、CI）已完成，
+功能从 Phase 0 技术验证开始；路线图见
 [docs/noto-2.0/05-roadmap.md](./docs/noto-2.0/05-roadmap.md)。
