@@ -578,3 +578,109 @@ test "a new document keeps the shell layout preferences" {
   assert_true(fresh.inspector_visible())
   assert_true(fresh.showing_graph())
 }
+
+///|
+fn vault_entries() -> Array[@services.DirectoryEntry] {
+  [
+    { name: "开发", path: "/vault/开发", is_directory: true, },
+    { name: "阅读", path: "/vault/阅读", is_directory: true, },
+    { name: "首页.md", path: "/vault/首页.md", is_directory: false, },
+    { name: "图片.PNG", path: "/vault/图片.PNG", is_directory: false, },
+  ]
+}
+
+///|
+test "picking a vault folder lists its markdown entries" {
+  let fake = @services.FakeAppServices::new()
+  fake.set_directory_selection(Some("/vault"))
+  let model = @app.Model::from_markdown("正文")
+  let (picking, _) = @app.update_with_services(
+    model,
+    @app.PickVaultFolder,
+    fake.services(),
+  )
+  assert_true(picking.status_line().contains("正在选择知识库文件夹"))
+  let (picked, _) = @app.update_with_services(
+    picking,
+    @app.DirectoryPicked(@services.Success("/vault")),
+    fake.services(),
+  )
+  assert_true(picked.vault_root() == Some("/vault"))
+  assert_true(picked.status_line().contains("已打开知识库"))
+  let (listed, _) = @app.update_with_services(
+    picked,
+    @app.VaultListed("/vault", @services.Success(vault_entries())),
+    fake.services(),
+  )
+  inspect(listed.vault_entries().length(), content="4")
+  assert_true(listed.expanded_folder() == None)
+}
+
+///|
+test "a vault folder expands, lists children, and collapses" {
+  let fake = @services.FakeAppServices::new()
+  let model = @app.Model::from_markdown("正文")
+  let (opened, _) = @app.update_with_services(
+    model,
+    @app.ToggleVaultFolder("/vault/开发"),
+    fake.services(),
+  )
+  assert_true(opened.expanded_folder() == Some("/vault/开发"))
+  let children : Array[@services.DirectoryEntry] = [
+    { name: "子目录", path: "/vault/开发/子目录", is_directory: true, },
+    { name: "笔记.md", path: "/vault/开发/笔记.md", is_directory: false, },
+  ]
+  let (listed, _) = @app.update_with_services(
+    opened,
+    @app.VaultFolderListed("/vault/开发", @services.Success(children)),
+    fake.services(),
+  )
+  inspect(listed.expanded_entries().length(), content="2")
+  let (collapsed, _) = @app.update_with_services(
+    listed,
+    @app.ToggleVaultFolder("/vault/开发"),
+    fake.services(),
+  )
+  assert_true(collapsed.expanded_folder() == None)
+  inspect(collapsed.expanded_entries().length(), content="0")
+}
+
+///|
+test "opening a vault file loads it and derives the vault root" {
+  let fake = @services.FakeAppServices::new()
+  let model = @app.Model::from_markdown("正文")
+  let (opening, _) = @app.update_with_services(
+    model,
+    @app.OpenVaultFile("/vault/开发/笔记.md"),
+    fake.services(),
+  )
+  assert_true(opening.status_line().contains("正在打开"))
+  let (loaded, _) = @app.update_with_services(
+    opening,
+    @app.FileRead(
+      "/vault/开发/笔记.md",
+      @services.Success("# 新笔记\n\n内容"),
+    ),
+    fake.services(),
+  )
+  inspect(loaded.source(), content="# 新笔记\n\n内容")
+  inspect(loaded.document_label(), content="笔记.md")
+  assert_true(loaded.vault_root() == Some("/vault/开发"))
+  inspect(loaded.vault_entries().length(), content="0")
+}
+
+///|
+test "opening a vault file is blocked while there are unsaved changes" {
+  let fake = @services.FakeAppServices::new()
+  let edited = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ApplyCommand(@editor.heading(1)),
+  )
+  let (next, _) = @app.update_with_services(
+    edited,
+    @app.OpenVaultFile("/vault/开发/笔记.md"),
+    fake.services(),
+  )
+  assert_true(next.source() == edited.source())
+  assert_true(next.status_line().contains("请先保存"))
+}

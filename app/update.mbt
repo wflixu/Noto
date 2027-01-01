@@ -75,6 +75,12 @@ fn apply_msg(model : Model, msg : Msg, at_ms : Int64) -> Model {
     OpenFile
     | SaveFile
     | SaveAsFile
+    | PickVaultFolder
+    | OpenVaultFile(_)
+    | ToggleVaultFolder(_)
+    | DirectoryPicked(_)
+    | VaultListed(_, _)
+    | VaultFolderListed(_, _)
     | OpenDialogResult(_)
     | FileRead(_, _)
     | SaveDialogResult(_)

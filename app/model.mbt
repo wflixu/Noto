@@ -18,6 +18,10 @@ pub struct Model {
   sidebar_visible : Bool
   inspector_visible : Bool
   inspector_tab : InspectorTab
+  vault_root : String?
+  vault_entries : Array[@services.DirectoryEntry]
+  expanded_folder : String?
+  expanded_entries : Array[@services.DirectoryEntry]
 }
 
 ///|
@@ -125,6 +129,10 @@ pub fn Model::new() -> Model {
     sidebar_visible: true,
     inspector_visible: true,
     inspector_tab: DocumentTab,
+    vault_root: None,
+    vault_entries: [],
+    expanded_folder: None,
+    expanded_entries: [],
   }
 }
 
@@ -143,7 +151,31 @@ pub fn Model::from_markdown(source : String) -> Model {
     sidebar_visible: true,
     inspector_visible: true,
     inspector_tab: DocumentTab,
+    vault_root: None,
+    vault_entries: [],
+    expanded_folder: None,
+    expanded_entries: [],
   }
+}
+
+///|
+pub fn Model::vault_root(self : Model) -> String? {
+  self.vault_root
+}
+
+///|
+pub fn Model::vault_entries(self : Model) -> Array[@services.DirectoryEntry] {
+  self.vault_entries
+}
+
+///|
+pub fn Model::expanded_folder(self : Model) -> String? {
+  self.expanded_folder
+}
+
+///|
+pub fn Model::expanded_entries(self : Model) -> Array[@services.DirectoryEntry] {
+  self.expanded_entries
 }
 
 ///|

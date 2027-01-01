@@ -18,6 +18,18 @@ pub(all) enum Msg {
   OpenFile
   SaveFile
   SaveAsFile
+  PickVaultFolder
+  OpenVaultFile(String)
+  ToggleVaultFolder(String)
+  DirectoryPicked(@services.ServiceTaskResult[String])
+  VaultListed(
+    String,
+    @services.ServiceTaskResult[Array[@services.DirectoryEntry]],
+  )
+  VaultFolderListed(
+    String,
+    @services.ServiceTaskResult[Array[@services.DirectoryEntry]],
+  )
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
   SaveDialogResult(@services.ServiceTaskResult[String])

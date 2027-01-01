@@ -10,7 +10,7 @@
 > 当前 `app/` 是最小 Markdown 编辑器 MVP（可新建 / 打开 / 保存 / 另存为本地 Markdown，
 > 支持源码模式、维基链接、撤销重做与磁盘冲突检测，也内置示例文档），并已搭起三栏主界面框架
 > （左侧文件 / 资料库栏、中间标签栏与编辑区、右侧文档 / 图谱笔记信息；左右栏可折叠，
-> 文件树与属性数据暂为占位）。`editor/` 是其 `moui_richtext` 适配层；CLI 仍只有
+> 文件树已接入真实目录列表与一级展开/打开 Markdown，属性与资料库数据暂为占位）。`editor/` 是其 `moui_richtext` 适配层；CLI 仍只有
 > `--version` / `--help`。`core/`、`infrastructure/`、`tests/` 目录已预留，具体包在首次有实际逻辑时创建。
 
 ## 1. 基线版本
@@ -212,7 +212,7 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
 | 层次 | 位置 | 说明 |
 | --- | --- | --- |
 | 单元测试 | 与实现同包（`*_test.mbt`） | 每个 `core` 纯逻辑模块独立测试；不依赖 GUI |
-| App 测试 | `app/*_test.mbt` | 当前 39 项：状态迁移、文件新建 / 打开 / 保存 / 另存为、磁盘冲突、撤销重做、快捷键、交互与外壳状态回归 |
+| App 测试 | `app/*_test.mbt` | 当前 43 项：状态迁移、文件新建 / 打开 / 保存 / 另存为、磁盘冲突、撤销重做、快捷键、交互、外壳状态与知识库文件树回归 |
 | Editor 往返测试 | `editor/roundtrip_test.mbt` | 当前 3 项：CRLF、Frontmatter、公式、Mermaid、HTML、任务列表未编辑区域逐字节保持 |
 | CLI 契约测试 | `tests/cli/`（后续） | 参数、JSON、退出码、路径边界、`--if-match`、无头运行 |
 | Markdown 往返语料 | `editor/roundtrip_test.mbt`（最小语料）；`tests/fixtures/markdown/`（后续扩展） | 长期回归资产，覆盖 04-architecture 第 5.3 节列出的语法 |

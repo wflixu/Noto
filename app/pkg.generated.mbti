@@ -43,10 +43,16 @@ pub struct Model {
   sidebar_visible : Bool
   inspector_visible : Bool
   inspector_tab : InspectorTab
+  vault_root : String?
+  vault_entries : Array[@services.DirectoryEntry]
+  expanded_folder : String?
+  expanded_entries : Array[@services.DirectoryEntry]
 }
 pub fn Model::caret(Self) -> Int32
 pub fn Model::dirty(Self) -> Bool
 pub fn Model::document_label(Self) -> String
+pub fn Model::expanded_entries(Self) -> Array[@services.DirectoryEntry]
+pub fn Model::expanded_folder(Self) -> String?
 pub fn Model::from_markdown(String) -> Self
 pub fn Model::has_conflict(Self) -> Bool
 pub fn Model::in_source_mode(Self) -> Bool
@@ -57,6 +63,8 @@ pub fn Model::showing_graph(Self) -> Bool
 pub fn Model::sidebar_visible(Self) -> Bool
 pub fn Model::source(Self) -> String
 pub fn Model::status_line(Self) -> String
+pub fn Model::vault_entries(Self) -> Array[@services.DirectoryEntry]
+pub fn Model::vault_root(Self) -> String?
 
 pub(all) enum Msg {
   Edit(@moui_richtext.MarkdownEditTransaction)
@@ -77,6 +85,12 @@ pub(all) enum Msg {
   OpenFile
   SaveFile
   SaveAsFile
+  PickVaultFolder
+  OpenVaultFile(String)
+  ToggleVaultFolder(String)
+  DirectoryPicked(@services.ServiceTaskResult[String])
+  VaultListed(String, @services.ServiceTaskResult[Array[@services.DirectoryEntry]])
+  VaultFolderListed(String, @services.ServiceTaskResult[Array[@services.DirectoryEntry]])
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
   SaveDialogResult(@services.ServiceTaskResult[String])

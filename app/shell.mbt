@@ -153,6 +153,123 @@ fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
 }
 
 ///|
+fn shell_is_markdown(name : String) -> Bool {
+  name.has_suffix(".md") || name.has_suffix(".markdown")
+}
+
+///|
+fn shell_display_name(name : String) -> String {
+  let chars = name.to_array()
+  if name.has_suffix(".markdown") {
+    String::from_array(chars[:chars.length() - 9])
+  } else if name.has_suffix(".md") {
+    String::from_array(chars[:chars.length() - 3])
+  } else {
+    name
+  }
+}
+
+///|
+fn shell_append_vault_rows(
+  items : Array[@moui.View[Msg]],
+  entries : Array[@services.DirectoryEntry],
+  model : Model,
+  inner : Double,
+  indent : Double,
+) -> Unit {
+  for entry in entries {
+    if entry.name.has_prefix(".") {
+      continue
+    }
+    if entry.is_directory {
+      let expanded = match model.expanded_folder {
+        Some(path) => path == entry.path
+        None => false
+      }
+      items.push(
+        shell_tree_row(
+          entry.name,
+          if expanded {
+            @views.IconName::FolderOpened
+          } else {
+            @views.IconName::Folder
+          },
+          indent,
+          false,
+          false,
+          inner,
+          on_click=Some(ToggleVaultFolder(entry.path)),
+        ),
+      )
+      if expanded {
+        if model.expanded_entries.length() == 0 {
+          items.push(
+            shell_tree_row(
+              "正在读取…",
+              @views.IconName::File,
+              indent + 16.0,
+              false,
+              true,
+              inner,
+            ),
+          )
+        } else {
+          for child in model.expanded_entries {
+            if child.name.has_prefix(".") {
+              continue
+            }
+            if child.is_directory {
+              items.push(
+                shell_tree_row(
+                  child.name,
+                  @views.IconName::Folder,
+                  indent + 16.0,
+                  false,
+                  false,
+                  inner,
+                ),
+              )
+            } else if shell_is_markdown(child.name) {
+              let active = match model.document_path {
+                Some(path) => path == child.path
+                None => false
+              }
+              items.push(
+                shell_tree_row(
+                  shell_display_name(child.name),
+                  @views.IconName::FileMarkdown,
+                  indent + 16.0,
+                  active,
+                  false,
+                  inner,
+                  on_click=Some(OpenVaultFile(child.path)),
+                ),
+              )
+            }
+          }
+        }
+      }
+    } else if shell_is_markdown(entry.name) {
+      let active = match model.document_path {
+        Some(path) => path == entry.path
+        None => false
+      }
+      items.push(
+        shell_tree_row(
+          shell_display_name(entry.name),
+          @views.IconName::FileMarkdown,
+          indent,
+          active,
+          false,
+          inner,
+          on_click=Some(OpenVaultFile(entry.path)),
+        ),
+      )
+    }
+  }
+}
+
+///|
 fn shell_tree_row(
   label : String,
   icon : @views.IconName,
@@ -161,6 +278,7 @@ fn shell_tree_row(
   muted : Bool,
   width : Double,
   count~ : String? = None,
+  on_click~ : Msg? = None,
 ) -> @moui.View[Msg] {
   let background = if active { shell_sidebar_active } else { shell_sidebar_bg }
   let color = if active {
@@ -184,7 +302,7 @@ fn shell_tree_row(
     }
     None => ()
   }
-  @views.container(
+  let row = @views.container(
     @views.row(
       row_children,
       spacing=6.0,
@@ -198,6 +316,10 @@ fn shell_tree_row(
     padding=5.0,
     fill=true,
   )
+  match on_click {
+    Some(message) => row.on_tap(message)
+    None => row
+  }
 }
 
 ///|
@@ -215,7 +337,7 @@ fn shell_sidebar(
           @views.text("文件").caption(),
           @views.spacer(weight=1.0),
           shell_icon_button(@views.IconName::Plus, NewFile),
-          shell_icon_button(@views.IconName::FolderOpen, OpenFile),
+          shell_icon_button(@views.IconName::FolderOpen, PickVaultFolder),
         ],
         spacing=4.0,
         justify=@views.MainAlign::Start,
@@ -226,63 +348,84 @@ fn shell_sidebar(
     ),
   )
   items.push(@views.spacer(min_length=8.0, weight=0.0))
-  items.push(
-    shell_tree_row(
-      "Daily",
-      @views.IconName::FolderOpened,
-      0.0,
-      false,
-      false,
-      inner,
-    ),
-  )
-  for name in ["2027-01-01", "2026-12-31", "2026-12-29"] {
-    items.push(
-      shell_tree_row(
-        name,
-        @views.IconName::FileMarkdown,
-        16.0,
-        false,
-        true,
-        inner,
-      ),
-    )
+  match model.vault_root {
+    None => {
+      items.push(
+        @views.text("示例文件树 · 点文件夹图标打开知识库").caption(),
+      )
+      items.push(@views.spacer(min_length=4.0, weight=0.0))
+      items.push(
+        shell_tree_row(
+          "Daily",
+          @views.IconName::FolderOpened,
+          0.0,
+          false,
+          false,
+          inner,
+        ),
+      )
+      for name in ["2027-01-01", "2026-12-31", "2026-12-29"] {
+        items.push(
+          shell_tree_row(
+            name,
+            @views.IconName::FileMarkdown,
+            16.0,
+            false,
+            true,
+            inner,
+          ),
+        )
+      }
+      items.push(
+        shell_tree_row(
+          "开发",
+          @views.IconName::FolderOpened,
+          0.0,
+          false,
+          false,
+          inner,
+        ),
+      )
+      items.push(
+        shell_tree_row(
+          shell_document_title(model),
+          @views.IconName::FileMarkdown,
+          16.0,
+          true,
+          false,
+          inner,
+        ),
+      )
+      for name in ["MoUI", "架构设计"] {
+        items.push(
+          shell_tree_row(
+            name,
+            @views.IconName::FileMarkdown,
+            16.0,
+            false,
+            true,
+            inner,
+          ),
+        )
+      }
+      items.push(
+        shell_tree_row(
+          "阅读",
+          @views.IconName::Folder,
+          0.0,
+          false,
+          false,
+          inner,
+        ),
+      )
+    }
+    Some(_) =>
+      if model.vault_entries.length() == 0 {
+        items.push(@views.text("文件夹中没有 Markdown 笔记").caption())
+      } else {
+        shell_append_vault_rows(items, model.vault_entries, model, inner, 0.0)
+      }
   }
-  items.push(
-    shell_tree_row(
-      "开发",
-      @views.IconName::FolderOpened,
-      0.0,
-      false,
-      false,
-      inner,
-    ),
-  )
-  items.push(
-    shell_tree_row(
-      shell_document_title(model),
-      @views.IconName::FileMarkdown,
-      16.0,
-      true,
-      false,
-      inner,
-    ),
-  )
-  for name in ["MoUI", "架构设计"] {
-    items.push(
-      shell_tree_row(
-        name,
-        @views.IconName::FileMarkdown,
-        16.0,
-        false,
-        true,
-        inner,
-      ),
-    )
-  }
-  items.push(
-    shell_tree_row("阅读", @views.IconName::Folder, 0.0, false, false, inner),
-  )
   items.push(@views.spacer(min_length=10.0, weight=0.0))
   items.push(
     @views.divider(axis=@core.Axis::Horizontal, color=shell_line, thickness=1.0),

@@ -23,17 +23,42 @@ fn parent_directory(path : String) -> String? {
 
 ///|
 fn load_document(model : Model, path : String, text : String) -> Model {
+  let directory = parent_directory(path)
+  let inside_vault = match model.vault_root {
+    Some(root) => path.has_prefix(root + "/")
+    None => false
+  }
   {
     ..model,
     session: @editor.new_session(text),
     selection: @editor.select(0, None),
     document_path: Some(path),
     saved_source: text,
-    base_dir: parent_directory(path),
+    base_dir: directory,
     status: "已打开",
     disk_conflict: false,
     source_mode: false,
     history: @editor.new_history(),
+    vault_root: if inside_vault {
+      model.vault_root
+    } else {
+      directory
+    },
+    vault_entries: if inside_vault {
+      model.vault_entries
+    } else {
+      []
+    },
+    expanded_folder: if inside_vault {
+      model.expanded_folder
+    } else {
+      None
+    },
+    expanded_entries: if inside_vault {
+      model.expanded_entries
+    } else {
+      []
+    },
   }
 }
 
@@ -206,6 +231,48 @@ fn open_wiki_target(
 }
 
 ///|
+fn vault_list_effect(
+  services : @services.AppServices,
+  path : String,
+) -> @moui.Effect[Msg] {
+  services
+  .files()
+  .list_directory(path)
+  .effect(map=result => VaultListed(path, result))
+}
+
+///|
+fn vault_folder_list_effect(
+  services : @services.AppServices,
+  path : String,
+) -> @moui.Effect[Msg] {
+  services
+  .files()
+  .list_directory(path)
+  .effect(map=result => VaultFolderListed(path, result))
+}
+
+///|
+fn pick_vault_folder_effect(
+  services : @services.AppServices,
+) -> @moui.Effect[Msg] {
+  services
+  .files()
+  .pick_directory(
+    options=@services.FileDialogOptions::new(title="打开知识库文件夹"),
+  )
+  .effect(map=result => DirectoryPicked(result))
+}
+
+///|
+fn open_vault_file_effect(
+  services : @services.AppServices,
+  path : String,
+) -> @moui.Effect[Msg] {
+  services.files().read_text(path).effect(map=result => FileRead(path, result))
+}
+
+///|
 pub fn update_with_services(
   model : Model,
   msg : Msg,
@@ -227,6 +294,108 @@ pub fn update_with_clock(
     None => 0
   }
   match msg {
+    PickVaultFolder =>
+      (
+        with_status(model, "正在选择知识库文件夹…"),
+        pick_vault_folder_effect(services),
+      )
+    DirectoryPicked(result) =>
+      match result {
+        @services.Success(path) => {
+          let next = {
+            ..model,
+            vault_root: Some(path),
+            vault_entries: [],
+            expanded_folder: None,
+            expanded_entries: [],
+          }
+          (
+            with_status(next, "已打开知识库"),
+            vault_list_effect(services, path),
+          )
+        }
+        @services.Failure(error) =>
+          (
+            with_status(
+              model,
+              file_dialog_error("无法选择知识库文件夹", error),
+            ),
+            @moui.Effect::none(),
+          )
+        @services.Cancelled =>
+          (with_status(model, "已取消打开知识库"), @moui.Effect::none())
+      }
+    VaultListed(root, result) =>
+      match result {
+        @services.Success(entries) =>
+          (
+            { ..model, vault_root: Some(root), vault_entries: entries, },
+            @moui.Effect::none(),
+          )
+        @services.Failure(error) =>
+          (
+            with_status(
+              model,
+              file_dialog_error("无法读取文件夹", error),
+            ),
+            @moui.Effect::none(),
+          )
+        @services.Cancelled => (model, @moui.Effect::none())
+      }
+    OpenVaultFile(path) =>
+      if model.dirty() {
+        (
+          with_status(model, "有未保存的修改，请先保存"),
+          @moui.Effect::none(),
+        )
+      } else {
+        (
+          with_status(model, "正在打开…"),
+          open_vault_file_effect(services, path),
+        )
+      }
+    ToggleVaultFolder(path) =>
+      match model.expanded_folder {
+        Some(current) =>
+          if current == path {
+            (
+              { ..model, expanded_folder: None, expanded_entries: [], },
+              @moui.Effect::none(),
+            )
+          } else {
+            (
+              { ..model, expanded_folder: Some(path), expanded_entries: [], },
+              vault_folder_list_effect(services, path),
+            )
+          }
+        None =>
+          (
+            { ..model, expanded_folder: Some(path), expanded_entries: [], },
+            vault_folder_list_effect(services, path),
+          )
+      }
+    VaultFolderListed(path, result) =>
+      match model.expanded_folder {
+        Some(current) =>
+          if current == path {
+            match result {
+              @services.Success(entries) =>
+                ({ ..model, expanded_entries: entries, }, @moui.Effect::none())
+              @services.Failure(error) =>
+                (
+                  with_status(
+                    model,
+                    file_dialog_error("无法读取文件夹", error),
+                  ),
+                  @moui.Effect::none(),
+                )
+              @services.Cancelled => (model, @moui.Effect::none())
+            }
+          } else {
+            (model, @moui.Effect::none())
+          }
+        None => (model, @moui.Effect::none())
+      }
     OpenFile =>
       if model.dirty() {
         (
@@ -258,8 +427,14 @@ pub fn update_with_clock(
       }
     FileRead(path, result) =>
       match result {
-        @services.Success(text) =>
-          (load_document(model, path, text), @moui.Effect::none())
+        @services.Success(text) => {
+          let next = load_document(model, path, text)
+          let effect = match next.vault_root {
+            Some(directory) => vault_list_effect(services, directory)
+            None => @moui.Effect::none()
+          }
+          (next, effect)
+        }
         @services.Failure(error) =>
           (
             with_status(model, file_dialog_error("无法读取文件", error)),
