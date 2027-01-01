@@ -89,7 +89,8 @@ test "the editor program registers the MVP shortcuts" {
     expected in [
       "Alt+Meta+1", "Alt+Meta+2", "Alt+Meta+3", "Alt+Meta+4", "Alt+Meta+5", "Alt+Meta+6",
       "Alt+Meta+7", "Alt+Meta+8", "Alt+Meta+9", "Meta+b", "Meta+i", "Meta+e", "Meta+l",
-      "Shift+Meta+x", "Shift+Meta+i", "Meta+Enter", "Meta+o", "Meta+s",
+      "Shift+Meta+X", "Shift+Meta+I", "Meta+Enter", "Meta+o", "Meta+s", "Meta+n",
+      "Shift+Meta+S",
     ] {
     assert_true(shortcuts.contains(expected))
   }
@@ -168,6 +169,87 @@ test "opening a file is blocked while there are unsaved changes" {
   )
   assert_true(next.status_line().contains("请先保存"))
   assert_true(next.dirty())
+}
+
+///|
+test "a new document starts empty, clean, and without old history" {
+  let edited = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ApplyCommand(@editor.heading(1)),
+  )
+  let undone = @app.update(edited, @app.Undo)
+  assert_true(!undone.dirty())
+  let fresh = @app.update(undone, @app.NewFile)
+  inspect(fresh.source(), content="")
+  inspect(fresh.dirty(), content="false")
+  inspect(fresh.document_label(), content="未命名")
+  assert_true(fresh.status_line().contains("新建文档"))
+  let redone = @app.update(fresh, @app.Redo)
+  inspect(redone.source(), content="")
+  let undone_fresh = @app.update(fresh, @app.Undo)
+  inspect(undone_fresh.source(), content="")
+}
+
+///|
+test "creating a new document is blocked while there are unsaved changes" {
+  let edited = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ApplyCommand(@editor.heading(1)),
+  )
+  let next = @app.update(edited, @app.NewFile)
+  assert_true(next.source() == edited.source())
+  assert_true(next.status_line().contains("请先保存"))
+  assert_true(next.dirty())
+}
+
+///|
+test "an untitled document writes to the path chosen in the save dialog" {
+  let fake = @services.FakeAppServices::new()
+  let model = @app.Model::from_markdown("正文")
+  let (next, _) = @app.update_with_services(
+    model,
+    @app.SaveDialogResult(@services.Success("/tmp/notes/new.md")),
+    fake.services(),
+  )
+  assert_true(next.status_line().contains("正在保存"))
+  let (saved, _) = @app.update_with_services(
+    next,
+    @app.FileWritten("/tmp/notes/new.md", "正文", @services.Success(())),
+    fake.services(),
+  )
+  inspect(saved.document_label(), content="new.md")
+  inspect(saved.dirty(), content="false")
+}
+
+///|
+test "save as writes to the chosen path and adopts it as the document path" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "正文")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (choosing, _) = @app.update_with_services(
+    edited,
+    @app.SaveAsFile,
+    fake.services(),
+  )
+  assert_true(choosing.status_line().contains("正在选择保存位置"))
+  let (writing, _) = @app.update_with_services(
+    choosing,
+    @app.SaveAsDialogResult(@services.Success("/tmp/notes/copy.md")),
+    fake.services(),
+  )
+  assert_true(writing.status_line().contains("正在保存"))
+  let (saved, _) = @app.update_with_services(
+    writing,
+    @app.FileWritten(
+      "/tmp/notes/copy.md",
+      writing.source(),
+      @services.Success(()),
+    ),
+    fake.services(),
+  )
+  inspect(saved.document_label(), content="copy.md")
+  inspect(saved.dirty(), content="false")
+  inspect(saved.source(), content="# 正文")
 }
 
 ///|

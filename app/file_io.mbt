@@ -37,6 +37,21 @@ fn load_document(_model : Model, path : String, text : String) -> Model {
 }
 
 ///|
+fn new_document() -> Model {
+  {
+    session: @editor.new_session(""),
+    selection: @editor.select(0, None),
+    document_path: None,
+    saved_source: "",
+    base_dir: None,
+    status: "新建文档",
+    disk_conflict: false,
+    source_mode: false,
+    history: @editor.new_history(),
+  }
+}
+
+///|
 fn mark_document_saved(model : Model, path : String, text : String) -> Model {
   {
     ..model,
@@ -66,17 +81,34 @@ fn open_dialog_effect(services : @services.AppServices) -> @moui.Effect[Msg] {
 }
 
 ///|
-fn save_dialog_effect(services : @services.AppServices) -> @moui.Effect[Msg] {
+fn save_dialog_effect(
+  services : @services.AppServices,
+  title : String,
+  default_name : String,
+  wrap : (@services.ServiceTaskResult[String]) -> Msg,
+) -> @moui.Effect[Msg] {
   services
   .files()
   .save_file(
     options=@services.FileDialogOptions::new(
-      title="保存 Markdown",
+      title~,
       filters=["md", "markdown"],
-      default_name=Some("未命名.md"),
+      default_name=Some(default_name),
     ),
   )
-  .effect(map=result => SaveDialogResult(result))
+  .effect(map=wrap)
+}
+
+///|
+fn save_default_name(model : Model) -> String {
+  match model.document_path {
+    Some(path) =>
+      match path_basename(path) {
+        "" => "未命名.md"
+        name => name
+      }
+    None => "未命名.md"
+  }
 }
 
 ///|
@@ -240,12 +272,25 @@ pub fn update_with_clock(
         None =>
           (
             with_status(model, "正在选择保存位置…"),
-            save_dialog_effect(services),
+            save_dialog_effect(services, "保存 Markdown", "未命名.md", result => {
+              SaveDialogResult(result)
+            }),
           )
       }
+    SaveAsFile =>
+      (
+        with_status(model, "正在选择保存位置…"),
+        save_dialog_effect(
+          services,
+          "另存为 Markdown",
+          save_default_name(model),
+          result => SaveAsDialogResult(result),
+        ),
+      )
     SaveDialogResult(result) =>
       match result {
-        @services.Success(path) => start_checked_write(model, path, services)
+        // 保存面板已经确认过覆盖；未命名文档没有可比较的基线，直接写入所选路径。
+        @services.Success(path) => start_write(model, path, services)
         @services.Failure(error) =>
           (
             with_status(
@@ -256,6 +301,21 @@ pub fn update_with_clock(
           )
         @services.Cancelled =>
           (with_status(model, "已取消保存"), @moui.Effect::none())
+      }
+    SaveAsDialogResult(result) =>
+      match result {
+        // 另存为同样以保存面板的覆盖确认为准，写入后再把文档路径切到新位置。
+        @services.Success(path) => start_write(model, path, services)
+        @services.Failure(error) =>
+          (
+            with_status(
+              model,
+              file_dialog_error("无法选择保存位置", error),
+            ),
+            @moui.Effect::none(),
+          )
+        @services.Cancelled =>
+          (with_status(model, "已取消另存为"), @moui.Effect::none())
       }
     SaveChecked(path, result) =>
       match result {

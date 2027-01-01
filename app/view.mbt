@@ -76,6 +76,7 @@ pub fn view(
       [
         @views.text("Noto · Markdown 编辑器 MVP").title(),
         @views.text(model.status_line()).caption(),
+        @views.button("新建  ⌘N", on_click=NewFile),
         @views.button(
           if model.in_source_mode() {
             "所见即所得"
@@ -86,6 +87,7 @@ pub fn view(
         ),
         @views.button("打开  ⌘O", on_click=OpenFile),
         @views.button("保存  ⌘S", on_click=SaveFile),
+        @views.button("另存为  ⇧⌘S", on_click=SaveAsFile),
       ],
       spacing=10.0,
       align=@views.CrossAlign::Center,

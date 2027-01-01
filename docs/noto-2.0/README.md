@@ -53,12 +53,13 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 
 已搭建 **MoonBit + MoUI 0.11.5（Skia）** 的项目骨架与最小 Markdown 编辑器 MVP：
 `app/` 经 `editor/` 适配层使用 `moui_richtext@0.11.5`，覆盖常用 Markdown 语法、本地图片
-与常用格式 / 段落快捷键；支持 `⌘O` 打开、`⌘S` 保存本地 Markdown，未保存修改时阻止打开。
+与常用格式 / 段落快捷键；支持 `⌘N` 新建、`⌘O` 打开、`⌘S` 保存、`⇧⌘S` 另存为本地 Markdown，
+未保存修改时阻止打开 / 新建；已接入源码模式切换、维基链接、撤销重做与磁盘冲突检测。
 仓库工程前置已完成：目标目录分层、依赖边界校验脚本、
 统一校验入口 `./scripts/verify.sh` 与 GitHub Actions CI（格式、检查、测试、macOS 构建、
 CLI 冒烟），见 [仓库结构、构建与 CI](./08-engineering.md)。
-当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片与文件打开 / 保存已完成，
-下一步补真实窗口交互、中文输入法实测与字节级往返校验（见 [开发阶段](./05-roadmap.md) Phase 0）。
-业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
+当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片、文件打开 / 保存 / 新建 / 另存为与
+字节级往返回归测试已完成，下一步补中文输入法实测、真实窗口完整往返验证与 Mermaid 支持
+（见 [开发阶段](./05-roadmap.md) Phase 0）。业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
 依赖版本固定在 `moon.mod` 与 `moui.project.json`；详见 [技术架构](./04-architecture.md)
 与 [开发阶段](./05-roadmap.md)。

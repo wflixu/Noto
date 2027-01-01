@@ -59,11 +59,19 @@ fn apply_msg(model : Model, msg : Msg, at_ms : Int64) -> Model {
         Some((session, selection)) => { ..model, session, selection, }
         None => model
       }
+    NewFile =>
+      if model.dirty() {
+        with_status(model, "有未保存的修改，请先保存")
+      } else {
+        new_document()
+      }
     OpenFile
     | SaveFile
+    | SaveAsFile
     | OpenDialogResult(_)
     | FileRead(_, _)
     | SaveDialogResult(_)
+    | SaveAsDialogResult(_)
     | SaveChecked(_, _)
     | OverwriteFile
     | ReloadFile

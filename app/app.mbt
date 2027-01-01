@@ -110,16 +110,20 @@ fn shortcut_commands() -> Array[@moui.ProgramCommand[Msg]] {
     ),
     host_command(
       "删除线",
-      "x",
+      "X",
       meta_shift(),
       ApplyCommand(@editor.strikethrough()),
     ),
     host_command("链接", "l", meta(), ApplyCommand(@editor.link())),
-    host_command("图片", "i", meta_shift(), ApplyCommand(@editor.image())),
+    host_command("图片", "I", meta_shift(), ApplyCommand(@editor.image())),
     host_command("勾选当前任务", "Enter", meta(), ToggleCurrentTask),
     host_command("撤销", "z", meta(), Undo),
-    host_command("重做", "z", meta_shift(), Redo),
+    host_command("重做", "Z", meta_shift(), Redo),
+    host_command("新建", "n", meta(), NewFile),
     host_command("打开", "o", meta(), OpenFile),
     host_command("保存", "s", meta(), SaveFile),
+    // macOS reports Shift+letter as the uppercase character in
+    // charactersIgnoringModifiers; shortcuts compare the key literally.
+    host_command("另存为", "S", meta_shift(), SaveAsFile),
   ]
 }

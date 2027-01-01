@@ -18,8 +18,10 @@
 
 - 工程前置（已完成）：目录分层、依赖边界校验、`./scripts/verify.sh`、GitHub Actions CI。
 - **第一优先：编辑器垂直切片（进行中）。** `wzzc-dev/moui_richtext` 0.11.5 已接入：最小窗口
-  已能显示 / 编辑常用 Markdown、显示本地图片、打开与保存本地文件；仍需完成源码模式切换验证、
-  中文输入法实测与未编辑区域的字节级往返校验。
+  已能显示 / 编辑常用 Markdown、显示本地图片、打开 / 保存 / 新建 / 另存为本地文件；已接入源码模式
+  切换、维基链接、撤销重做、保存前磁盘冲突检测与未保存修改保护。已加入 CRLF、Frontmatter、公式、
+  Mermaid、HTML、任务列表等语料的字节级往返回归测试；仍需完成中文输入法实测、真实窗口文件对话框
+  完整往返与更大语料的往返验证。
 - 编辑器验证重点：
   - `Markdown → Parse → Edit → Serialize → Markdown` 往返，未编辑区域字节不变；
     Frontmatter、HTML 块、数学公式、Mermaid 等扩展语法不被破坏。

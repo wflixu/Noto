@@ -138,8 +138,9 @@
 
 ## 12. 后续与未覆盖
 
-- 原型是浏览器端的状态模拟；真实文件读写、SQLite 索引、Markdown 往返、
-  Agent CLI 等仍处于框架阶段，见 [技术架构](./04-architecture.md) 与 [开发阶段](./05-roadmap.md)。
-- 编辑器计划接入 `moui_richtext` / MoMark，尚未接入；界面需要在 Phase 0
-  技术验证之后映射到 MoUI 实现。
+- 原型是浏览器端的状态模拟；真实文件读写与最小字节级往返验证已落地，SQLite 索引、
+  完整 Markdown 往返语料、Agent CLI 等仍处于框架阶段，见
+  [技术架构](./04-architecture.md) 与 [开发阶段](./05-roadmap.md)。
+- 编辑器已通过 `moui_richtext`（经 `editor/` 适配层）接入最小 MVP；当前仍以单文档编辑器为主，
+  三栏外壳、文件树等完整界面尚未映射到 MoUI 实现。
 - 大纲的标题折叠、标签管理、集合编辑等仍按功能地图的优先级推进。

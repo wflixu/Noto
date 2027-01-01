@@ -3,9 +3,10 @@
 > 状态：工程前置（2027-01-01）。本文记录目录分层、包依赖规则、本地构建与 CI 约定，
 > 不涉及业务功能实现。
 >
-> 当前 `app/` 是最小 Markdown 编辑器 MVP（可打开 / 保存本地 Markdown，也内置示例文档），
-> `editor/` 是其 `moui_richtext` 适配层；CLI 仍只有 `--version` / `--help`。`core/`、
-> `infrastructure/`、`tests/` 目录已预留，具体包在首次有实际逻辑时创建。
+> 当前 `app/` 是最小 Markdown 编辑器 MVP（可新建 / 打开 / 保存 / 另存为本地 Markdown，
+> 支持源码模式、维基链接、撤销重做与磁盘冲突检测，也内置示例文档），`editor/` 是其
+> `moui_richtext` 适配层；CLI 仍只有 `--version` / `--help`。`core/`、`infrastructure/`、
+> `tests/` 目录已预留，具体包在首次有实际逻辑时创建。
 
 ## 1. 基线版本
 
@@ -191,7 +192,7 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
 
 ## 6. 构建与发布
 
-- 当前只验证调试构建与 CLI 冒烟；没有发布工作流。
+- 当前验证调试构建、CLI 冒烟与本地未签名打包；没有发布工作流。
 - 本地可以打包：`./scripts/package-app.sh` 调用
   `moui package macos . --name Noto --bundle-id cn.wflixu.noto --icon assets/AppIcon.icns`，
   产物为 `dist/macos/Noto.app`（未签名、未公证，仅本机验证用）。图标源与生成脚本为
@@ -206,9 +207,10 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
 | 层次 | 位置 | 说明 |
 | --- | --- | --- |
 | 单元测试 | 与实现同包（`*_test.mbt`） | 每个 `core` 纯逻辑模块独立测试；不依赖 GUI |
-| App 测试 | `app/*_test.mbt` | 状态迁移与纯视图逻辑；当前 2 个骨架测试 |
+| App 测试 | `app/*_test.mbt` | 当前 35 项：状态迁移、文件新建 / 打开 / 保存 / 另存为、磁盘冲突、撤销重做、快捷键与交互回归 |
+| Editor 往返测试 | `editor/roundtrip_test.mbt` | 当前 3 项：CRLF、Frontmatter、公式、Mermaid、HTML、任务列表未编辑区域逐字节保持 |
 | CLI 契约测试 | `tests/cli/`（后续） | 参数、JSON、退出码、路径边界、`--if-match`、无头运行 |
-| Markdown 往返语料 | `tests/fixtures/markdown/`（后续） | 长期回归资产，覆盖 04-architecture 第 5.3 节列出的语法 |
+| Markdown 往返语料 | `editor/roundtrip_test.mbt`（最小语料）；`tests/fixtures/markdown/`（后续扩展） | 长期回归资产，覆盖 04-architecture 第 5.3 节列出的语法 |
 | 测试 Vault | `tests/fixtures/vaults/`（后续） | 临时目录复制后使用，覆盖外部修改、冲突、重命名 |
 
 当前 CI 的自动化入口是 `./scripts/verify.sh`；新增测试资产时优先扩充它而不是另起一套命令。

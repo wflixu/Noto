@@ -9,11 +9,14 @@ pub(all) enum Msg {
   CommandClick(Int32)
   Undo
   Redo
+  NewFile
   OpenFile
   SaveFile
+  SaveAsFile
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
   SaveDialogResult(@services.ServiceTaskResult[String])
+  SaveAsDialogResult(@services.ServiceTaskResult[String])
   SaveChecked(String, @services.ServiceTaskResult[String])
   OverwriteFile
   ReloadFile
