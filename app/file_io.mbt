@@ -30,6 +30,7 @@ fn load_document(_model : Model, path : String, text : String) -> Model {
     saved_source: text,
     base_dir: parent_directory(path),
     status: "已打开",
+    disk_conflict: false,
   }
 }
 
@@ -41,6 +42,7 @@ fn mark_document_saved(model : Model, path : String, text : String) -> Model {
     saved_source: text,
     base_dir: parent_directory(path),
     status: "已保存",
+    disk_conflict: false,
   }
 }
 
@@ -83,11 +85,36 @@ fn start_write(
 ) -> (Model, @moui.Effect[Msg]) {
   let text = @editor.source(model.session)
   (
-    with_status(model, "正在保存…"),
+    with_status({ ..model, disk_conflict: false, }, "正在保存…"),
     services
     .files()
     .write_text(path, text)
     .effect(map=result => FileWritten(path, text, result)),
+  )
+}
+
+///|
+/// 写盘之前先读磁盘：只有磁盘内容仍等于上次读取 / 保存的基线时才允许覆盖。
+/// 另存到当前文档之外的路径时，磁盘上已有的任何内容都算冲突，避免静默覆盖别的文件。
+fn disk_conflicts(model : Model, path : String, disk : String) -> Bool {
+  match model.document_path {
+    Some(current) => current != path || disk != model.saved_source
+    None => true
+  }
+}
+
+///|
+fn start_checked_write(
+  model : Model,
+  path : String,
+  services : @services.AppServices,
+) -> (Model, @moui.Effect[Msg]) {
+  (
+    with_status(model, "正在检查磁盘…"),
+    services
+    .files()
+    .read_text(path)
+    .effect(map=result => SaveChecked(path, result)),
   )
 }
 
@@ -141,7 +168,7 @@ pub fn update_with_services(
       }
     SaveFile =>
       match model.document_path {
-        Some(path) => start_write(model, path, services)
+        Some(path) => start_checked_write(model, path, services)
         None =>
           (
             with_status(model, "正在选择保存位置…"),
@@ -150,7 +177,7 @@ pub fn update_with_services(
       }
     SaveDialogResult(result) =>
       match result {
-        @services.Success(path) => start_write(model, path, services)
+        @services.Success(path) => start_checked_write(model, path, services)
         @services.Failure(error) =>
           (
             with_status(
@@ -161,6 +188,42 @@ pub fn update_with_services(
           )
         @services.Cancelled =>
           (with_status(model, "已取消保存"), @moui.Effect::none())
+      }
+    SaveChecked(path, result) =>
+      match result {
+        @services.Success(disk) =>
+          if disk_conflicts(model, path, disk) {
+            (
+              {
+                ..model,
+                disk_conflict: true,
+                status: "磁盘上的文件已被外部修改，未覆盖",
+              },
+              @moui.Effect::none(),
+            )
+          } else {
+            start_write(model, path, services)
+          }
+        // 读不到磁盘内容（多为文件不存在）时无法比对，交给写入本身报告错误。
+        @services.Failure(_) => start_write(model, path, services)
+        @services.Cancelled =>
+          (with_status(model, "已取消保存"), @moui.Effect::none())
+      }
+    OverwriteFile =>
+      match model.document_path {
+        Some(path) => start_write(model, path, services)
+        None => (model, @moui.Effect::none())
+      }
+    ReloadFile =>
+      match model.document_path {
+        Some(path) => {
+          let effect = services
+            .files()
+            .read_text(path)
+            .effect(map=result => FileRead(path, result))
+          (with_status(model, "正在重新载入…"), effect)
+        }
+        None => (model, @moui.Effect::none())
       }
     FileWritten(path, text, result) =>
       match result {

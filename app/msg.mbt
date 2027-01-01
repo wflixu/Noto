@@ -10,5 +10,8 @@ pub(all) enum Msg {
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
   SaveDialogResult(@services.ServiceTaskResult[String])
+  SaveChecked(String, @services.ServiceTaskResult[String])
+  OverwriteFile
+  ReloadFile
   FileWritten(String, String, @services.ServiceTaskResult[Unit])
 }

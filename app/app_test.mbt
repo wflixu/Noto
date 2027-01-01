@@ -207,3 +207,114 @@ test "clicking a non-task prefix keeps the source unchanged" {
   let next = @app.update(model, @app.ToggleTaskAt(2))
   inspect(next.source(), content="- 列表")
 }
+
+///|
+fn loaded_model(
+  fake : @services.FakeAppServices,
+  path : String,
+  text : String,
+) -> @app.Model {
+  let (model, _) = @app.update_with_services(
+    @app.Model::from_markdown(""),
+    @app.FileRead(path, @services.Success(text)),
+    fake.services(),
+  )
+  model
+}
+
+///|
+test "saving an opened document checks the disk before writing" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "正文")
+  let (next, _) = @app.update_with_services(
+    model,
+    @app.SaveFile,
+    fake.services(),
+  )
+  assert_true(next.status_line().contains("正在检查磁盘"))
+  assert_true(!next.has_conflict())
+}
+
+///|
+test "saving is blocked when the file changed on disk" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "磁盘旧内容")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (next, _) = @app.update_with_services(
+    edited,
+    @app.SaveChecked("/tmp/notes/demo.md", @services.Success("外部新内容")),
+    fake.services(),
+  )
+  assert_true(next.has_conflict())
+  assert_true(next.source() == edited.source())
+  assert_true(next.status_line().contains("外部修改"))
+}
+
+///|
+test "saving proceeds when the disk still matches the saved baseline" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "正文")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (next, _) = @app.update_with_services(
+    edited,
+    @app.SaveChecked("/tmp/notes/demo.md", @services.Success("正文")),
+    fake.services(),
+  )
+  assert_true(!next.has_conflict())
+  assert_true(next.status_line().contains("正在保存"))
+}
+
+///|
+test "saving to another path that already has content is treated as a conflict" {
+  let fake = @services.FakeAppServices::new()
+  let model = @app.Model::from_markdown("新文档")
+  let (next, _) = @app.update_with_services(
+    model,
+    @app.SaveChecked(
+      "/tmp/notes/existing.md",
+      @services.Success("已有内容"),
+    ),
+    fake.services(),
+  )
+  assert_true(next.has_conflict())
+  assert_true(next.source() == "新文档")
+}
+
+///|
+test "overwrite saves after a conflict and clears the conflict flag" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "磁盘旧内容")
+  let (conflicted, _) = @app.update_with_services(
+    model,
+    @app.SaveChecked("/tmp/notes/demo.md", @services.Success("外部新内容")),
+    fake.services(),
+  )
+  assert_true(conflicted.has_conflict())
+  let (next, _) = @app.update_with_services(
+    conflicted,
+    @app.OverwriteFile,
+    fake.services(),
+  )
+  assert_true(!next.has_conflict())
+  assert_true(next.status_line().contains("正在保存"))
+}
+
+///|
+test "reloading replaces local edits with the disk version" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "磁盘旧内容")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (conflicted, _) = @app.update_with_services(
+    edited,
+    @app.SaveChecked("/tmp/notes/demo.md", @services.Success("外部新内容")),
+    fake.services(),
+  )
+  let (next, _) = @app.update_with_services(
+    conflicted,
+    @app.FileRead("/tmp/notes/demo.md", @services.Success("外部新内容")),
+    fake.services(),
+  )
+  inspect(next.source(), content="外部新内容")
+  inspect(next.dirty(), content="false")
+  assert_true(!next.has_conflict())
+}

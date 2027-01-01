@@ -33,6 +33,9 @@ pub fn update(model : Model, msg : Msg) -> Model {
     | OpenDialogResult(_)
     | FileRead(_, _)
     | SaveDialogResult(_)
+    | SaveChecked(_, _)
+    | OverwriteFile
+    | ReloadFile
     | FileWritten(_, _, _) => model
   }
 }

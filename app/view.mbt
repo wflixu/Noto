@@ -6,7 +6,8 @@ pub fn view(
   let viewport = environment.viewport_size()
   let width = viewport.width.max(520.0)
   let height = viewport.height.max(360.0)
-  let header_height = 172.0
+  let conflict = model.has_conflict()
+  let header_height = if conflict { 212.0 } else { 172.0 }
   let editor_height = (height - header_height).max(200.0)
   let paper = @core.Color::from_argb(0xFFFBF9F4)
   let ink = @core.Color::from_argb(0xFF2C2A26)
@@ -70,26 +71,44 @@ pub fn view(
     align=@views.CrossAlign::Center,
   )
 
+  let header_children = [
+    @views.row(
+      [
+        @views.text("Noto · Markdown 编辑器 MVP").title(),
+        @views.text(model.status_line()).caption(),
+        @views.button("打开  ⌘O", on_click=OpenFile),
+        @views.button("保存  ⌘S", on_click=SaveFile),
+      ],
+      spacing=10.0,
+      align=@views.CrossAlign::Center,
+    ),
+    @views.column(
+      [inline_toolbar, block_toolbar],
+      spacing=6.0,
+      justify=@views.MainAlign::Start,
+      align=@views.CrossAlign::Start,
+    ),
+  ]
+  if conflict {
+    header_children.push(
+      @views.row(
+        [
+          @views.text("磁盘上的文件已被外部修改").caption(),
+          @views.button(
+            "重新载入磁盘版本（丢弃本地修改）",
+            on_click=ReloadFile,
+          ),
+          @views.button("覆盖保存", on_click=OverwriteFile),
+        ],
+        spacing=10.0,
+        align=@views.CrossAlign::Center,
+      ),
+    )
+  }
+
   let header = @views.container(
     @views.column(
-      [
-        @views.row(
-          [
-            @views.text("Noto · Markdown 编辑器 MVP").title(),
-            @views.text(model.status_line()).caption(),
-            @views.button("打开  ⌘O", on_click=OpenFile),
-            @views.button("保存  ⌘S", on_click=SaveFile),
-          ],
-          spacing=10.0,
-          align=@views.CrossAlign::Center,
-        ),
-        @views.column(
-          [inline_toolbar, block_toolbar],
-          spacing=6.0,
-          justify=@views.MainAlign::Start,
-          align=@views.CrossAlign::Start,
-        ),
-      ],
+      header_children,
       spacing=10.0,
       justify=@views.MainAlign::Start,
       align=@views.CrossAlign::Start,

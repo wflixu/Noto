@@ -6,6 +6,7 @@ pub struct Model {
   saved_source : String
   base_dir : String?
   status : String
+  disk_conflict : Bool
 }
 
 ///|
@@ -63,6 +64,36 @@ fn sample_markdown() -> String {
 }
 
 ///|
+/// Locate the directory that holds the built-in sample's relative image.
+/// Running from the repository (moon run) uses the current directory; a
+/// packaged Noto.app carries the same file under Contents/Resources.
+fn sample_base_dir() -> String? {
+  let has_sample_image = dir => @fs.path_exists(dir + "/assets/demo-banner.png")
+  match @env.current_dir() {
+    Some(dir) => if has_sample_image(dir) { return Some(dir) }
+    None => ()
+  }
+  match @env.args() {
+    [executable, ..] =>
+      match parent_directory(executable) {
+        Some(macos_dir) =>
+          match parent_directory(macos_dir) {
+            Some(contents_dir) => {
+              let resources = contents_dir + "/Resources"
+              if has_sample_image(resources) {
+                return Some(resources)
+              }
+              None
+            }
+            None => None
+          }
+        None => None
+      }
+    _ => None
+  }
+}
+
+///|
 pub fn Model::new() -> Model {
   let source = sample_markdown()
   {
@@ -70,8 +101,9 @@ pub fn Model::new() -> Model {
     selection: @editor.select(0, None),
     document_path: None,
     saved_source: source,
-    base_dir: None,
+    base_dir: sample_base_dir(),
     status: "示例文档",
+    disk_conflict: false,
   }
 }
 
@@ -84,6 +116,7 @@ pub fn Model::from_markdown(source : String) -> Model {
     saved_source: source,
     base_dir: None,
     status: "示例文档",
+    disk_conflict: false,
   }
 }
 
@@ -100,6 +133,12 @@ pub fn Model::caret(self : Model) -> Int32 {
 ///|
 pub fn Model::dirty(self : Model) -> Bool {
   @editor.source(self.session) != self.saved_source
+}
+
+///|
+/// 上一次保存被拦下：磁盘内容与上次读取 / 保存的基线不一致。
+pub fn Model::has_conflict(self : Model) -> Bool {
+  self.disk_conflict
 }
 
 ///|

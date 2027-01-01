@@ -28,11 +28,13 @@ pub struct Model {
   saved_source : String
   base_dir : String?
   status : String
+  disk_conflict : Bool
 }
 pub fn Model::caret(Self) -> Int32
 pub fn Model::dirty(Self) -> Bool
 pub fn Model::document_label(Self) -> String
 pub fn Model::from_markdown(String) -> Self
+pub fn Model::has_conflict(Self) -> Bool
 pub fn Model::new() -> Self
 pub fn Model::source(Self) -> String
 pub fn Model::status_line(Self) -> String
@@ -48,6 +50,9 @@ pub(all) enum Msg {
   OpenDialogResult(@services.ServiceTaskResult[String])
   FileRead(String, @services.ServiceTaskResult[String])
   SaveDialogResult(@services.ServiceTaskResult[String])
+  SaveChecked(String, @services.ServiceTaskResult[String])
+  OverwriteFile
+  ReloadFile
   FileWritten(String, String, @services.ServiceTaskResult[Unit])
 }
 
