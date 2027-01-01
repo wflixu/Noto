@@ -1,5 +1,9 @@
 # Noto
 
+<p align="center">
+  <img src="./assets/icon.svg" width="96" alt="Noto app icon" />
+</p>
+
 Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源的个人知识库：
 迷你版、定制版 Obsidian，常用 Obsidian 能力直接内置，不做插件系统；
 通过 Agent CLI 让外部 AI Agent 操作笔记，不在应用内接模型。
@@ -48,7 +52,8 @@ Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源�
 | `cmd/noto/` | Agent CLI 可执行入口 |
 | `scripts/` | 依赖边界检查与本地 / CI 统一校验脚本 |
 | `.github/workflows/` | GitHub Actions CI |
-| `assets/AppIcon.icns` | Noto 应用图标（暖纸、墨色 N、琥珀光标） |
+| `assets/icon.svg` | Noto 应用图标（唯一源：墨色底板、暖纸与琥珀书签） |
+| `assets/app-icon.png` / `assets/AppIcon.icns` | 由 `icon.svg` 生成的 1024 PNG 与 macOS 图标包 |
 | `design/` | 界面交互原型与预览图 |
 | `docs/noto-2.0/` | 当前产品与技术设计文档 |
 | `.moui/dev.mjs` | `moui dev` 生成的开发辅助脚本 |

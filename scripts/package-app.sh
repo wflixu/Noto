@@ -21,4 +21,6 @@ moui package macos . \
 APP="$OUTPUT/Noto.app"
 mkdir -p "$APP/Contents/Resources/assets"
 cp "assets/demo-banner.png" "$APP/Contents/Resources/assets/demo-banner.png"
+cp "assets/icon.svg" "$APP/Contents/Resources/assets/icon.svg"
+cp "assets/app-icon.png" "$APP/Contents/Resources/assets/app-icon.png"
 echo "bundled sample asset -> $APP/Contents/Resources/assets/demo-banner.png"

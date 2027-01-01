@@ -99,6 +99,21 @@ fn shell_row_fill(
 }
 
 ///|
+fn shell_app_icon_path() -> String? {
+  match sample_base_dir() {
+    Some(directory) => {
+      let path = directory + "/assets/app-icon.png"
+      if @fs.path_exists(path) {
+        Some(path)
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
 fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
   let left = shell_row_fill(
     @views.row(
@@ -113,11 +128,20 @@ fn shell_topbar(_model : Model, width : Double) -> @moui.View[Msg] {
     130.0,
     shell_titlebar,
   )
+  let brand_icon = match shell_app_icon_path() {
+    Some(path) =>
+      @views.image(
+        path,
+        width=20.0,
+        height=20.0,
+        corner_radius=4.0,
+        accessibility_label="Noto",
+      )
+    None =>
+      @views.icon(@views.IconName::FileMarkdown, size=17.0, color=shell_accent)
+  }
   let brand = @views.row(
-    [
-      @views.icon(@views.IconName::FileMarkdown, size=17.0, color=shell_accent),
-      @views.text("Noto").foreground(shell_ink2),
-    ],
+    [brand_icon, @views.text("Noto").foreground(shell_ink2)],
     spacing=7.0,
     justify=@views.MainAlign::Center,
     align=@views.CrossAlign::Center,
