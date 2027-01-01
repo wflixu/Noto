@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wflixu/noto/editor"
+
+import {
+  "wzzc-dev/moui/core",
+  "wzzc-dev/moui_richtext",
+}
+
+// Values
+pub const WIKI_SCHEME : String = "noto-wiki:"
+
+pub fn apply_command(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection, @moui_richtext.MarkdownEditorCommand, history? : @moui_richtext.MarkdownEditHistory?, at_ms? : Int64) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)
+
+pub fn apply_transaction(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditTransaction, history? : @moui_richtext.MarkdownEditHistory?, selection_before? : @moui_richtext.MarkdownEditorSelection?, at_ms? : Int64) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)
+
+pub fn bold() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn bullet_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn code_block() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn[Msg] editor_view(session~ : @moui_richtext.MarkdownDocumentSession, selection~ : @moui_richtext.MarkdownEditorSelection, on_transaction~ : (@moui_richtext.MarkdownEditTransaction) -> Msg, on_selection_change~ : (Int32, @core.TextRange?) -> Msg, placeholder~ : String, size~ : @core.Size, font~ : @core.FontSpec, foreground~ : @core.Color, placeholder_color~ : @core.Color, background~ : @core.Brush, cursor_color~ : @core.Color, on_prefix_click~ : (Int32) -> Msg, on_command_click~ : (Int32) -> Msg, source_mode~ : Bool, base_dir? : String?) -> @core.View[Msg]
+
+pub fn heading(Int32) -> @moui_richtext.MarkdownEditorCommand
+
+pub fn image() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn inline_code() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn italic() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn link() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn link_target_at(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection) -> String?
+
+pub fn new_history() -> @moui_richtext.MarkdownEditHistory
+
+pub fn new_session(String) -> @moui_richtext.MarkdownDocumentSession
+
+pub fn ordered_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn quote() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn redo(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditHistory) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+pub fn select(Int32, @core.TextRange?) -> @moui_richtext.MarkdownEditorSelection
+
+pub fn selection_caret(@moui_richtext.MarkdownEditorSelection) -> Int32
+
+pub fn set_image_metrics_reader((String) -> Bytes?) -> Unit
+
+pub fn source(@moui_richtext.MarkdownDocumentSession) -> String
+
+pub fn strikethrough() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn table() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn task_list() -> @moui_richtext.MarkdownEditorCommand
+
+pub fn text_input_transaction(String, String, Int32) -> @moui_richtext.MarkdownEditTransaction
+
+pub fn toggle_current_task(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection, history? : @moui_richtext.MarkdownEditHistory?, at_ms? : Int64) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+pub fn toggle_task_at(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection, Int32, history? : @moui_richtext.MarkdownEditHistory?, at_ms? : Int64) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+pub fn undo(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditHistory) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+pub fn wiki_target(String) -> String?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @moui_richtext {type MarkdownDocumentSession}
+
+pub using @moui_richtext {type MarkdownEditHistory}
+
+pub using @moui_richtext {type MarkdownEditTransaction}
+
+pub using @moui_richtext {type MarkdownEditorCommand}
+
+pub using @moui_richtext {type MarkdownEditorSelection}
+
+// Traits

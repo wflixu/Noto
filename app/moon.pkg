@@ -1,7 +1,11 @@
 import {
-  "wzzc-dev/moui/views",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
   "wzzc-dev/moui",
+  "wzzc-dev/moui/core",
   "wzzc-dev/moui/services",
+  "wzzc-dev/moui/views",
+  "wflixu/noto/editor",
 }
 
 supported_targets = "native"

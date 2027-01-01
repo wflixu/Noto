@@ -3,7 +3,7 @@
   "id": "noto",
   "title": "Noto",
   "module": "wflixu/noto",
-  "mouiVersion": "0.11.4",
+  "mouiVersion": "0.11.5",
   "renderer": "skia",
   "platforms": [
     "macos"

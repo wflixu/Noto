@@ -10,7 +10,7 @@
 | 编程语言 | MoonBit | 方向已定 |
 | UI 框架 | MoUI | 方向已定 |
 | Native Renderer | Skia（MoUI 原生主线） | 首选，Phase 0 验证 |
-| 编辑器 | MoMark / moui_richtext，经 Noto Adapter 接入 | 首选，Phase 0 验证 |
+| 编辑器 | `wzzc-dev/moui_richtext` 0.11.5（`MarkdownDocumentSession` + controlled editor），经 Noto Editor Adapter 接入；MoMark 作参考实现 | 已加依赖，Phase 0 验证往返 |
 | 状态管理 | MoUI 的 TEA：Model / Msg / update / Effect / Subscription | 方向已定 |
 | Agent 自动化 | 独立 CLI（暂定名 `noto`），与 App 共用 Core | 方向已定 |
 | 正文存储 | Markdown 文件 | 确定 |
@@ -56,48 +56,72 @@ Platform（macOS 文件系统、文件监听）
 外部 Agent 的路径是：`Agent → noto CLI → Knowledge Core`，与 App 使用同一套 Core；
 模型与网络请求都在 Noto 之外，不由 Noto 发起。详见 [Agent CLI 与 AI 接入](./03-agent-cli.md)。
 
-## 3. 项目结构（拟定）
+## 3. 项目结构（目标）
+
+仓库使用单一 MoonBit 模块 `wflixu/noto`，包路径即目录路径。完整的分层规则、
+构建命令与 CI 约定见 [仓库结构、构建与 CI](./08-engineering.md)。
 
 ```text
-noto/
-├── app/
-│   ├── model.mbt
-│   ├── msg.mbt
-│   ├── update.mbt
-│   ├── effect.mbt
-│   ├── subscriptions.mbt
-│   ├── view.mbt
-│   ├── shell/              # 三栏布局、侧栏、标签页、Inspector
-│   ├── editor/             # 编辑器视图、命令、快捷键
-│   ├── search/
-│   ├── daily_notes/
-│   ├── graph/
-│   └── settings/
-├── cmd/noto/               # `noto` CLI：参数解析、JSON 输出、退出码
-├── core/                   # 纯逻辑，不依赖 MoUI
-│   ├── workspace/
-│   ├── document/
-│   ├── filesystem/
-│   ├── indexing/
-│   ├── search/
-│   ├── links/
-│   ├── backlinks/
-│   ├── tags/
-│   ├── attachments/
-│   └── templates/
-├── infrastructure/
-│   ├── sqlite/
-│   ├── file_watcher/
-│   ├── file_storage/
-│   ├── ipc/                # CLI 与运行中 App 的打开 / 定位通信
-│   └── platform/
-├── platform/
-│   └── macos_skia/
-│       └── main.mbt
-└── moon.mod
+Noto/
+├── app/                         # MoUI TEA 应用：Model/Msg/update/view（当前为最小编辑器 MVP）
+├── editor/                      # Noto Editor Adapter：唯一导入 moui_richtext 的层（当前已接入 MVP）
+├── core/                        # 纯领域逻辑，不依赖 MoUI 与平台 IO
+│   ├── vault/                   # 工作空间、路径、忽略规则
+│   ├── document/                # 笔记身份、路径/标题、内容哈希与冲突判定
+│   ├── markdown/                # 标题、标签、Wiki Link、Frontmatter 扫描与原始位置
+│   ├── links/                   # 链接解析、别名、锚点、歧义与反向链接
+│   ├── tags/                    # 标签规范化与聚合
+│   ├── outline/                 # 大纲结构
+│   ├── daily/                   # 日期规则、日期格式、一天一篇路径计算
+│   ├── search/                  # 查询语义、排序与过滤（不依赖 SQLite）
+│   ├── templates/               # 模板变量
+│   ├── collections/             # 集合定义与筛选（P2）
+│   └── graph/                   # 图谱节点与边（后续）
+├── infrastructure/              # 平台与 IO 适配器
+│   ├── fs/                      # 原子写、哈希、目录扫描
+│   ├── sqlite/                  # SQLite + FTS5 索引缓存（Phase 0 验证）
+│   ├── watcher/                 # 文件监听
+│   ├── appdata/                 # 应用支持目录、窗口状态、最近打开
+│   └── ipc/                     # CLI 与运行中 App 的打开 / 定位
+├── cmd/noto/                    # `noto` CLI：参数解析、JSON 输出、退出码
+├── macos_skia/                  # macOS 原生入口，只装配 app
+├── tests/                       # 跨包测试与回归资产：Markdown 语料、测试 Vault、CLI 端到端
+├── scripts/                     # 本地与 CI 脚本（目录边界检查、统一校验）
+├── design/                      # HTML 交互原型与预览图（仅设计参考，不参与构建）
+├── docs/noto-2.0/               # 产品与技术设计文档
+├── .github/workflows/ci.yml     # CI
+└── moon.mod / moon.work / moui.project.json
 ```
 
+依赖方向：
+
+```text
+macos_skia ──▶ app ──┬──▶ core
+                     ├──▶ editor ──▶ core
+                     └──▶ infrastructure ──▶ core
+
+cmd/noto ─────────────────┬──▶ core
+                          └──▶ infrastructure
+```
+
+- `core` 不得导入 MoUI、平台入口、`app`、`editor`、`infrastructure` 或 `cmd`。
+- `infrastructure` 实现 `core` 定义的端口，不承载业务规则，不导入 UI。
+- `editor` 封装 MoMark / `moui_richtext`；只有这一层导入编辑器库。
+- `app` 是 MoUI TEA 组合根，可导入 `core`、`editor`、`infrastructure`。
+- `cmd/noto` 只依赖 `core` 与 `infrastructure`，无头运行，不导入 App 或 MoUI。
+- `macos_skia` 保持薄，只装配 `app`。
+- 上述内部依赖规则由 `scripts/check-architecture.py` 校验，`./scripts/verify.sh` 与 CI 都会执行。
+
+> 当前包为 `app/`、`editor/`、`cmd/noto/`、`macos_skia/`，其中 `editor/` 已是最小适配器、
+> `app/` 已是最小编辑器 MVP。`core/`、`infrastructure/`、`tests/` 目录已预留，具体子包在首次有
+> 实际逻辑时创建，不在仓库里预建空包；其他子包按需创建。
+
 ## 4. 应用状态与消息
+
+> 当前 `app/` 是编辑器 MVP + 三栏主界面框架（session、selection、文档路径、保存基线、图片 base_dir、
+> 源码模式、磁盘冲突、撤销历史、状态提示，以及左右栏可见性与右侧「文档 / 图谱」标签状态）；
+> 完整界面结构与状态拆分
+> 以 [界面设计](./07-ui-design.md) 为准，下面给出 TEA 状态的目标划分，随功能实现逐步落位。
 
 采用显式 TEA：
 
