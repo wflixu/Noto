@@ -43,7 +43,7 @@ Noto 2.0 是一个轻量、原生、以本地 Markdown 为唯一正文数据源�
 | `cmd/noto/` | Agent CLI 可执行入口 |
 | `scripts/` | 依赖边界检查与本地 / CI 统一校验脚本 |
 | `.github/workflows/` | GitHub Actions CI |
-| `assets/icon.svg` | Noto 应用图标 |
+| `assets/AppIcon.icns` | Noto 应用图标（暖纸、墨色 N、琥珀光标） |
 | `design/` | 界面交互原型与预览图 |
 | `docs/noto-2.0/` | 当前产品与技术设计文档 |
 | `.moui/dev.mjs` | `moui dev` 生成的开发辅助脚本 |
@@ -88,12 +88,19 @@ moui doctor
 # 更新依赖
 moon update
 
-# 运行 macOS 应用
+# 运行 macOS 应用（调试入口，Dock 中显示为进程图标）
 moon run macos_skia --target native
 
 # 构建 / 检查
 moon build macos_skia --target native
 moon test app --target native
+
+# 打包成可双击的 Noto.app（含自定义图标，产物在 dist/macos/Noto.app）
+./scripts/package-app.sh
+open dist/macos/Noto.app
+
+# 重新生成应用图标（可选，需要 Pillow 与 macOS iconutil）
+python3 scripts/make-icon.py
 
 # Agent CLI 骨架
 moon run cmd/noto --target native -- --version --json

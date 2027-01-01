@@ -5,6 +5,10 @@ pub(all) enum Msg {
   ApplyCommand(@editor.MarkdownEditorCommand)
   ToggleCurrentTask
   ToggleTaskAt(Int32)
+  ToggleSourceMode
+  CommandClick(Int32)
+  Undo
+  Redo
   OpenFile
   SaveFile
   OpenDialogResult(@services.ServiceTaskResult[String])

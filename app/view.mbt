@@ -76,6 +76,14 @@ pub fn view(
       [
         @views.text("Noto · Markdown 编辑器 MVP").title(),
         @views.text(model.status_line()).caption(),
+        @views.button(
+          if model.in_source_mode() {
+            "所见即所得"
+          } else {
+            "源码"
+          },
+          on_click=ToggleSourceMode,
+        ),
         @views.button("打开  ⌘O", on_click=OpenFile),
         @views.button("保存  ⌘S", on_click=SaveFile),
       ],
@@ -133,6 +141,8 @@ pub fn view(
     background=@core.Brush::solid(paper),
     cursor_color=accent,
     on_prefix_click=offset => ToggleTaskAt(offset),
+    on_command_click=offset => CommandClick(offset),
+    source_mode=model.in_source_mode(),
     base_dir=model.base_dir,
   )
 

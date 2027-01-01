@@ -19,12 +19,13 @@ pub fn program_with_environment(
   environment : @services.AppEnvironment,
 ) -> @moui.Program[Model, Msg] {
   let services = environment.services()
+  let clock = environment.clock()
   @moui.Program::new_with_environment(
     init=fn() {
       register_image_metrics_reader()
       (Model::new(), @moui.Effect::none())
     },
-    update=fn(model, msg) { update_with_services(model, msg, services) },
+    update=fn(model, msg) { update_with_clock(model, msg, services, clock) },
     view=fn(model, runtime_environment) { view(model, runtime_environment) },
   ).with_commands(commands=_ => shortcut_commands())
 }
@@ -116,6 +117,8 @@ fn shortcut_commands() -> Array[@moui.ProgramCommand[Msg]] {
     host_command("链接", "l", meta(), ApplyCommand(@editor.link())),
     host_command("图片", "i", meta_shift(), ApplyCommand(@editor.image())),
     host_command("勾选当前任务", "Enter", meta(), ToggleCurrentTask),
+    host_command("撤销", "z", meta(), Undo),
+    host_command("重做", "z", meta_shift(), Redo),
     host_command("打开", "o", meta(), OpenFile),
     host_command("保存", "s", meta(), SaveFile),
   ]

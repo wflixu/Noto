@@ -7,11 +7,38 @@ pub using @richtext {
   type MarkdownEditTransaction,
   type MarkdownEditorSelection,
   type MarkdownEditorCommand,
+  type MarkdownEditHistory,
 }
 
 ///|
+/// 维基链接的宿主前缀：引擎不内置前缀，由 Noto 注入，`[[目标]]` 解析后统一走这一种链接形状。
+pub const WIKI_SCHEME : String = "noto-wiki:"
+
+///|
 pub fn new_session(source : String) -> @richtext.MarkdownDocumentSession {
-  @richtext.MarkdownDocumentSession::new(source)
+  @richtext.MarkdownDocumentSession::new(source).with_wiki_links(
+    Some(@richtext.MarkdownWikiLinkOptions::new(WIKI_SCHEME)),
+  )
+}
+
+///|
+/// 返回选区（或光标）处的链接目标；维基链接已带 [`WIKI_SCHEME`] 前缀。
+pub fn link_target_at(
+  session : @richtext.MarkdownDocumentSession,
+  selection : @richtext.MarkdownEditorSelection,
+) -> String? {
+  session.target_at(selection).link_target
+}
+
+///|
+/// 把带前缀的链接目标还原成 `[[...]]` 里的原始目标；不是维基链接时返回 `None`。
+pub fn wiki_target(resolved : String) -> String? {
+  if resolved.has_prefix(WIKI_SCHEME) {
+    let chars = resolved.to_array()
+    Some(String::from_array(chars[WIKI_SCHEME.length():]))
+  } else {
+    None
+  }
 }
 
 ///|
@@ -31,11 +58,145 @@ pub fn select(
 pub fn apply_transaction(
   session : @richtext.MarkdownDocumentSession,
   transaction : @richtext.MarkdownEditTransaction,
+  history~ : @richtext.MarkdownEditHistory? = None,
+  selection_before~ : @richtext.MarkdownEditorSelection? = None,
+  at_ms~ : Int64 = 0,
 ) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection) {
-  (
-    session.apply(transaction),
-    { caret: transaction.caret, selection: transaction.selection, },
+  let next_selection : @richtext.MarkdownEditorSelection = {
+    caret: transaction.caret,
+    selection: transaction.selection,
+  }
+  let next_session = session.apply(transaction)
+  match (history, selection_before) {
+    (Some(history), Some(before)) =>
+      record_history(
+        history,
+        transaction.previous_source,
+        transaction.source,
+        transaction_kind(transaction, before),
+        before,
+        next_selection,
+        at_ms,
+      )
+    _ => ()
+  }
+  (next_session, next_selection)
+}
+
+///|
+/// 撤销历史按整篇源码成对记录，引擎自己负责合并连续输入与校验过期条目。
+pub fn new_history() -> @richtext.MarkdownEditHistory {
+  @richtext.MarkdownEditHistory::new()
+}
+
+///|
+/// 构造一次“键入”事务，供调用方（例如测试）模拟输入。
+pub fn text_input_transaction(
+  before : String,
+  after : String,
+  caret : Int32,
+) -> @richtext.MarkdownEditTransaction {
+  @richtext.MarkdownEditTransaction::from_sources(
+    before,
+    after,
+    caret~,
+    selection=None,
+    reason=@richtext.TextInput,
   )
+}
+
+///|
+fn record_history(
+  history : @richtext.MarkdownEditHistory,
+  before : String,
+  after : String,
+  kind : @richtext.MarkdownEditKind,
+  selection_before : @richtext.MarkdownEditorSelection,
+  selection_after : @richtext.MarkdownEditorSelection,
+  at_ms : Int64,
+) -> Unit {
+  history.record(
+    before~,
+    after~,
+    kind~,
+    at_ms~,
+    selection_before=Some(selection_before),
+    selection_after=Some(selection_after),
+  )
+}
+
+///|
+/// 按事务形状与编辑前的光标判断这次输入能否并入连续输入组；其余一律按独立撤销步处理。
+fn transaction_kind(
+  transaction : @richtext.MarkdownEditTransaction,
+  selection_before : @richtext.MarkdownEditorSelection,
+) -> @richtext.MarkdownEditKind {
+  let inserted = transaction.replacement.to_array().length()
+  let removed = transaction.deleted.to_array().length()
+  match transaction.reason {
+    @richtext.TextInput =>
+      if removed == 0 && inserted == 1 {
+        @richtext.Insert
+      } else if removed == 1 &&
+        inserted == 0 &&
+        selection_before.selection is None {
+        if selection_before.caret == transaction.edit_range.end {
+          @richtext.Backspace
+        } else if selection_before.caret == transaction.edit_range.start {
+          @richtext.ForwardDelete
+        } else {
+          @richtext.Other
+        }
+      } else {
+        @richtext.Other
+      }
+    _ => @richtext.Other
+  }
+}
+
+///|
+fn apply_outcome(
+  session : @richtext.MarkdownDocumentSession,
+  current : String,
+  outcome : @richtext.MarkdownEditOutcome,
+) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection) {
+  let next : @richtext.MarkdownEditorSelection = match outcome.selection {
+    Some(selection) => selection
+    None => { caret: outcome.caret, selection: None, }
+  }
+  let transaction = @richtext.MarkdownEditTransaction::from_sources(
+    current,
+    outcome.source,
+    caret=next.caret,
+    selection=next.selection,
+    reason=@richtext.ReplaceEdit,
+  )
+  // 撤销 / 重做本身不再记录进历史。
+  apply_transaction(session, transaction)
+}
+
+///|
+pub fn undo(
+  session : @richtext.MarkdownDocumentSession,
+  history : @richtext.MarkdownEditHistory,
+) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection)? {
+  let current = session.source()
+  match history.undo(source=current) {
+    Some(outcome) => Some(apply_outcome(session, current, outcome))
+    None => None
+  }
+}
+
+///|
+pub fn redo(
+  session : @richtext.MarkdownDocumentSession,
+  history : @richtext.MarkdownEditHistory,
+) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection)? {
+  let current = session.source()
+  match history.redo(source=current) {
+    Some(outcome) => Some(apply_outcome(session, current, outcome))
+    None => None
+  }
 }
 
 ///|
@@ -44,6 +205,8 @@ fn after_result(
   selection : @richtext.MarkdownEditorSelection,
   before : String,
   result : @richtext.MarkdownEditorEditResult,
+  history~ : @richtext.MarkdownEditHistory? = None,
+  at_ms~ : Int64 = 0,
 ) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection) {
   if result.source == before &&
     result.caret == selection.caret &&
@@ -55,7 +218,13 @@ fn after_result(
     result,
     reason=@richtext.CommandEdit,
   )
-  apply_transaction(session, transaction)
+  apply_transaction(
+    session,
+    transaction,
+    history~,
+    selection_before=Some(selection),
+    at_ms~,
+  )
 }
 
 ///|
@@ -63,6 +232,8 @@ pub fn apply_command(
   session : @richtext.MarkdownDocumentSession,
   selection : @richtext.MarkdownEditorSelection,
   command : @richtext.MarkdownEditorCommand,
+  history~ : @richtext.MarkdownEditHistory? = None,
+  at_ms~ : Int64 = 0,
 ) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection) {
   let before = session.source()
   let result = @richtext.markdown_editor_apply_command_at(
@@ -71,17 +242,20 @@ pub fn apply_command(
     Some(selection),
   )
   let result = normalize_block_command_result(command, result)
-  after_result(session, selection, before, result)
+  after_result(session, selection, before, result, history~, at_ms~)
 }
 
 ///|
 pub fn toggle_current_task(
   session : @richtext.MarkdownDocumentSession,
   selection : @richtext.MarkdownEditorSelection,
+  history~ : @richtext.MarkdownEditHistory? = None,
+  at_ms~ : Int64 = 0,
 ) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection)? {
   let before = session.source()
   match @richtext.markdown_editor_toggle_current_task(before, selection) {
-    Some(result) => Some(after_result(session, selection, before, result))
+    Some(result) =>
+      Some(after_result(session, selection, before, result, history~, at_ms~))
     None => None
   }
 }
@@ -91,10 +265,13 @@ pub fn toggle_task_at(
   session : @richtext.MarkdownDocumentSession,
   selection : @richtext.MarkdownEditorSelection,
   content_offset : Int32,
+  history~ : @richtext.MarkdownEditHistory? = None,
+  at_ms~ : Int64 = 0,
 ) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection)? {
   let before = session.source()
   match @richtext.markdown_editor_toggle_task_at(before, content_offset) {
-    Some(result) => Some(after_result(session, selection, before, result))
+    Some(result) =>
+      Some(after_result(session, selection, before, result, history~, at_ms~))
     None => None
   }
 }
@@ -170,6 +347,8 @@ pub fn[Msg] editor_view(
   background~ : @core.Brush,
   cursor_color~ : @core.Color,
   on_prefix_click~ : (Int32) -> Msg,
+  on_command_click~ : (Int32) -> Msg,
+  source_mode~ : Bool,
   base_dir~ : String? = None,
 ) -> @core.View[Msg] {
   let engine = @richtext.controlled_markdown_session_editor(
@@ -187,8 +366,10 @@ pub fn[Msg] editor_view(
     cursor_color~,
     base_dir~,
     corner_radius=0.0,
+    source_mode~,
     on_selection_change=Some(on_selection_change),
     on_prefix_click=Some(on_prefix_click),
+    on_command_click=Some(on_command_click),
     accepts_tab_input=true,
     visible_viewport_height=size.height,
     visible_overscan=320.0,

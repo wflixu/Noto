@@ -31,6 +31,8 @@ fn load_document(_model : Model, path : String, text : String) -> Model {
     base_dir: parent_directory(path),
     status: "已打开",
     disk_conflict: false,
+    source_mode: false,
+    history: @editor.new_history(),
   }
 }
 
@@ -119,11 +121,77 @@ fn start_checked_write(
 }
 
 ///|
+/// `[[目标]]` 里的目标换成同目录下的 Markdown 路径；`#锚点` 去掉，缺 `.md` 时补上。
+fn wiki_note_path(model : Model, name : String) -> String? {
+  let base = match model.base_dir {
+    Some(dir) => dir
+    None => return None
+  }
+  let chars = name.to_array()
+  let mut end = chars.length()
+  for index in 0..<chars.length() {
+    if chars[index] == '#' {
+      end = index
+      break
+    }
+  }
+  let stem = String::from_array(chars[:end])
+  if stem == "" {
+    return None
+  }
+  let file = if stem.has_suffix(".md") { stem } else { stem + ".md" }
+  Some(base + "/" + file)
+}
+
+///|
+fn open_wiki_target(
+  model : Model,
+  name : String,
+  services : @services.AppServices,
+) -> (Model, @moui.Effect[Msg]) {
+  if model.dirty() {
+    return (
+      with_status(model, "有未保存的修改，请先保存"),
+      @moui.Effect::none(),
+    )
+  }
+  match wiki_note_path(model, name) {
+    None =>
+      (
+        with_status(model, "无法解析链接目标：" + name),
+        @moui.Effect::none(),
+      )
+    Some(path) => {
+      let effect = services
+        .files()
+        .read_text(path)
+        .effect(map=result => FileRead(path, result))
+      (with_status(model, "正在打开 " + name + "…"), effect)
+    }
+  }
+}
+
+///|
 pub fn update_with_services(
   model : Model,
   msg : Msg,
   services : @services.AppServices,
 ) -> (Model, @moui.Effect[Msg]) {
+  update_with_clock(model, msg, services, None)
+}
+
+///|
+/// 带时钟的更新入口：时钟只用于撤销历史的连续输入合并窗口。
+pub fn update_with_clock(
+  model : Model,
+  msg : Msg,
+  services : @services.AppServices,
+  clock : (() -> Double)?,
+) -> (Model, @moui.Effect[Msg]) {
+  let at_ms = match clock {
+    Some(now) => now().to_int64()
+    None => 0
+  }
   match msg {
     OpenFile =>
       if model.dirty() {
@@ -225,6 +293,17 @@ pub fn update_with_services(
         }
         None => (model, @moui.Effect::none())
       }
+    CommandClick(offset) =>
+      match
+        @editor.link_target_at(model.session, @editor.select(offset, None)) {
+        Some(resolved) =>
+          match @editor.wiki_target(resolved) {
+            Some(name) => open_wiki_target(model, name, services)
+            None =>
+              (with_status(model, "链接：" + resolved), @moui.Effect::none())
+          }
+        None => (model, @moui.Effect::none())
+      }
     FileWritten(path, text, result) =>
       match result {
         @services.Success(_) =>
@@ -237,6 +316,6 @@ pub fn update_with_services(
         @services.Cancelled =>
           (with_status(model, "已取消保存"), @moui.Effect::none())
       }
-    _ => (update(model, msg), @moui.Effect::none())
+    _ => (apply_msg(model, msg, at_ms), @moui.Effect::none())
   }
 }

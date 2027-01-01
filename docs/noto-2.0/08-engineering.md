@@ -189,11 +189,15 @@ MoMark / `moui_richtext` 的包名在 Phase 0 接入时确定，届时把它加�
 - 工作流首次成功运行后，建议在 GitHub 分支保护 / ruleset 中把 `Verify (macOS)`
   设为 `main`、`dev` 的必需状态检查（这是 GitHub 仓库设置，不在本仓库文件内）。
 
-## 6. 构建与发布（后续）
+## 6. 构建与发布
 
 - 当前只验证调试构建与 CLI 冒烟；没有发布工作流。
-- 应用打包属于 Phase 0 验证项：确认 `moui package macos macos_skia` 可用后，再设计产物路径、
-  图标（`.icns`）、版本号与构建号规则。
+- 本地可以打包：`./scripts/package-app.sh` 调用
+  `moui package macos . --name Noto --bundle-id cn.wflixu.noto --icon assets/AppIcon.icns`，
+  产物为 `dist/macos/Noto.app`（未签名、未公证，仅本机验证用）。图标源与生成脚本为
+  `assets/app-icon.png`、`assets/AppIcon.icns` 与 `scripts/make-icon.py`；
+  `moui package` 已验证可用（`moui-package.json` 校验通过）。
+- 版本号默认 `0.1.0`，可用环境变量 `NOTO_VERSION` 覆盖；产物目录用 `NOTO_OUTPUT` 覆盖。
 - 签名、公证、安装包与升级由 Phase 5 负责；在此之前不建立 release workflow，
   避免发布未经验证的包。
 

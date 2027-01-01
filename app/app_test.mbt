@@ -318,3 +318,120 @@ test "reloading replaces local edits with the disk version" {
   inspect(next.dirty(), content="false")
   assert_true(!next.has_conflict())
 }
+
+///|
+test "source mode toggles on and off" {
+  let model = @app.Model::from_markdown("正文")
+  let on = @app.update(model, @app.ToggleSourceMode)
+  assert_true(on.in_source_mode())
+  let off = @app.update(on, @app.ToggleSourceMode)
+  assert_true(!off.in_source_mode())
+}
+
+///|
+test "wiki links resolve through the noto scheme" {
+  let session = @editor.new_session("见 [[笔记]]")
+  let resolved = @editor.link_target_at(session, @editor.select(4, None))
+  assert_true(resolved == Some("noto-wiki:笔记"))
+  assert_true(@editor.wiki_target("noto-wiki:笔记") == Some("笔记"))
+  assert_true(@editor.wiki_target("https://example.com") == None)
+}
+
+///|
+test "command click opens the linked note next to the current document" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "见 [[笔记]]")
+  let (next, _) = @app.update_with_services(
+    model,
+    @app.CommandClick(4),
+    fake.services(),
+  )
+  assert_true(next.status_line().contains("正在打开"))
+  assert_true(next.status_line().contains("笔记"))
+}
+
+///|
+test "command click is blocked while there are unsaved changes" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "见 [[笔记]]")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (next, _) = @app.update_with_services(
+    edited,
+    @app.CommandClick(6),
+    fake.services(),
+  )
+  assert_true(next.status_line().contains("请先保存"))
+}
+
+///|
+test "undo and redo restore a block command" {
+  let model = @app.Model::from_markdown("正文")
+  let heading = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  inspect(heading.source(), content="# 正文")
+  let undone = @app.update(heading, @app.Undo)
+  inspect(undone.source(), content="正文")
+  let redone = @app.update(undone, @app.Redo)
+  inspect(redone.source(), content="# 正文")
+}
+
+///|
+test "undo restores typed text and the caret before it" {
+  let model = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.Select(2, None),
+  )
+  let typed = @app.update(
+    model,
+    @app.Edit(@editor.text_input_transaction("正文", "正文a", 3)),
+  )
+  inspect(typed.source(), content="正文a")
+  let undone = @app.update(typed, @app.Undo)
+  inspect(undone.source(), content="正文")
+  inspect(undone.caret(), content="2")
+}
+
+///|
+test "consecutive typing merges into one undo step" {
+  let model = @app.Model::from_markdown("")
+  let first = @app.update(
+    model,
+    @app.Edit(@editor.text_input_transaction("", "a", 1)),
+  )
+  let second = @app.update(
+    first,
+    @app.Edit(@editor.text_input_transaction("a", "ab", 2)),
+  )
+  inspect(second.source(), content="ab")
+  let undone = @app.update(second, @app.Undo)
+  inspect(undone.source(), content="")
+}
+
+///|
+test "a new edit clears the redo stack" {
+  let model = @app.Model::from_markdown("正文")
+  let heading = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let undone = @app.update(heading, @app.Undo)
+  let edited = @app.update(undone, @app.ApplyCommand(@editor.quote()))
+  let redone = @app.update(edited, @app.Redo)
+  inspect(redone.source(), content=edited.source())
+}
+
+///|
+test "undo does nothing without history" {
+  let model = @app.Model::from_markdown("正文")
+  inspect(@app.update(model, @app.Undo).source(), content="正文")
+}
+
+///|
+test "loading a document resets the undo history" {
+  let fake = @services.FakeAppServices::new()
+  let model = loaded_model(fake, "/tmp/notes/demo.md", "正文")
+  let edited = @app.update(model, @app.ApplyCommand(@editor.heading(1)))
+  let (reloaded, _) = @app.update_with_services(
+    edited,
+    @app.FileRead("/tmp/notes/demo.md", @services.Success("磁盘内容")),
+    fake.services(),
+  )
+  let undone = @app.update(reloaded, @app.Undo)
+  inspect(undone.source(), content="磁盘内容")
+}

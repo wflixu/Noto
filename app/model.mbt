@@ -7,6 +7,8 @@ pub struct Model {
   base_dir : String?
   status : String
   disk_conflict : Bool
+  source_mode : Bool
+  history : @editor.MarkdownEditHistory
 }
 
 ///|
@@ -20,6 +22,8 @@ fn sample_markdown() -> String {
   "**粗体**、*斜体*、`行内代码`、~~删除线~~、==高亮==，以及 [链接](https://moonbitlang.com)。\n" +
   "\n" +
   "> 引用块：把光标移进文字时，对应的 Markdown 标记才会显示。\n" +
+  "\n" +
+  "维基链接：[[示例笔记]]（`⌘` + 点击可打开同目录下的笔记）。\n" +
   "\n" +
   "- 无序列表项\n" +
   "- 另一项\n" +
@@ -47,6 +51,9 @@ fn sample_markdown() -> String {
   "- `⌘↵`：勾选或取消当前待办\n" +
   "- `⌘B`、`⌘I`、`⌘E`、`⌘⇧X`：粗体、斜体、行内代码、删除线\n" +
   "- `⌘L`、`⌘⇧I`：链接、图片\n" +
+  "- `⌘` + 点击 `[[笔记]]`：打开同目录下的对应笔记\n" +
+  "- 顶部「源码 / 所见即所得」按钮：切换编辑模式\n" +
+  "- `⌘Z`、`⇧⌘Z`：撤销、重做\n" +
   "\n" +
   "## 代码块\n" +
   "\n" +
@@ -104,6 +111,8 @@ pub fn Model::new() -> Model {
     base_dir: sample_base_dir(),
     status: "示例文档",
     disk_conflict: false,
+    source_mode: false,
+    history: @editor.new_history(),
   }
 }
 
@@ -117,6 +126,8 @@ pub fn Model::from_markdown(source : String) -> Model {
     base_dir: None,
     status: "示例文档",
     disk_conflict: false,
+    source_mode: false,
+    history: @editor.new_history(),
   }
 }
 
@@ -139,6 +150,12 @@ pub fn Model::dirty(self : Model) -> Bool {
 /// 上一次保存被拦下：磁盘内容与上次读取 / 保存的基线不一致。
 pub fn Model::has_conflict(self : Model) -> Bool {
   self.disk_conflict
+}
+
+///|
+/// 编辑器当前是否处于源码模式（否则是所见即所得）。
+pub fn Model::in_source_mode(self : Model) -> Bool {
+  self.source_mode
 }
 
 ///|
