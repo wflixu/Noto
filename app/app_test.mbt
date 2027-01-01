@@ -89,7 +89,7 @@ test "the editor program registers the MVP shortcuts" {
     expected in [
       "Alt+Meta+1", "Alt+Meta+2", "Alt+Meta+3", "Alt+Meta+4", "Alt+Meta+5", "Alt+Meta+6",
       "Alt+Meta+7", "Alt+Meta+8", "Alt+Meta+9", "Meta+b", "Meta+i", "Meta+e", "Meta+l",
-      "Shift+Meta+x", "Shift+Meta+i", "Meta+Enter",
+      "Shift+Meta+x", "Shift+Meta+i", "Meta+Enter", "Meta+o", "Meta+s",
     ] {
     assert_true(shortcuts.contains(expected))
   }
@@ -116,4 +116,94 @@ test "the 4/5/6 block shortcuts match task, bullet, and ordered lists" {
     }
     assert_true(found)
   }
+}
+
+///|
+test "opening a file replaces the document and clears the dirty state" {
+  let fake = @services.FakeAppServices::new()
+  let model = @app.update(
+    @app.Model::from_markdown("旧内容"),
+    @app.Select(2, None),
+  )
+  let (opened, _) = @app.update_with_services(
+    model,
+    @app.FileRead("/tmp/notes/demo.md", @services.Success("# 新标题")),
+    fake.services(),
+  )
+  inspect(opened.source(), content="# 新标题")
+  inspect(opened.dirty(), content="false")
+  inspect(opened.document_label(), content="demo.md")
+  inspect(opened.caret(), content="0")
+}
+
+///|
+test "a completed save marks the document clean" {
+  let fake = @services.FakeAppServices::new()
+  let edited = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ApplyCommand(@editor.heading(1)),
+  )
+  inspect(edited.dirty(), content="true")
+  let saved_text = edited.source()
+  let (saved, _) = @app.update_with_services(
+    edited,
+    @app.FileWritten("/tmp/demo.md", saved_text, @services.Success(())),
+    fake.services(),
+  )
+  inspect(saved.dirty(), content="false")
+  inspect(saved.document_label(), content="demo.md")
+}
+
+///|
+test "opening a file is blocked while there are unsaved changes" {
+  let fake = @services.FakeAppServices::new()
+  let edited = @app.update(
+    @app.Model::from_markdown("正文"),
+    @app.ApplyCommand(@editor.heading(1)),
+  )
+  let (next, _) = @app.update_with_services(
+    edited,
+    @app.OpenFile,
+    fake.services(),
+  )
+  assert_true(next.status_line().contains("请先保存"))
+  assert_true(next.dirty())
+}
+
+///|
+test "block shortcuts leave the caret at the end of the transformed line" {
+  let cases = [
+    (@editor.heading(1), "正文", "# 正文", 4),
+    (@editor.task_list(), "正文", "- [ ] 正文", 8),
+    (@editor.bullet_list(), "正文", "- 正文", 4),
+    (@editor.ordered_list(), "正文", "1. 正文", 5),
+    (@editor.quote(), "正文", "> 正文", 4),
+    (@editor.code_block(), "正文", "```\n正文\n```", 6),
+  ]
+  for item in cases {
+    let (command, source, expected_source, expected_caret) = item
+    let model = @app.update(
+      @app.Model::from_markdown(source),
+      @app.Select(0, None),
+    )
+    let next = @app.update(model, @app.ApplyCommand(command))
+    assert_true(next.source() == expected_source)
+    assert_true(next.caret() == expected_caret)
+  }
+}
+
+///|
+test "clicking a checklist checkbox toggles it from the checkbox offset" {
+  let model = @app.Model::from_markdown("- [ ] 待办")
+  let checked = @app.update(model, @app.ToggleTaskAt(6))
+  inspect(checked.source(), content="- [x] 待办")
+  let unchecked = @app.update(checked, @app.ToggleTaskAt(6))
+  inspect(unchecked.source(), content="- [ ] 待办")
+}
+
+///|
+test "clicking a non-task prefix keeps the source unchanged" {
+  let model = @app.Model::from_markdown("- 列表")
+  let next = @app.update(model, @app.ToggleTaskAt(2))
+  inspect(next.source(), content="- 列表")
 }

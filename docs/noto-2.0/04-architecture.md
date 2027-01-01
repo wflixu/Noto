@@ -118,7 +118,8 @@ cmd/noto ─────────────────┬──▶ core
 
 ## 4. 应用状态与消息
 
-> 当前 `app/` 是编辑器 MVP（只有 session 与 selection 两个状态字段）；完整界面结构与状态拆分
+> 当前 `app/` 是编辑器 MVP（session、selection、文档路径、保存基线、图片 base_dir 与状态提示）；
+> 完整界面结构与状态拆分
 > 以 [界面设计](./07-ui-design.md) 为准，下面给出 TEA 状态的目标划分，随功能实现逐步落位。
 
 采用显式 TEA：

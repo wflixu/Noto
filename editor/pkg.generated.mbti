@@ -17,7 +17,7 @@ pub fn bullet_list() -> @moui_richtext.MarkdownEditorCommand
 
 pub fn code_block() -> @moui_richtext.MarkdownEditorCommand
 
-pub fn[Msg] editor_view(session~ : @moui_richtext.MarkdownDocumentSession, selection~ : @moui_richtext.MarkdownEditorSelection, on_transaction~ : (@moui_richtext.MarkdownEditTransaction) -> Msg, on_selection_change~ : (Int32, @core.TextRange?) -> Msg, placeholder~ : String, size~ : @core.Size, font~ : @core.FontSpec, foreground~ : @core.Color, placeholder_color~ : @core.Color, background~ : @core.Brush, cursor_color~ : @core.Color) -> @core.View[Msg]
+pub fn[Msg] editor_view(session~ : @moui_richtext.MarkdownDocumentSession, selection~ : @moui_richtext.MarkdownEditorSelection, on_transaction~ : (@moui_richtext.MarkdownEditTransaction) -> Msg, on_selection_change~ : (Int32, @core.TextRange?) -> Msg, placeholder~ : String, size~ : @core.Size, font~ : @core.FontSpec, foreground~ : @core.Color, placeholder_color~ : @core.Color, background~ : @core.Brush, cursor_color~ : @core.Color, on_prefix_click~ : (Int32) -> Msg, base_dir? : String?) -> @core.View[Msg]
 
 pub fn heading(Int32) -> @moui_richtext.MarkdownEditorCommand
 
@@ -50,6 +50,8 @@ pub fn table() -> @moui_richtext.MarkdownEditorCommand
 pub fn task_list() -> @moui_richtext.MarkdownEditorCommand
 
 pub fn toggle_current_task(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
+
+pub fn toggle_task_at(@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection, Int32) -> (@moui_richtext.MarkdownDocumentSession, @moui_richtext.MarkdownEditorSelection)?
 
 // Errors
 

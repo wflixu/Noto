@@ -70,6 +70,7 @@ pub fn apply_command(
     command,
     Some(selection),
   )
+  let result = normalize_block_command_result(command, result)
   after_result(session, selection, before, result)
 }
 
@@ -82,6 +83,61 @@ pub fn toggle_current_task(
   match @richtext.markdown_editor_toggle_current_task(before, selection) {
     Some(result) => Some(after_result(session, selection, before, result))
     None => None
+  }
+}
+
+///|
+pub fn toggle_task_at(
+  session : @richtext.MarkdownDocumentSession,
+  selection : @richtext.MarkdownEditorSelection,
+  content_offset : Int32,
+) -> (@richtext.MarkdownDocumentSession, @richtext.MarkdownEditorSelection)? {
+  let before = session.source()
+  match @richtext.markdown_editor_toggle_task_at(before, content_offset) {
+    Some(result) => Some(after_result(session, selection, before, result))
+    None => None
+  }
+}
+
+///|
+fn block_command_line_end(source : String, offset : Int32) -> Int32 {
+  let chars = source.to_array()
+  let mut end = if offset < 0 {
+    0
+  } else if offset > chars.length() {
+    chars.length()
+  } else {
+    offset
+  }
+  while end < chars.length() && chars[end] != '\n' && chars[end] != '\r' {
+    end = end + 1
+  }
+  end
+}
+
+///|
+/// A block shortcut should leave the caret after the transformed content so
+/// typing continues the heading/list/quote/code line instead of landing
+/// before its Markdown marker or before existing text.
+fn normalize_block_command_result(
+  command : @richtext.MarkdownEditorCommand,
+  result : @richtext.MarkdownEditorEditResult,
+) -> @richtext.MarkdownEditorEditResult {
+  match command {
+    @richtext.Heading(_)
+    | @richtext.Paragraph
+    | @richtext.BulletList
+    | @richtext.TaskList
+    | @richtext.OrderedList
+    | @richtext.Quote
+    | @richtext.CodeBlock => {
+      let caret = match result.selection {
+        Some(range) => range.end
+        None => block_command_line_end(result.source, result.caret)
+      }
+      { ..result, caret, selection: None, }
+    }
+    _ => result
   }
 }
 
@@ -113,8 +169,10 @@ pub fn[Msg] editor_view(
   placeholder_color~ : @core.Color,
   background~ : @core.Brush,
   cursor_color~ : @core.Color,
+  on_prefix_click~ : (Int32) -> Msg,
+  base_dir~ : String? = None,
 ) -> @core.View[Msg] {
-  @richtext.controlled_markdown_session_editor(
+  let engine = @richtext.controlled_markdown_session_editor(
     session~,
     selection~,
     on_transaction~,
@@ -127,12 +185,226 @@ pub fn[Msg] editor_view(
     border=None,
     focused_border=None,
     cursor_color~,
+    base_dir~,
     corner_radius=0.0,
     on_selection_change=Some(on_selection_change),
+    on_prefix_click=Some(on_prefix_click),
     accepts_tab_input=true,
     visible_viewport_height=size.height,
     visible_overscan=320.0,
   )
+  selection_controlled_editor(engine, selection, session, on_transaction)
+}
+
+///|
+/// The engine node computes its caret from the controlled `selection` when it
+/// paints and reports text-input state, but the runtime keeps its own
+/// `TextControlStateContext` for keyboard and IME events. After an app-level
+/// command changes the selection, that runtime control still holds the caret
+/// from the previous interaction. Until MoUI offers a public way to write a
+/// controlled selection back into a live control, this node makes the model
+/// the source of truth for every event that reaches the engine: it inlines
+/// the leaf engine node and injects the current controlled selection into the
+/// event context before delegating. Composition is left untouched so IME
+/// state stays owned by the control.
+priv struct ControlledSelectionEditorNode[Msg] {
+  engine : @core.View[Msg]
+  session : @richtext.MarkdownDocumentSession
+  selection : @richtext.MarkdownEditorSelection
+  on_transaction : (@richtext.MarkdownEditTransaction) -> Msg
+}
+
+///|
+fn sync_editor_event_context(
+  ctx : @core.ViewEventContext,
+  selection : @richtext.MarkdownEditorSelection,
+) -> @core.ViewEventContext {
+  match ctx.text_control.composition {
+    Some(_) => ctx
+    None =>
+      {
+        ..ctx,
+        text_control: {
+          ..ctx.text_control,
+          caret: selection.caret,
+          selection: selection.selection,
+        },
+      }
+  }
+}
+
+///|
+fn[Msg] selection_controlled_editor(
+  engine : @core.View[Msg],
+  selection : @richtext.MarkdownEditorSelection,
+  session : @richtext.MarkdownDocumentSession,
+  on_transaction : (@richtext.MarkdownEditTransaction) -> Msg,
+) -> @core.View[Msg] {
+  let node = ControlledSelectionEditorNode::{
+    engine,
+    session,
+    selection,
+    on_transaction,
+  }
+  @core.View::from_node(
+    node,
+    event=(node, ctx) => {
+      node.engine.event(sync_editor_event_context(ctx, node.selection))
+    },
+    capture_event=(node, ctx) => {
+      node.engine.capture_event(sync_editor_event_context(ctx, node.selection))
+    },
+    text_command=(node, ctx, intent, paste_text) => {
+      node.engine.text_command_result(
+        sync_editor_event_context(ctx, node.selection),
+        intent,
+        paste_text~,
+      )
+    },
+    semantics_actions=node => {
+      [
+        @core.ViewSemanticsActionHandler::set_text((_ctx, next_source) => {
+          @core.ViewSemanticsActionResult::message(
+            (node.on_transaction)(
+              @richtext.MarkdownEditTransaction::from_sources(
+                node.session.source(),
+                next_source,
+                caret=next_source.to_array().length(),
+                selection=None,
+              ),
+            ),
+          )
+        }),
+      ]
+    },
+  )
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn identity(
+  self,
+) {
+  self.engine.identity()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn declaration(
+  self,
+) {
+  self.engine.declaration()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn layout(
+  self,
+  ctx,
+) {
+  self.engine.layout(ctx)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn paint(
+  self,
+  ctx,
+) {
+  self.engine.paint(ctx)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn text_input_state(
+  self,
+  ctx,
+) {
+  self.engine.text_input_state(ctx)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn semantics(
+  self,
+) {
+  self.engine.semantics()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn focusable(
+  self,
+) {
+  self.engine.accepts_focus()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn keyboard_policy(
+  self,
+) {
+  self.engine.keyboard_policy()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn pointer_cursor(
+  self,
+) {
+  self.engine.pointer_cursor()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn flex_weight(
+  self,
+) {
+  self.engine.flex_weight()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn child_constraints(
+  self,
+  constraints,
+) {
+  self.engine.child_constraints(constraints)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn child_environment(
+  self,
+  environment,
+) {
+  self.engine.child_environment(environment)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn child_style(
+  self,
+  style,
+) {
+  self.engine.child_style(style)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn place_overlays(
+  self,
+  ctx,
+) {
+  self.engine.place_overlays(ctx)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn platform_views(
+  self,
+  ctx,
+) {
+  self.engine.platform_views(ctx)
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn drag_declaration(
+  self,
+) {
+  self.engine.drag_declaration()
+}
+
+///|
+impl[Msg] @core.ViewNode for ControlledSelectionEditorNode[Msg] with fn focus_trap(
+  self,
+) {
+  self.engine.traps_focus()
 }
 
 ///|

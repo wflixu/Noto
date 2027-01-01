@@ -3,9 +3,9 @@
 > 状态：工程前置（2027-01-01）。本文记录目录分层、包依赖规则、本地构建与 CI 约定，
 > 不涉及业务功能实现。
 >
-> 当前 `app/` 是最小 Markdown 编辑器 MVP（内置示例文档，无文件打开 / 保存），`editor/` 是其
-> `moui_richtext` 适配层；CLI 仍只有 `--version` / `--help`。`core/`、`infrastructure/`、
-> `tests/` 目录已预留，具体包在首次有实际逻辑时创建。
+> 当前 `app/` 是最小 Markdown 编辑器 MVP（可打开 / 保存本地 Markdown，也内置示例文档），
+> `editor/` 是其 `moui_richtext` 适配层；CLI 仍只有 `--version` / `--help`。`core/`、
+> `infrastructure/`、`tests/` 目录已预留，具体包在首次有实际逻辑时创建。
 
 ## 1. 基线版本
 

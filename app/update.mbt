@@ -6,22 +6,33 @@ pub fn update(model : Model, msg : Msg) -> Model {
         model.session,
         transaction,
       )
-      { session, selection, }
+      { ..model, session, selection, }
     }
     Select(caret, selection) =>
-      { session: model.session, selection: @editor.select(caret, selection), }
+      { ..model, selection: @editor.select(caret, selection), }
     ApplyCommand(command) => {
       let (session, selection) = @editor.apply_command(
         model.session,
         model.selection,
         command,
       )
-      { session, selection, }
+      { ..model, session, selection, }
     }
     ToggleCurrentTask =>
       match @editor.toggle_current_task(model.session, model.selection) {
-        Some((session, selection)) => { session, selection, }
+        Some((session, selection)) => { ..model, session, selection, }
         None => model
       }
+    ToggleTaskAt(offset) =>
+      match @editor.toggle_task_at(model.session, model.selection, offset) {
+        Some((session, selection)) => { ..model, session, selection, }
+        None => model
+      }
+    OpenFile
+    | SaveFile
+    | OpenDialogResult(_)
+    | FileRead(_, _)
+    | SaveDialogResult(_)
+    | FileWritten(_, _, _) => model
   }
 }

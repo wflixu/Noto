@@ -6,7 +6,7 @@ pub fn view(
   let viewport = environment.viewport_size()
   let width = viewport.width.max(520.0)
   let height = viewport.height.max(360.0)
-  let header_height = 160.0
+  let header_height = 172.0
   let editor_height = (height - header_height).max(200.0)
   let paper = @core.Color::from_argb(0xFFFBF9F4)
   let ink = @core.Color::from_argb(0xFF2C2A26)
@@ -76,10 +76,12 @@ pub fn view(
         @views.row(
           [
             @views.text("Noto · Markdown 编辑器 MVP").title(),
-            @views.text("常用 Markdown 语法 · 所见即所得").caption(),
+            @views.text(model.status_line()).caption(),
+            @views.button("打开  ⌘O", on_click=OpenFile),
+            @views.button("保存  ⌘S", on_click=SaveFile),
           ],
           spacing=10.0,
-          align=@views.CrossAlign::End,
+          align=@views.CrossAlign::Center,
         ),
         @views.column(
           [inline_toolbar, block_toolbar],
@@ -111,6 +113,8 @@ pub fn view(
     placeholder_color=muted,
     background=@core.Brush::solid(paper),
     cursor_color=accent,
+    on_prefix_click=offset => ToggleTaskAt(offset),
+    base_dir=model.base_dir,
   )
 
   @views.column(

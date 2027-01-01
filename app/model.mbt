@@ -2,6 +2,10 @@
 pub struct Model {
   session : @editor.MarkdownDocumentSession
   selection : @editor.MarkdownEditorSelection
+  document_path : String?
+  saved_source : String
+  base_dir : String?
+  status : String
 }
 
 ///|
@@ -60,15 +64,27 @@ fn sample_markdown() -> String {
 
 ///|
 pub fn Model::new() -> Model {
+  let source = sample_markdown()
   {
-    session: @editor.new_session(sample_markdown()),
+    session: @editor.new_session(source),
     selection: @editor.select(0, None),
+    document_path: None,
+    saved_source: source,
+    base_dir: None,
+    status: "示例文档",
   }
 }
 
 ///|
 pub fn Model::from_markdown(source : String) -> Model {
-  { session: @editor.new_session(source), selection: @editor.select(0, None), }
+  {
+    session: @editor.new_session(source),
+    selection: @editor.select(0, None),
+    document_path: None,
+    saved_source: source,
+    base_dir: None,
+    status: "示例文档",
+  }
 }
 
 ///|
@@ -79,4 +95,46 @@ pub fn Model::source(self : Model) -> String {
 ///|
 pub fn Model::caret(self : Model) -> Int32 {
   @editor.selection_caret(self.selection)
+}
+
+///|
+pub fn Model::dirty(self : Model) -> Bool {
+  @editor.source(self.session) != self.saved_source
+}
+
+///|
+fn path_basename(path : String) -> String {
+  let chars = path.to_array()
+  let mut last = -1
+  for index in 0..<chars.length() {
+    if chars[index] == '/' {
+      last = index
+    }
+  }
+  if last < 0 {
+    path
+  } else {
+    String::from_array(chars[last + 1:])
+  }
+}
+
+///|
+pub fn Model::document_label(self : Model) -> String {
+  match self.document_path {
+    Some(path) =>
+      match path_basename(path) {
+        "" => path
+        name => name
+      }
+    None => "未命名"
+  }
+}
+
+///|
+pub fn Model::status_line(self : Model) -> String {
+  if self.dirty() {
+    self.document_label() + " · " + self.status + " · 未保存"
+  } else {
+    self.document_label() + " · " + self.status
+  }
 }

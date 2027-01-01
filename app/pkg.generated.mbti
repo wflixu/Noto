@@ -14,6 +14,8 @@ pub fn program_with_environment(@services.AppEnvironment) -> @core.Program[Model
 
 pub fn update(Model, Msg) -> Model
 
+pub fn update_with_services(Model, Msg, @services.AppServices) -> (Model, @core.Effect[Msg])
+
 pub fn view(Model, @core.ViewEnvironment) -> @core.View[Msg]
 
 // Errors
@@ -22,17 +24,31 @@ pub fn view(Model, @core.ViewEnvironment) -> @core.View[Msg]
 pub struct Model {
   session : @moui_richtext.MarkdownDocumentSession
   selection : @moui_richtext.MarkdownEditorSelection
+  document_path : String?
+  saved_source : String
+  base_dir : String?
+  status : String
 }
 pub fn Model::caret(Self) -> Int32
+pub fn Model::dirty(Self) -> Bool
+pub fn Model::document_label(Self) -> String
 pub fn Model::from_markdown(String) -> Self
 pub fn Model::new() -> Self
 pub fn Model::source(Self) -> String
+pub fn Model::status_line(Self) -> String
 
 pub(all) enum Msg {
   Edit(@moui_richtext.MarkdownEditTransaction)
   Select(Int32, @core.TextRange?)
   ApplyCommand(@moui_richtext.MarkdownEditorCommand)
   ToggleCurrentTask
+  ToggleTaskAt(Int32)
+  OpenFile
+  SaveFile
+  OpenDialogResult(@services.ServiceTaskResult[String])
+  FileRead(String, @services.ServiceTaskResult[String])
+  SaveDialogResult(@services.ServiceTaskResult[String])
+  FileWritten(String, String, @services.ServiceTaskResult[Unit])
 }
 
 // Type aliases

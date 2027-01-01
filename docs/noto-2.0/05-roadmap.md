@@ -17,9 +17,9 @@
 而不是先写应用界面。
 
 - 工程前置（已完成）：目录分层、依赖边界校验、`./scripts/verify.sh`、GitHub Actions CI。
-- **第一优先：编辑器垂直切片。** `wzzc-dev/moui_richtext` 0.11.5 已加入依赖。
-  用一个最小窗口完成：打开真实 Markdown 文件 → 所见即所得编辑 → 切换源码模式 → 保存 → 重新读取；
-  记录实际行为与限制。
+- **第一优先：编辑器垂直切片（进行中）。** `wzzc-dev/moui_richtext` 0.11.5 已接入：最小窗口
+  已能显示 / 编辑常用 Markdown、显示本地图片、打开与保存本地文件；仍需完成源码模式切换验证、
+  中文输入法实测与未编辑区域的字节级往返校验。
 - 编辑器验证重点：
   - `Markdown → Parse → Edit → Serialize → Markdown` 往返，未编辑区域字节不变；
     Frontmatter、HTML 块、数学公式、Mermaid 等扩展语法不被破坏。

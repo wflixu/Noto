@@ -53,12 +53,12 @@ Noto 是一个以本地 Markdown 为唯一正文数据源、内置常用 Obsidia
 
 已搭建 **MoonBit + MoUI 0.11.5（Skia）** 的项目骨架与最小 Markdown 编辑器 MVP：
 `app/` 经 `editor/` 适配层使用 `moui_richtext@0.11.5`，覆盖常用 Markdown 语法、本地图片
-与常用格式 / 段落快捷键（当前仅内置示例文档，无文件打开 / 保存）。
+与常用格式 / 段落快捷键；支持 `⌘O` 打开、`⌘S` 保存本地 Markdown，未保存修改时阻止打开。
 仓库工程前置已完成：目标目录分层、依赖边界校验脚本、
 统一校验入口 `./scripts/verify.sh` 与 GitHub Actions CI（格式、检查、测试、macOS 构建、
 CLI 冒烟），见 [仓库结构、构建与 CI](./08-engineering.md)。
-当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片已完成，下一步补真实文件的
-打开 / 编辑 / 保存往返验证与中文输入法实测（见 [开发阶段](./05-roadmap.md) Phase 0）。
+当前实现焦点是 Markdown 所见即所得编辑器：MVP 垂直切片与文件打开 / 保存已完成，
+下一步补真实窗口交互、中文输入法实测与字节级往返校验（见 [开发阶段](./05-roadmap.md) Phase 0）。
 业务 Core、SQLite 索引等尚未接入，Phase 0 技术验证仍需完成。
 依赖版本固定在 `moon.mod` 与 `moui.project.json`；详见 [技术架构](./04-architecture.md)
 与 [开发阶段](./05-roadmap.md)。

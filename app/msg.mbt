@@ -4,4 +4,11 @@ pub(all) enum Msg {
   Select(Int32, @core.TextRange?)
   ApplyCommand(@editor.MarkdownEditorCommand)
   ToggleCurrentTask
+  ToggleTaskAt(Int32)
+  OpenFile
+  SaveFile
+  OpenDialogResult(@services.ServiceTaskResult[String])
+  FileRead(String, @services.ServiceTaskResult[String])
+  SaveDialogResult(@services.ServiceTaskResult[String])
+  FileWritten(String, String, @services.ServiceTaskResult[Unit])
 }
